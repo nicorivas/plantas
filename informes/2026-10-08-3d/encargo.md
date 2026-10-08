@@ -1,0 +1,201 @@
+# Encargo: plantas pasa a 3D
+
+La librería `plantas` hace crecer plantas procedurales sobre una página web y las hace chocar
+con el DOM. Hasta el tag `2d-final` todo era 2D: esqueletos en el plano, un lienzo Canvas2D y
+hojas que se ven siempre de frente. Esta migración la lleva a 3D con three.js. Este archivo es
+lo que todos los agentes necesitan saber; tu prompt te dice qué parte es tuya.
+
+## Lo que dijo Nico
+
+> Creo ahora que las mayores distancias de realismo vienen por ser 2D, lo que hace que las
+> ramas y las hojas no se vean tan reales, o el follaje se vea menos contundente. […] Creo que
+> es mejor pasarnos a 3D directamente.
+
+Decidió además, entre opciones:
+
+- **Luz real con la paleta.** Sombreado suave según la normal, interior de la copa más oscuro,
+  hojas translúcidas a contraluz, sombra de la planta sobre la página. Los colores base siguen
+  siendo Catppuccin (mocha oscura, latte clara), para que convivan con la página. No es
+  fotorrealismo de texturas de foto ni tonos escalonados.
+- **three.js** como motor (ya está en `dependencies`, versión 0.186).
+- **Las plantas pueden pasar por detrás.** Una tarjeta puede flotar delante de la pared con un
+  espacio detrás: una rama o una enredadera pasa por detrás y reaparece al otro lado.
+- **Repo propio y workflow.** `plantas` es un repo git propio desde el 8-oct-2026; el estado 2D
+  está en el commit inicial y en el tag `2d-final`.
+
+Lo que se diagnosticó como la distancia de realismo, y lo que hay que cerrar:
+
+1. **Ramas en un solo plano.** Una copa real es un volumen: ramas que vienen hacia quien mira,
+   otras que se alejan y se acortan, cruces por delante y por detrás. En 2D se abren en abanico
+   (el «peine» del arce).
+2. **Hojas siempre de frente.** En un árbol real cada hoja está en otro ángulo: de frente, de
+   canto, inclinada, mostrando el envés. Esa variedad de siluetas hace creíble el follaje.
+3. **Sin luz.** El follaje se ve contundente porque es una masa con luz y sombra: el lado del
+   sol más claro, el interior oscuro, el fondo más apagado.
+
+## El contrato con el DOM (lo que no se negocia)
+
+- **Unidades y ejes.** 1 unidad = 1 px CSS. El mundo usa las coordenadas de la página: x hacia
+  la derecha, y de página hacia abajo (en three.js conviene y hacia arriba: y_mundo = −y_página;
+  decídelo una vez y documéntalo), z hacia quien mira.
+- **La pared** es el plano de la página, z = 0. Nada crece detrás de ella.
+- **La cámara** es ortográfica y mira de frente: un punto (x, y, z) se ve en (x, y) de página,
+  sea cual sea su z. Así la planta calza con los divs, el scroll es mover la cámara y el choque
+  se puede pensar en la proyección. Nada de perspectiva.
+- **Lo sólido es un prisma hacia quien mira.** Un elemento sólido ocupa su rectángulo en
+  (x, y) y, en z, desde su cara de atrás hasta el infinito hacia la cámara. **Ninguna parte de
+  una planta puede quedar delante del contenido** (legibilidad): eso es penetración.
+  - Un sólido normal (`data-solid`, y las letras de `data-letters`) tiene su cara de atrás en la
+    pared, z = 0: nada pasa por detrás. Es el comportamiento de hoy.
+  - **Una tarjeta que flota** declara cuánto espacio deja detrás (propuesta: `data-depth="60"`,
+    en px; el nombre lo fija la base). Su cara de atrás está en z = 60: por el hueco entre la
+    pared y la tarjeta pueden pasar ramas, guías y hojas. Lo que pasa por detrás queda oculto
+    donde la tarjeta lo tapa y se ve donde sale. Tiene sentido para elementos con fondo opaco.
+  - Su cara de delante (para recibir sombras) está en z = espacio + grosor (un grosor por
+    omisión chico, configurable).
+- **Penetración** = cuánto entra una planta en un prisma, medido en 3D. `penetration()` sigue
+  existiendo con la misma forma y tiene que dar 0, quieta y con scroll.
+- **Las hojas que caen** se apoyan en la cara de arriba de un sólido (que, como el prisma va
+  hasta la cámara, existe en todo z delante de su cara de atrás), en las letras y en el piso.
+- **El puntero** no tiene z: empuja en (x, y) con la misma suavidad de hoy.
+
+## Cómo se ve
+
+- **Un solo lienzo WebGL** fijo sobre la página, transparente, con `pointer-events: none`, con
+  el mismo `zIndex` de hoy. DPR acotado (≤ 2). La cámara se ajusta al scroll en el mismo cuadro
+  en que se leen las cajas del DOM, sin retraso visible.
+- **Luz.** Un sol direccional (de arriba a la izquierda y algo de frente) que proyecta sombras,
+  más una luz de ambiente hemisférica. Los colores de la luz y del ambiente salen de la paleta
+  (mocha y latte) y se eligen para que la planta se lea bien sobre cada fondo.
+- **Sombras sobre la página.** La pared y la cara delantera de las tarjetas que flotan reciben
+  la sombra de las plantas (en three.js, planos con `ShadowMaterial`). Suaves y discretas: que
+  den volumen sin ensuciar el texto.
+- **Ramas y troncos.** Cilindros generalizados con el grosor de cada nodo (lo que hoy da la
+  alometría y la regla de Leonardo), con la corteza de cada especie como textura (los patrones de
+  `render/bark.ts` se pueden pintar a una textura) y una geometría por planta. Se doblan con la
+  física: los vértices siguen la pose de sus nodos (sugerido: una textura de datos con la pose
+  de cada nodo que lee el shader de vértices, en vez de reconstruir la malla en cada cuadro).
+- **Hojas.** Los genomas de `leaves/` siguen siendo la fuente: una hoja es una lámina y su
+  silueta, sus venas, su color y su daño ya están resueltos en 2D. Se pintan a un atlas (con el
+  dibujo de `leaves/draw.ts`), con varias variantes por genoma para que no se repitan, y se
+  dibujan con instancias: un cuadro subdividido que se dobla por el nervio y se curva, orientado
+  en 3D, con el envés de su color. Translúcidas a contraluz. Para que el follaje se lea como masa,
+  la normal de cada hoja se mezcla con la que apunta hacia afuera desde el centro de la copa (la
+  técnica de normales esféricas del follaje de juegos), y el interior de la copa se oscurece.
+- **Rendimiento.** Pocas llamadas de dibujo por planta (ramas, hojas, flores, maceta). La
+  física sigue en la CPU. Presupuesto: la demo, el vivero y la landing bajo ~8 ms de CPU por
+  cuadro en el laptop (M2), y el árbol gigante con scroll también. Medir la GPU cuando se pueda
+  (`EXT_disjoint_timer_query_webgl2` está disponible).
+- **El renderizador 2D sigue vivo** como respaldo: `new Garden({ renderer: "2d" | "3d" })`, por
+  omisión 3D si hay WebGL2. En 2D dibuja la proyección del esqueleto 3D, de atrás hacia
+  adelante. Que no se rompa, pero el esfuerzo de calidad va al 3D.
+
+## Cómo crece
+
+- **El esqueleto es 3D**: cada nodo tiene x, y, z; cada hoja, una orientación (normal y
+  dirección de la punta) además de su nodo. Las especies emiten esqueletos 3D.
+- **Las plantas viven en el espacio entre la pared y un plano delantero.** Cada planta nace en
+  un z razonable (una maceta sobre una tarjeta, apoyada en su cara de arriba; un árbol, con la
+  copa centrada a cierta distancia de la pared) y su volumen tiene una profundidad proporcional
+  a su ancho, recortada por la pared.
+- **El árbol** crece por colonización de espacio en 3D (Runions 2007 es 3D de origen): los
+  atractores llenan un volumen de copa y las ramas esquivan los prismas. Lo que el 2D ya resolvió
+  y Nico corrigió se mantiene: el tronco anticipa y se va hacia la luz en vez de bordear paredes;
+  la arquitectura por especie (`species/architecture.ts`, `trees.ts`), la alometría y las
+  cortezas de los 12 árboles con nombre.
+- **El doblado** pasa a 3D: dos grados de libertad por segmento, con la misma flexibilidad
+  normalizada para que `bend` se siga leyendo en radianes. El viento sopla sobre todo en x, con
+  algo de z.
+- **Las hojas que caen** giran en 3D (aleteo y tumbo, no solo deslizarse en el plano).
+- Lo que Nico ya corrigió y no puede volver: ramas que bordean una pared en ángulo recto; plantas
+  en maceta con todo saliendo de un punto (son matas con brotes repartidos en la tierra); tallos
+  doblados en exceso (una calathea es casi derecha); el puntero empujando fuerte.
+
+## Dónde se trabaja
+
+- Repo: `~/Life/nico/proyectos/plantas`, rama `main` (tag `2d-final` = el estado 2D). No hay
+  remoto: nada se sube a ningún lado.
+- Cada tanda trabaja en un worktree fuera del repo:
+  `T` = `/private/tmp/claude-501/-Users-nico-Life/550c8f5d-242d-4a39-b330-fb6bbc1e5627/scratchpad/taller3d`,
+  con un worktree por rama en `T/<rama>` que ya trae su `node_modules`. Si el tuyo no existe,
+  créalo: `git -C ~/Life/nico/proyectos/plantas worktree add T/<rama> -b <rama>` (o sin `-b` si
+  la rama ya existe) y `cp -cR ~/Life/nico/proyectos/plantas/node_modules T/<rama>/`.
+- Tus notas van **dentro de tu worktree**, en `informes/2026-10-08-3d/<tu-nombre>/` (`plan.md`,
+  `informe.md` o `revision.md`, y `capturas/` con pocas imágenes, comprimidas y no más de ~3 MB
+  en total), y se commitean con tu trabajo.
+- Referencias: `referencias/` del repo (las del 2D siguen valiendo) más las dos nuevas que
+  escriben los investigadores de esta tanda: `referencias/render-3d.md` y
+  `referencias/arquitectura-3d.md`, en el worktree de la base.
+
+## Cómo se corre y se mira
+
+- `README.md` del proyecto primero; después lo que te toque. `npm test` (vitest; las pruebas que
+  hay son de geometría y física y se adaptan a 3D) y `npm run check` (tsc).
+- Servidor propio en tu puerto, en segundo plano, desde tu worktree:
+  `nohup npx vite demo --port <puerto> --strictPort > /tmp/vite-<puerto>.log 2>&1 &`; al
+  terminar, `lsof -ti :<puerto> | xargs kill`.
+- **Navegador con GPU.** `agent-browser` sin opciones arranca sin WebGL. Abre tu sesión la
+  primera vez con
+  `agent-browser --session <nombre> --args "--use-gl=angle,--use-angle=metal,--enable-gpu,--ignore-gpu-blocklist" open URL`
+  (los `--args` valen al lanzar la sesión). Así usa la GPU real del M2 y las medidas son
+  reales. Después: `set viewport 1440 900`, `screenshot ruta.png`, `eval 'js'`,
+  `mouse move x y`, `set media dark`. Al terminar: `agent-browser --session <nombre> close`.
+- Páginas: `index.html` (demo; vivero en `#vivero`), `lab.html` (`?especie=tree&n=3&opts={…}`,
+  `?especies=a,b`, `&maceta=…`, `&viento=0`, `&seed=2`; agrega `&renderer=2d|3d`), `hojas.html`
+  (herbario), `tienda.html` (landing), `gigante.html`, `cactus.html`, `suculentas.html`,
+  `macetas.html`. Hace falta además una página para comparar el mismo árbol en 2D y en 3D lado a
+  lado, y una que muestre una tarjeta que flota con algo pasando por detrás.
+- Medir: el jardín es `window.jardin` en la demo y `window.garden` en el lab;
+  `penetration()` en 0 y `stats().frameMs` para la CPU.
+- **Leer imágenes tiene tope: unas 20 por agente.** Arma hojas de contacto. Mira siempre en los
+  dos temas, y compara con fotos reales descritas en las referencias.
+
+## Reglas
+
+- Código en el estilo que ya hay: TS, API en inglés, comentarios en español, breves y del
+  porqué. La API pública de hoy sigue funcionando (`Garden`, `plant`, las especies con sus
+  opciones, `pot`, `penetration`, `stats`…); lo nuevo es opcional.
+- Medir antes de afirmar. Agregar pruebas para lo nuevo (el código que arma la escena debe
+  poder probarse en node sin contexto WebGL: separa construir de dibujar).
+- **No escribas archivos enormes de una sola vez: edita por partes** (un shader, una función,
+  un archivo nuevo de tamaño razonable). Tu respuesta final es un resumen de 10 a 15 líneas; el
+  detalle va en tu informe.
+- Commits solo en tu rama, en tu worktree. Nunca en `~/Life` (el repo de vida) ni en `main` de
+  plantas, salvo que tu prompt lo diga.
+- Al terminar: `npm test` y `npm run check` en verde, commit, informe escrito, servidor y sesión
+  de navegador cerrados.
+
+## Las tandas
+
+**Tanda A (la base), en la rama `3d-base`:**
+
+1. *Investigación*, dos agentes en paralelo: `referencias/render-3d.md` (cómo se dibuja
+   vegetación creíble en tiempo real con three.js: normales esféricas del follaje, translucidez,
+   atlas de hojas con mipmaps y prueba alfa, instancias, mallas que siguen una pose desde una
+   textura de datos, tubos con marcos de transporte paralelo, sombras sobre un lienzo
+   transparente encima del DOM, viento en el shader, oclusión del interior de la copa; EZ-Tree,
+   SpeedTree, el follaje de Crysis en GPU Gems 3, el pasto de Ghost of Tsushima, ejemplos de
+   three.js) y `referencias/arquitectura-3d.md` (la planta en 3D: filotaxis y ángulo de
+   divergencia de ramas y hojas por especie, giro de las ramas alrededor de la madre, orientación
+   de las hojas hacia la luz y torsión del pecíolo, volúmenes de copa por especie, verticilos de
+   coníferas y la araucaria, rosetas, palmeras, enredaderas que se enroscan, matas de pasto,
+   costillas de cactus como sección en estrella, rosetas de suculentas, y cómo cae una hoja:
+   aleteo y tumbo). Mismo formato que las referencias del 2D: parámetros, fuentes con URL y
+   «Qué tomar para plantas».
+2. *El modelo 3D*: esqueleto con z, el mundo con prismas y tarjetas que flotan, colisión y
+   penetración en 3D, doblado en 3D, el árbol y el arbusto creciendo en 3D, hojas con
+   orientación, hojas que caen en 3D, y el resto de las especies «levantadas» a 3D de forma
+   mecánica (en un plano, sin profundidad propia) para que todo siga creciendo. El renderizador
+   2D dibuja la proyección.
+3. *El renderizador 3D*: el lienzo WebGL, la cámara y el scroll, la luz y las sombras de la
+   paleta, la oclusión de las tarjetas que flotan, ramas como tubos con corteza, hojas con atlas e
+   instancias, hojas que caen, maceteros como cuerpos de revolución en lo básico, y la opción
+   `renderer`. El árbol tiene que verse claramente más real que en 2D. Escribe
+   `ARQUITECTURA-3D.md` en la raíz del repo: los contratos que las tandas siguientes usan para
+   portar especies, cuerpos y maceteros.
+4. *Revisión de la base*, con ojos nuevos: intenta demostrar que no cumple.
+
+**Tanda B (las especies), después, en ramas por pista:** árboles y coníferas (y el gigante);
+rosetas, follaje y la calidad de las hojas; enredaderas, pasto, flores y helechos (con el paso
+por detrás de las tarjetas); maceteros, cactus y suculentas. Después una fusión, la integración
+de las páginas y una revisión final. Su detalle se escribe cuando la base esté revisada.

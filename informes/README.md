@@ -7,3 +7,5 @@ está en el `README.md` del proyecto, que manda si algo no coincide.
 - `2026-10-08-noche/`: el workflow de la noche del 7 al 8 de octubre de 2026 (troncos y
   árboles gigantes, color de hojas y nervaduras de contraste, maceteros, tallos y especies de
   interior, cactus, suculentas).
+- `2026-10-08-3d/`: el paso a 3D con three.js (en curso): el encargo y lo que escriben los
+  agentes de cada tanda.
