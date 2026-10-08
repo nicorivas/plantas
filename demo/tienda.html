@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Hoja Ancha</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Hanken+Grotesk:wght@400;500;600&family=IBM+Plex+Mono:ital@0;1&display=swap" />
+<style>
+  /* Hoja Ancha, una tienda inventada: un invernadero recorrido de repisa en repisa. Cada
+     sección tiene la suya y las plantas viven sobre ellas; las etiquetas son de vivero, en
+     mono. Catppuccin (Mocha de noche, Latte de día), sin esquinas redondeadas. */
+  :root {
+    --fondo: #1e1e2e;
+    --banco: #181825;
+    --linea: #313244;
+    --texto: #cdd6f4;
+    --tenue: #a6adc8;
+    --acento: #b4befe;
+    --sobre-acento: #1e1e2e;
+    --madera: #4a3f3f;
+    --display: "Young Serif", "Iowan Old Style", Georgia, serif;
+    --ui: "Hanken Grotesk", ui-sans-serif, system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) {
+      --fondo: #eff1f5; --banco: #e6e9ef; --linea: #ccd0da; --texto: #4c4f69; --tenue: #6c6f85;
+      --acento: #7287fd; --sobre-acento: #eff1f5; --madera: #c6b5a8; color-scheme: light;
+    }
+  }
+  :root[data-theme="light"] {
+    --fondo: #eff1f5; --banco: #e6e9ef; --linea: #ccd0da; --texto: #4c4f69; --tenue: #6c6f85;
+    --acento: #7287fd; --sobre-acento: #eff1f5; --madera: #c6b5a8; color-scheme: light;
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fondo); color: var(--texto); font: 16px/1.6 var(--ui); padding-inline: 24px; padding-block: 0; }
+  a { color: inherit; }
+  button { font: inherit; color: inherit; }
+  :focus-visible { outline: 1px solid var(--acento); outline-offset: 3px; }
+  .envoltura { max-width: 1180px; margin: 0 auto; }
+  .etiqueta { font: 12px/1.4 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--tenue); }
+
+  .aviso { margin-inline: -24px; padding: 8px 24px; background: var(--banco); border-bottom: 1px solid var(--linea); font: 12px/1.5 var(--mono); color: var(--tenue); text-align: center; }
+
+  /* navegación: no es fija, porque de ella cuelga un pothos */
+  .nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 18px; border-bottom: 1px solid var(--linea); }
+  .logo { font: 26px/1 var(--display); text-decoration: none; letter-spacing: -0.01em; }
+  .nav nav { display: flex; gap: 26px; }
+  .nav nav a { text-decoration: none; color: var(--tenue); }
+  .nav nav a:hover { color: var(--texto); }
+  .carrito { display: inline-flex; align-items: center; gap: 8px; background: transparent; border: 1px solid var(--linea); border-radius: 0; padding: 6px 12px; cursor: pointer; }
+  .carrito svg, .icono svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .cuenta { font: 13px/1 var(--mono); font-variant-numeric: tabular-nums; }
+
+  /* portada */
+  .portada { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 32px; align-items: end; padding-top: 110px; }
+  .portada h1 { margin: 14px 0 18px; font: clamp(46px, 6.4vw, 84px)/1.02 var(--display); letter-spacing: -0.015em; text-wrap: balance; }
+  .portada p.lead { margin: 0 0 28px; max-width: 32em; color: var(--tenue); font-size: 18px; }
+  .acciones { display: flex; flex-wrap: wrap; gap: 12px; }
+  .boton { display: inline-block; padding: 12px 20px; border: 1px solid var(--linea); border-radius: 0; text-decoration: none; background: transparent; cursor: pointer; font-weight: 500; }
+  .boton.lleno { background: var(--acento); color: var(--sobre-acento); border-color: var(--acento); }
+  .boton:hover { border-color: var(--acento); }
+  .datos { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 34px; }
+  .escaparate { position: relative; height: 470px; }
+  .riel { position: absolute; left: 30%; right: 30%; top: 0; height: 5px; background: var(--madera); }
+  .repisa { position: absolute; left: 0; right: 0; bottom: 0; height: 14px; background: var(--madera); border-top: 1px solid var(--linea); }
+
+  /* secciones */
+  .seccion { padding-top: 150px; }
+  .cabecera { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 10px 24px; margin-bottom: 26px; }
+  .cabecera h2 { margin: 6px 0 0; font: clamp(30px, 3.6vw, 42px)/1.1 var(--display); text-wrap: balance; }
+  .cabecera p { margin: 0; max-width: 34em; color: var(--tenue); }
+
+  .productos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 26px; }
+  .producto { display: grid; grid-template-rows: 250px auto; background: var(--banco); border: 1px solid var(--linea); transition: transform 0.28s ease; }
+  .producto:hover { transform: translateY(-8px); }
+  .pedestal { position: relative; }
+  .base { position: absolute; left: 14%; right: 14%; bottom: 0; height: 8px; background: var(--madera); }
+  .ficha { display: grid; gap: 6px; padding: 16px 18px 18px; border-top: 1px solid var(--linea); min-width: 0; }
+  .ficha h3 { margin: 0; font: 24px/1.15 var(--display); }
+  .ficha .latin { font: italic 13px/1.4 var(--mono); color: var(--tenue); }
+  .ficha .necesita { margin: 2px 0 6px; font-size: 14px; color: var(--tenue); }
+  .ficha .compra { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; }
+  .precio { font: 18px/1 var(--mono); font-variant-numeric: tabular-nums; }
+  .agregar { padding: 8px 14px; }
+
+  .maceteros { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 26px; }
+  .macetero { display: grid; grid-template-rows: 150px auto; }
+  .macetero .ficha { border-top: 0; padding-inline: 0; }
+  .macetero .ficha h3 { font-size: 20px; }
+
+  .cuidados { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--banco); border: 1px solid var(--linea); }
+  .cuidado { padding: 26px 26px 30px; display: grid; gap: 10px; align-content: start; min-width: 0; }
+  .cuidado + .cuidado { border-left: 1px solid var(--linea); }
+  .cuidado h3 { margin: 0; font: 26px/1.1 var(--display); }
+  .cuidado .cifra { font: 13px/1.4 var(--mono); color: var(--acento); }
+  .cuidado p { margin: 0; color: var(--tenue); }
+  .icono { color: var(--tenue); }
+
+  .envio { margin-top: 210px; padding: 34px 32px; background: var(--banco); border: 1px solid var(--linea); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 32px; }
+  .envio h2 { margin: 0; font: clamp(26px, 3vw, 36px)/1.15 var(--display); max-width: 18em; text-wrap: balance; }
+
+  .pie { margin-top: 170px; border-top: 1px solid var(--linea); padding-block: 30px 46px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 24px; color: var(--tenue); font-size: 14px; }
+  .pie .logo { font-size: 22px; color: var(--texto); }
+  .pie ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 20;
+    padding: 12px 18px; background: var(--texto); color: var(--fondo); font-size: 14px; max-width: calc(100% - 32px);
+  }
+
+  @media (max-width: 900px) {
+    body { padding-inline: 16px; }
+    .aviso { margin-inline: -16px; padding-inline: 16px; }
+    .nav nav { display: none; }
+    .portada { grid-template-columns: minmax(0, 1fr); padding-top: 120px; }
+    .escaparate { height: 340px; }
+    .productos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .maceteros { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 40px; }
+    .cuidados { grid-template-columns: minmax(0, 1fr); }
+    .cuidado + .cuidado { border-left: 0; border-top: 1px solid var(--linea); }
+  }
+  @media (max-width: 560px) { .productos { grid-template-columns: minmax(0, 1fr); } }
+  @media (prefers-reduced-motion: reduce) { .producto { transition: none; } .producto:hover { transform: none; } }
+</style>
+</head>
+<body>
+<p class="aviso">Tienda de ejemplo: Hoja Ancha no existe y aquí no se cobra nada. La página muestra cómo la librería plantas decora una landing.</p>
+<div class="envoltura">
+  <header class="nav" id="nav" data-solid>
+    <a class="logo" href="#inicio">Hoja Ancha</a>
+    <nav aria-label="Secciones">
+      <a href="#plantas">Plantas</a>
+      <a href="#secas">Suculentas</a>
+      <a href="#maceteros">Maceteros</a>
+      <a href="#cuidados">Cuidados</a>
+    </nav>
+    <button class="carrito" type="button" aria-label="Carrito">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" /><path d="M3 6h18" /><path d="M16 10a4 4 0 0 1-8 0" /></svg>
+      <span class="cuenta" id="cuenta">0</span>
+    </button>
+  </header>
+
+  <main id="inicio">
+    <section class="portada">
+      <div>
+        <span class="etiqueta">Plantas de interior, en su macetero</span>
+        <h1 data-letters>Plantas que se quedan a vivir</h1>
+        <p class="lead">Cada planta llega en su macetero, con la tierra justa y una tarjeta de cuidados. Elegimos especies que aguantan departamentos con poca luz y dueños que se olvidan de regar.</p>
+        <div class="acciones">
+          <a class="boton lleno" href="#plantas">Ver plantas</a>
+          <a class="boton" href="#cuidados">Cómo cuidarlas</a>
+        </div>
+        <div class="datos">
+          <span class="etiqueta">Macetero incluido</span>
+          <span class="etiqueta">Guía de cuidados</span>
+          <span class="etiqueta">Cambio en 30 días</span>
+        </div>
+      </div>
+      <div class="escaparate">
+        <div class="repisa" id="repisa" data-solid></div>
+      </div>
+    </section>
+
+    <section class="seccion" id="plantas">
+      <div class="cabecera">
+        <div>
+          <span class="etiqueta">Las más pedidas</span>
+          <h2>Seis plantas para empezar</h2>
+        </div>
+        <p>Todas crecen bien a un metro de una ventana. Pasa el puntero por una tarjeta: la planta sube con ella.</p>
+      </div>
+      <div class="productos" id="productos"></div>
+    </section>
+
+    <section class="seccion" id="secas">
+      <div class="cabecera">
+        <div>
+          <span class="etiqueta">Para la ventana con sol</span>
+          <h2>Suculentas y cactus</h2>
+        </div>
+        <p>Guardan agua en las hojas o en el tallo: se riegan cada dos o tres semanas y piden toda la luz que haya. Van en barro o en piedra, que secan rápido.</p>
+      </div>
+      <div class="maceteros" id="lista-secas"></div>
+    </section>
+
+    <section class="seccion" id="maceteros">
+      <div class="cabecera">
+        <div>
+          <span class="etiqueta">Maceteros</span>
+          <h2>El macetero también importa</h2>
+        </div>
+        <p>El barro respira y seca la tierra más rápido; la cerámica esmaltada guarda la humedad. Cualquiera viene con su planta, o solo.</p>
+      </div>
+      <div class="maceteros" id="lista-maceteros"></div>
+    </section>
+
+    <section class="seccion" id="cuidados">
+      <div class="cabecera">
+        <div>
+          <span class="etiqueta">Cuidados</span>
+          <h2>Tres cosas que decide cada planta</h2>
+        </div>
+      </div>
+      <div class="cuidados" id="bloque-cuidados" data-solid>
+        <div class="cuidado">
+          <span class="icono"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" /></svg></span>
+          <h3>Luz</h3>
+          <span class="cifra">1.000–2.500 lux</span>
+          <p>Indirecta y brillante: lo que llega a un metro de una ventana sin sol directo. La calathea aguanta menos; el ficus lira, más.</p>
+        </div>
+        <div class="cuidado">
+          <span class="icono"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z" /></svg></span>
+          <h3>Riego</h3>
+          <span class="cifra">3 cm de tierra seca</span>
+          <p>Mete el dedo antes de regar. Si los primeros tres centímetros están secos, riega hasta que salga agua por abajo. El exceso mata más plantas que la sed.</p>
+        </div>
+        <div class="cuidado">
+          <span class="icono"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2" /><path d="M8 19v1M8 14v1M16 19v1M16 14v1M12 21v1M12 16v1" /></svg></span>
+          <h3>Humedad</h3>
+          <span class="cifra">50–60 %</span>
+          <p>En invierno, con la calefacción, el aire se seca. Agrupa las plantas o pon el macetero sobre un plato con piedras y agua.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="envio" id="franja-envio" data-solid>
+      <h2>Si una planta no prende en 30 días, te la cambiamos.</h2>
+      <a class="boton lleno" href="#plantas">Elegir una planta</a>
+    </section>
+  </main>
+
+  <footer class="pie" id="pie" data-solid>
+    <div>
+      <span class="logo">Hoja Ancha</span>
+      <p>Tienda de ejemplo. Las plantas de esta página crecen con la librería <a href="https://claude.ai/artifact/AfY2WQSk5nZArmBAYbfXWT" target="_blank" rel="noopener">plantas</a>: esquivan el texto, chocan con las tarjetas y se apoyan en las letras.</p>
+    </div>
+    <ul>
+      <li><a href="#plantas">Plantas</a></li>
+      <li><a href="#maceteros">Maceteros</a></li>
+      <li><a href="#cuidados">Cuidados</a></li>
+    </ul>
+  </footer>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script type="module">
+  import {
+    Garden, tree, grass, flowers, bush, vine, fern, monstera, alocasia, calathea, fiddleLeaf, sansevieria, fittonia, spiderPlant,
+    echeveria, aloe, mammillaria, saguaro, mocha, latte,
+  } from "./plantas.js";
+
+  const oscuro = () => {
+    const t = document.documentElement.dataset.theme;
+    if (t) return t === "dark";
+    return !matchMedia("(prefers-color-scheme: light)").matches;
+  };
+  // el viento sopla hacia la izquierda: las hojas del ficus van a dar al titular
+  const g = new Garden({ solids: "[data-solid]", letters: "[data-letters]", palette: oscuro() ? mocha : latte, wind: { strength: 0.3, direction: -1 }, seed: 21 });
+  window.jardin = g;
+  const k = Math.max(0.62, Math.min(1, innerWidth / 1100));
+
+  // la portada: una repisa con una Monstera y un ficus que suelta hojas; un pothos cuelga de la barra
+  g.plant(monstera({ height: 230 * k, size: 96 * k, count: 9 }), { on: "#repisa", at: 0.28, pot: { shape: "cone", width: 90, height: 66 } });
+  g.plant(tree({ height: 300 * k, width: 270 * k, crown: "round", density: 2.4, foliage: 1, leaf: "ovate", leafSize: 13, shed: 0.06, regrow: 18 }), { on: "#repisa", at: 0.8, pot: { shape: "terracotta", width: 70, height: 62 } });
+  // en pantallas angostas cuelga a la derecha, para no tapar el antetítulo
+  const angosta = innerWidth < 900;
+  g.plant(vine({ leaf: "pothos", leafSize: 18, length: 0.6, strands: 0.7, drape: 0.5, strandLength: angosta ? 110 : 170 }), { on: "#nav", edge: "bottom", at: angosta ? 0.84 : 0.47, pot: { shape: "terracotta", width: 56, height: 46, saucer: false, hang: 34 } });
+
+  // los productos: cada uno en su macetero, sobre su pedestal
+  const PRODUCTOS = [
+    { nombre: "Monstera", latin: "Monstera deliciosa", necesita: "Luz indirecta · riego cada 7–10 días", precio: 34990, planta: () => monstera({ height: 150, size: 62, count: 7 }), pot: { shape: "cone", width: 70, height: 52 } },
+    { nombre: "Calathea", latin: "Goeppertia makoyana", necesita: "Sombra luminosa · humedad alta", precio: 19990, planta: () => calathea({ height: 100, size: 50 }), pot: "terracotta" },
+    { nombre: "Sansevieria", latin: "Dracaena trifasciata", necesita: "Aguanta poca luz · riego cada 3 semanas", precio: 16990, planta: () => sansevieria({ height: 140 }), pot: { shape: "hex", finish: "terrazzo", width: 60, height: 52 } },
+    { nombre: "Alocasia", latin: "Alocasia × amazonica", necesita: "Luz brillante sin sol directo", precio: 27990, planta: () => alocasia({ height: 140, size: 64 }), pot: { shape: "cylinder", width: 56, height: 58 } },
+    { nombre: "Ficus lira", latin: "Ficus lyrata", necesita: "Mucha luz · no la cambies de lugar", precio: 39990, planta: () => fiddleLeaf({ stem: 150, size: 50 }), pot: { shape: "basket", width: 60, height: 48 } },
+    { nombre: "Pothos", latin: "Epipremnum aureum", necesita: "Aguanta poca luz · cuelga o trepa", precio: 14990, planta: () => vine({ leaf: "pothos", leafSize: 15, length: 0.6, strands: 0.7, drape: 0.5, strandLength: 120 }), pot: { shape: "basket", width: 54, height: 40, saucer: false, hang: 16 }, colgante: true },
+  ];
+  const MACETEROS = [
+    { nombre: "Terracota con plato", nota: "Barro sin esmaltar", precio: 6990, pot: { shape: "terracotta", width: 60, height: 54 }, planta: () => fern({ height: 70 }) },
+    { nombre: "Cilindro esmaltado", nota: "Cerámica, pie sin esmaltar", precio: 11990, pot: { shape: "cylinder", width: 56, height: 58 }, planta: () => alocasia({ height: 80, size: 38, count: 3, shoots: 1 }) },
+    { nombre: "Hexagonal de terrazo", nota: "Cemento con piedras molidas", precio: 14990, pot: { shape: "hex", finish: "terrazzo", width: 60, height: 50 }, planta: () => fittonia({ height: 34, size: 24 }) },
+    { nombre: "Kokedama", nota: "Bola de musgo, se riega sumergida", precio: 9990, pot: { shape: "kokedama", width: 54, height: 40 }, planta: () => spiderPlant({ size: 56, runners: 0 }) },
+  ];
+  // suculentas y cactus: cada uno en el macetero que le queda (referencias/cactus-y-suculentas.md §7.4)
+  const SECAS = [
+    { nombre: "Echeveria", nota: "Echeveria elegans · cuenco de piedra", precio: 5990, pot: { shape: "bowl", width: 76, height: 28 }, planta: () => echeveria({ size: 70 }) },
+    { nombre: "Aloe", nota: "Aloe vera · terracota", precio: 8990, pot: { shape: "terracotta", width: 58, height: 50 }, planta: () => aloe({ size: 86 }) },
+    { nombre: "Mammillaria", nota: "Mammillaria hahniana · gres moteado", precio: 7990, pot: { shape: "bowl", finish: "speckled", width: 80, height: 28 }, planta: () => mammillaria({ width: 26, flowers: 6 }) },
+    { nombre: "Saguaro joven", nota: "Carnegiea gigantea · terracota", precio: 12990, pot: { shape: "terracotta", width: 54, height: 48 }, planta: () => saguaro({ height: 92, width: 22 }) },
+  ];
+  const clp = (n) => "$" + n.toLocaleString("es-CL");
+
+  const lista = document.getElementById("productos");
+  PRODUCTOS.forEach((p, i) => {
+    const el = document.createElement("article");
+    el.className = "producto";
+    el.innerHTML = `<div class="pedestal"><div class="${p.colgante ? "riel" : "base"}" data-solid></div></div>
+      <div class="ficha"><h3></h3><span class="latin"></span><p class="necesita"></p>
+      <div class="compra"><span class="precio"></span><button class="boton agregar" type="button">Agregar</button></div></div>`;
+    el.querySelector("h3").textContent = p.nombre;
+    el.querySelector(".latin").textContent = p.latin;
+    el.querySelector(".necesita").textContent = p.necesita;
+    el.querySelector(".precio").textContent = clp(p.precio);
+    el.querySelector(".agregar").addEventListener("click", () => agregar(p.nombre, el));
+    lista.append(el);
+    const apoyo = el.querySelector(".pedestal > div");
+    g.plant(p.planta(), { on: apoyo, edge: p.colgante ? "bottom" : "top", pot: p.pot, seed: 40 + i });
+  });
+
+  const listaM = document.getElementById("lista-maceteros");
+  const listaS = document.getElementById("lista-secas");
+  SECAS.forEach((m, i) => tarjetaChica(listaS, m, 80 + i));
+  MACETEROS.forEach((m, i) => tarjetaChica(listaM, m, 60 + i));
+  /** Una tarjeta chica (macetero o suculenta): su planta sobre una base, nombre, nota y precio. */
+  function tarjetaChica(lista, m, seed) {
+    const el = document.createElement("article");
+    el.className = "macetero";
+    el.innerHTML = `<div class="pedestal"><div class="base" data-solid></div></div>
+      <div class="ficha"><h3></h3><span class="latin"></span>
+      <div class="compra"><span class="precio"></span><button class="boton agregar" type="button">Agregar</button></div></div>`;
+    el.querySelector("h3").textContent = m.nombre;
+    el.querySelector(".latin").textContent = m.nota;
+    el.querySelector(".precio").textContent = clp(m.precio);
+    el.querySelector(".agregar").addEventListener("click", () => agregar(m.nombre, el));
+    lista.append(el);
+    // cada uno con una planta joven, para que se vea con algo adentro
+    g.plant(m.planta(), { on: el.querySelector(".base"), pot: m.pot, seed });
+  }
+
+  // una hiedra abraza el bloque de cuidados; flores sobre la franja de envío; pasto en el pie
+  g.plant(vine({ leaf: "ivy", leafSize: 11, length: 0.55, strands: 0.3, drape: 0.2, strandLength: 80 }), { on: "#bloque-cuidados", at: 0.06 });
+  g.plant(flowers({ height: 46, size: 4.5, grass: true, density: 0.06 }), { on: "#franja-envio", span: [0.02, 0.98] });
+  g.plant(grass({ height: 22 }), { on: "#pie" });
+  g.plant(bush({ height: 70, berries: 0.15 }), { on: "#pie", at: 0.95 });
+
+  // el carrito: suma, sacude la planta y avisa que es una tienda de ejemplo
+  let cuenta = 0, aviso = 0;
+  function agregar(nombre, tarjeta) {
+    cuenta++;
+    document.getElementById("cuenta").textContent = String(cuenta);
+    const r = tarjeta.querySelector(".pedestal").getBoundingClientRect();
+    g.shake(r.left + scrollX + r.width / 2, r.top + scrollY + r.height * 0.55);
+    const t = document.getElementById("toast");
+    t.textContent = `${nombre}: agregada al carrito. Es una tienda de ejemplo, no se cobra nada.`;
+    t.hidden = false;
+    clearTimeout(aviso);
+    aviso = setTimeout(() => (t.hidden = true), 2600);
+  }
+
+  // el tema de quien mira: la paleta de las plantas lo sigue
+  const seguirTema = () => {
+    const pal = oscuro() ? mocha : latte;
+    if (g.palette !== pal) { g.palette = pal; g.regrow(); }
+  };
+  matchMedia("(prefers-color-scheme: light)").addEventListener?.("change", seguirTema);
+  new MutationObserver(seguirTema).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+</script>
+</body>
+</html>

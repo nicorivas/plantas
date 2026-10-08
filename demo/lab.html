@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="es" class="mocha">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>plantas · laboratorio</title>
+  <link rel="stylesheet" href="./style.css" />
+  <style>
+    .lab { display: grid; grid-template-columns: repeat(var(--n, 3), 1fr); gap: 0; height: 100vh; align-items: end; }
+    .lab > div { height: 24px; border-top: 1px solid var(--linea); background: var(--tarjeta); }
+    .lab-titulo { position: fixed; top: 10px; left: 16px; font: 12px ui-monospace, monospace; color: var(--tenue); }
+  </style>
+</head>
+<body>
+  <div class="lab-titulo" id="titulo"></div>
+  <div class="lab" id="lab"></div>
+  <script type="module" src="./lab.ts"></script>
+</body>
+</html>

@@ -1,0 +1,367 @@
+/* El jardín: lo único que toca quien usa la librería.
+ *
+ *   const g = new Garden({ solids: ".card, h1, footer" });
+ *   g.plant(tree(), { on: "footer", at: 0.2 });
+ *   g.plant(vine(), { on: ".card", edge: "top", at: 0.1 });
+ *
+ * Arma el lienzo, sigue el DOM, mueve el viento y el puntero, y en cada cuadro avanza la
+ * física de cada planta y la dibuja.
+ */
+
+import { type Circle, penetration } from "./core/geom";
+import { hashSeed } from "./core/rng";
+import { DomWorld, type ElementQuery, resolve } from "./dom";
+import { DEFAULT_FALL, type FallParams, FallingLeaves } from "./physics/leaves";
+import { Wind, type WindOptions } from "./physics/wind";
+import { Plant, type Placement } from "./plant";
+import { Renderer, type Style } from "./render/canvas";
+import { latte, mocha } from "./render/palette";
+import type { Palette, Species } from "./species/types";
+
+export interface GardenOptions {
+  /** Lo que las plantas esquivan y contra lo que chocan las hojas. Por omisión, `[data-solid]`. */
+  solids?: ElementQuery;
+  /** Elementos cuyo texto choca letra por letra. Por omisión, `[data-letters]`. */
+  letters?: ElementQuery;
+  wind?: WindOptions;
+  /** "mocha" (oscura), "latte" (clara) o una paleta propia. */
+  palette?: Palette | "mocha" | "latte";
+  /** "flat" rellena con color plano; "ink" dibuja solo el contorno. */
+  style?: Style;
+  /** z-index del lienzo. Por omisión, 5: delante del contenido. */
+  zIndex?: number;
+  /**
+   * Si el puntero empuja las plantas y levanta las hojas caídas, y con qué fuerza: true
+   * (o 1) es un roce suave; 2 lo duplica; false o 0 lo apaga.
+   */
+  pointer?: boolean | number;
+  /** Si un clic sacude la planta y suelta hojas. */
+  shake?: boolean;
+  /** Si el scroll agita el viento, y cuánto. 0 lo apaga. */
+  scrollWind?: number;
+  /** Si las hojas que caen se apoyan en el fondo de la página. */
+  floor?: boolean;
+  fall?: Partial<FallParams>;
+  seed?: number;
+  /** Con prefers-reduced-motion, viento suave y nada que caiga. Por omisión, sí. */
+  respectReducedMotion?: boolean;
+  /** Arranca solo. Por omisión, sí. */
+  autostart?: boolean;
+}
+
+export interface GardenStats {
+  plants: number;
+  nodes: number;
+  leaves: number;
+  falling: number;
+  resting: number;
+  solids: number;
+  /** Milisegundos del último cuadro: física y dibujo. */
+  frameMs: number;
+}
+
+export interface Penetration {
+  /** La mayor penetración de un nodo de rama en un sólido, en px. */
+  branches: number;
+  /** La mayor penetración de una hoja colgada (punta, medio y lo más ancho de cada lado). */
+  leaves: number;
+  /** La mayor penetración del centro de una hoja suelta. */
+  falling: number;
+}
+
+const DT = 1 / 60;
+
+export class Garden {
+  readonly world: DomWorld;
+  readonly wind: Wind;
+  readonly falling: FallingLeaves;
+  readonly plants: Plant[] = [];
+  palette: Palette;
+  style: Style;
+  private renderer: Renderer;
+  private opts: GardenOptions;
+  private time = 0;
+  private acc = 0;
+  private last = 0;
+  private raf = 0;
+  private running = false;
+  private frameMs = 0;
+  private reduced = false;
+  private lastScroll = 0;
+  private pointer = { x: 0, y: 0, vx: 0, vy: 0, active: false, cx: 0, cy: 0, t: 0 };
+  /** El puntero no es un obstáculo para las plantas, solo las empuja: no hay círculos. */
+  private circles: Circle[] = [];
+  private pointerGain = 1;
+  private handlers: [EventTarget, string, EventListener][] = [];
+
+  constructor(opts: GardenOptions = {}) {
+    this.opts = opts;
+    this.world = new DomWorld({ solids: opts.solids ?? "[data-solid]", letters: opts.letters ?? "[data-letters]" });
+    const seed = opts.seed ?? 1;
+    this.wind = new Wind(hashSeed(seed, 99), opts.wind);
+    this.falling = new FallingLeaves({ ...DEFAULT_FALL, ...opts.fall });
+    this.palette = typeof opts.palette === "object" ? opts.palette : opts.palette === "latte" ? latte : mocha;
+    this.style = opts.style ?? "flat";
+    this.renderer = new Renderer(opts.zIndex ?? 5);
+    this.reduced = (opts.respectReducedMotion ?? true) && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (this.reduced) this.wind.strength *= 0.3;
+    this.listen();
+    if (opts.autostart ?? true) this.start();
+  }
+
+  /** Planta una especie en el borde de un elemento. Crece en el próximo cuadro. */
+  plant(species: Species, placement: Placement): Plant {
+    const el = typeof placement.on === "string" ? resolve(placement.on)[0] : placement.on;
+    if (!el) throw new Error(`no encuentro dónde plantar: ${String(placement.on)}`);
+    if (this.reduced) placement = { ...placement, growTime: 0 };
+    const p = new Plant(species, placement, hashSeed(this.opts.seed ?? 1, this.plants.length + 1));
+    p.anchor = this.world.track(el);
+    p.anchor.anchors++;
+    this.plants.push(p);
+    return p;
+  }
+
+  remove(p: Plant) {
+    const i = this.plants.indexOf(p);
+    if (i < 0) return;
+    this.plants.splice(i, 1);
+    p.removed = true;
+    if (p.anchor) p.anchor.anchors--;
+  }
+
+  /** Vuelve a crecer todas las plantas, con otra semilla si se da. */
+  regrow(p?: Plant) {
+    for (const q of p ? [p] : this.plants) q.grow(this.world, this.time, this.palette, true);
+  }
+
+  /** Suelta hojas cerca de (x, y) en coordenadas de página. */
+  shed(x: number, y: number, radius = 120, p = 0.35) {
+    for (const q of this.plants) q.shed(x, y, radius, p, this.falling, this.time);
+  }
+
+  /**
+   * Sacude las plantas que están en (x, y), en coordenadas de página, y les suelta algunas
+   * hojas: lo que hace un clic. Con `shake: false` el jardín no lo hace solo, y la página
+   * decide cuándo (por ejemplo, no al empezar a arrastrar una tarjeta).
+   */
+  shake(x: number, y: number) {
+    for (const p of this.plants) {
+      const b = p.bounds;
+      if (!p.view || x < b.x - 20 || x > b.x + b.w + 20 || y < b.y - 20 || y > b.y + b.h + 20) continue;
+      p.view.bend.impulse(x, y, 160, (Math.random() < 0.5 ? -1 : 1) * 2.2);
+      if (!this.reduced) p.shed(x, y, 70, 0.3, this.falling, this.time);
+    }
+  }
+
+  /** Quita todas las hojas sueltas: las que caen y las apoyadas. */
+  clearFalling() {
+    this.falling.count = 0;
+  }
+
+  /** Una ráfaga que dura un momento. */
+  gust(strength = 1) {
+    this.wind.burst += strength;
+  }
+
+  start() {
+    if (this.running) return;
+    this.running = true;
+    this.last = performance.now();
+    const loop = (now: number) => {
+      if (!this.running) return;
+      this.frame(now);
+      this.raf = requestAnimationFrame(loop);
+    };
+    this.raf = requestAnimationFrame(loop);
+  }
+
+  stop() {
+    this.running = false;
+    cancelAnimationFrame(this.raf);
+  }
+
+  destroy() {
+    this.stop();
+    for (const [t, e, h] of this.handlers) t.removeEventListener(e, h);
+    this.world.destroy();
+    this.renderer.destroy();
+  }
+
+  /**
+   * Avanza el mundo `steps` pasos sin esperar al navegador. Existe para probar: Chrome
+   * suspende requestAnimationFrame en una pestaña de fondo, y entonces todo parece
+   * congelado sin estarlo.
+   */
+  advance(steps: number) {
+    for (let k = 0; k < steps; k++) this.tick(DT);
+    this.draw();
+  }
+
+  stats(): GardenStats {
+    let nodes = 0, leaves = 0, resting = 0;
+    for (const p of this.plants) if (p.view) { nodes += p.view.sk.count; leaves += p.view.leaves.set.count; }
+    for (let i = 0; i < this.falling.count; i++) if (this.falling.isResting(i)) resting++;
+    return {
+      plants: this.plants.length, nodes, leaves, falling: this.falling.count - resting, resting,
+      solids: this.world.solids.length, frameMs: this.frameMs,
+    };
+  }
+
+  /** Mide cuánto se mete cada cosa en los sólidos, ahora. Debería dar cero. */
+  penetration(): Penetration {
+    const S = this.world.solids;
+    const out: Penetration = { branches: 0, leaves: 0, falling: 0 };
+    for (const p of this.plants) {
+      const v = p.view, A = p.anchor;
+      // una planta cuyo elemento no se ve no está en el mundo: ni se simula ni se dibuja
+      if (!v || !A || !A.alive || !A.visible) continue;
+      const { bend } = v;
+      for (let i = 0; i < bend.n; i++) {
+        if (bend.pinned[i]) continue;
+        // la base nace sobre su div: los primeros tramos no cuentan
+        let d = 0, k = i;
+        while (k >= 0 && !bend.pinned[k] && d < 3) { k = bend.parent[k]; d++; }
+        if (d < 3) continue;
+        for (const s of S) out.branches = Math.max(out.branches, penetration(bend.x[i], bend.y[i], s, 0));
+      }
+      const L = v.leaves.set;
+      for (let i = 0; i < L.count; i++) {
+        const g = v.leaves.geoms[i];
+        if (!v.leaves.attached[i] || !g) continue;
+        // las sondas de la hoja: punta, medio y lo más ancho de cada lado
+        const k = L.node[i], a = v.leaves.angle[i], len = L.length[i], ws = v.leaves.ws[i];
+        const c = Math.cos(a), sn = Math.sin(a);
+        for (let q = 0; q < g.probes.length; q += 2) {
+          const px = g.probes[q] * len, py = g.probes[q + 1] * len * ws;
+          const tx = bend.x[k] + px * c - py * sn, ty = bend.y[k] + px * sn + py * c;
+          for (const s of S) out.leaves = Math.max(out.leaves, penetration(tx, ty, s, 0));
+        }
+      }
+    }
+    const f = this.falling;
+    for (let i = 0; i < f.count; i++) {
+      if (f.isDead(i)) continue;
+      for (const s of S) out.falling = Math.max(out.falling, penetration(f.x[i], f.y[i], s, 0));
+    }
+    return out;
+  }
+
+  private frame(now: number) {
+    const t0 = performance.now();
+    const dt = Math.min(0.1, (now - this.last) / 1000);
+    this.last = now;
+    this.acc += dt;
+    let n = 0;
+    while (this.acc >= DT && n < 4) { this.tick(DT); this.acc -= DT; n++; }
+    if (n === 4) this.acc = 0;
+    this.draw();
+    this.frameMs = performance.now() - t0;
+  }
+
+  private tick(dt: number) {
+    this.time += dt;
+    const W = this.world;
+    W.update();
+    // los maceteros son sólidos: sostenidos por su elemento, se van con él
+    for (const p of this.plants) {
+      const pv = p.potView(), A = p.anchor;
+      if (!pv || !A || !A.alive || !A.visible) continue;
+      W.solids.push({ ...pv.box, ref: A, glyph: -2, span: [pv.box.x - A.x, pv.box.w] });
+    }
+    this.wind.advance(dt);
+    this.updatePointer(dt);
+
+    for (const p of this.plants) {
+      if (!p.grown) { p.grow(W, this.time, this.palette, false); continue; }
+      if (p.watchLayout(W, this.time)) p.grow(W, this.time, this.palette, true);
+      const A = p.anchor;
+      if (!A || !A.alive || !A.visible) continue;
+      // lejos de la ventana no se simula, solo sigue a su ancla
+      if (A.dx || A.dy) p.follow(W);
+      const b = p.bounds, m = 300;
+      if (b.x > W.scrollX + W.viewW + m || b.x + b.w < W.scrollX - m || b.y > W.scrollY + W.viewH + m || b.y + b.h < W.scrollY - m) continue;
+      p.step(dt, this.time, this.wind, W, this.circles, this.reduced ? null : this.falling, this.pointerForce);
+    }
+    const floor = this.opts.floor ? W.docH : null;
+    this.falling.step(dt, this.wind, W.solids, [], floor, this.pointer);
+  }
+
+  private draw() {
+    const W = this.world, R = this.renderer;
+    R.resize(W.viewW, W.viewH);
+    R.begin(W.scrollX, W.scrollY);
+    for (const p of this.plants) {
+      const A = p.anchor;
+      if (!p.view || !A || !A.alive || !A.visible) continue;
+      const b = p.bounds;
+      if (b.x > W.scrollX + W.viewW || b.x + b.w < W.scrollX || b.y > W.scrollY + W.viewH || b.y + b.h < W.scrollY) continue;
+      const pv = p.potView();
+      if (pv) R.pot(pv, p.view.palette, this.style);
+      if (p.ghost) R.plant(p.ghost, this.time, this.style);
+      R.plant(p.view, this.time, this.style);
+    }
+    R.falling(this.falling, this.palette, this.style);
+  }
+
+  /**
+   * El puntero empuja lo que roza, en la dirección en que se mueve: un roce, no un golpe.
+   * No es un obstáculo: lo fue, y una rama que tocaba saltaba 256 px en un cuadro. La
+   * fuerza se desvanece suave hacia el borde de su radio y tiene tope, así que una mano
+   * rápida mece la planta en vez de sacudirla.
+   */
+  private pointerForce = (x: number, y: number, out: Float32Array) => {
+    const P = this.pointer;
+    out[0] = 0; out[1] = 0;
+    if (!P.active || this.pointerGain <= 0) return;
+    const dx = x - P.x, dy = y - P.y, R = 80;
+    const d2 = dx * dx + dy * dy;
+    if (d2 > R * R) return;
+    const q = 1 - Math.sqrt(d2) / R;
+    const f = q * q * 0.0011 * this.pointerGain;
+    let fx = P.vx * f, fy = P.vy * f;
+    const m = Math.hypot(fx, fy), cap = 0.8 * this.pointerGain;
+    if (m > cap) { fx *= cap / m; fy *= cap / m; }
+    out[0] = fx; out[1] = fy;
+  };
+
+  private updatePointer(dt: number) {
+    const P = this.pointer;
+    if (!P.active) return;
+    // velocidad suavizada: el evento llega a saltos y la mano da tirones; las plantas no
+    // tienen por qué sentir cada uno
+    const nx = P.cx + this.world.scrollX, ny = P.cy + this.world.scrollY;
+    const vx = (nx - P.x) / dt, vy = (ny - P.y) / dt;
+    P.vx += (vx - P.vx) * 0.18; P.vy += (vy - P.vy) * 0.18;
+    P.x = nx; P.y = ny;
+    if (performance.now() - P.t > 1500) { P.vx *= 0.8; P.vy *= 0.8; }
+  }
+
+  private listen() {
+    const on = (t: EventTarget, e: string, h: EventListener, o?: AddEventListenerOptions) => {
+      t.addEventListener(e, h, o);
+      this.handlers.push([t, e, h]);
+    };
+    const pg = this.opts.pointer ?? true;
+    this.pointerGain = pg === true ? 1 : pg === false ? 0 : pg;
+    if (this.pointerGain > 0) {
+      on(window, "pointermove", ((e: PointerEvent) => {
+        const P = this.pointer;
+        if (!P.active) { P.x = e.clientX + window.scrollX; P.y = e.clientY + window.scrollY; P.vx = 0; P.vy = 0; }
+        P.cx = e.clientX; P.cy = e.clientY; P.active = true; P.t = performance.now();
+      }) as EventListener, { passive: true });
+      on(document.documentElement, "pointerleave", (() => { this.pointer.active = false; }) as EventListener);
+      on(window, "blur", (() => { this.pointer.active = false; }) as EventListener);
+    }
+    if (this.opts.shake ?? true) {
+      on(window, "pointerdown", ((e: PointerEvent) => this.shake(e.clientX + window.scrollX, e.clientY + window.scrollY)) as EventListener, { passive: true });
+    }
+    const sw = this.opts.scrollWind ?? 0.0012;
+    this.lastScroll = window.scrollY;
+    on(window, "scroll", (() => {
+      const d = Math.abs(window.scrollY - this.lastScroll);
+      this.lastScroll = window.scrollY;
+      if (sw > 0) this.wind.burst = Math.min(1.2, this.wind.burst + d * sw);
+    }) as EventListener, { passive: true });
+    on(window, "resize", (() => this.world.invalidate()) as EventListener);
+  }
+}

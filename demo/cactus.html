@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es" class="mocha">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>plantas · cactus</title>
+  <link rel="stylesheet" href="./style.css" />
+  <style>
+    /* Hoja de contacto de cactus: arriba en maceta, abajo en el suelo, con una nota que los brazos esquivan. */
+    body { margin: 0; }
+    .fila { display: grid; grid-template-columns: repeat(var(--cols), 1fr); height: var(--alto); padding: 0 12px; position: relative; }
+    .muestra { display: flex; flex-direction: column; justify-content: flex-end; position: relative; }
+    .muestra > .repisa { height: 14px; border-top: 1px solid var(--linea); background: var(--tarjeta); margin: 0 10px; }
+    .muestra > span { font: 11px ui-monospace, monospace; color: var(--tenue); text-align: center; padding: 4px 0 8px; }
+    .riel { position: absolute; top: 40px; left: 10%; right: 10%; height: 6px; background: var(--linea); }
+    .nota { position: absolute; background: var(--tarjeta); border: 1px solid var(--linea); font: 11px ui-monospace, monospace; color: var(--tenue); padding: 8px 10px; box-sizing: border-box; overflow: hidden; }
+    .titulo { position: fixed; top: 12px; left: 16px; font: 12px ui-monospace, monospace; color: var(--tenue); }
+  </style>
+</head>
+<body>
+  <div class="titulo" id="titulo"></div>
+  <div class="fila" id="macetas"></div>
+  <div class="fila" id="suelo"></div>
+  <script type="module" src="./cactus.ts"></script>
+</body>
+</html>

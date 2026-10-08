@@ -1,0 +1,9 @@
+# informes
+
+Lo que dejaron escrito los agentes que trabajaron en la librería en tandas largas, una carpeta
+por tanda. Sirve para saber por qué el código está como está y qué quedó pendiente; lo vigente
+está en el `README.md` del proyecto, que manda si algo no coincide.
+
+- `2026-10-08-noche/`: el workflow de la noche del 7 al 8 de octubre de 2026 (troncos y
+  árboles gigantes, color de hojas y nervaduras de contraste, maceteros, tallos y especies de
+  interior, cactus, suculentas).

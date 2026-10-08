@@ -1,0 +1,189 @@
+/* La enredadera: abraza el borde de un div.
+ *
+ * El tallo que trepa no se simula: cada nodo está clavado a un punto del perímetro, en
+ * proporción, así que si la tarjeta cambia de tamaño o se mueve, la enredadera la sigue
+ * abrazando. Lo que sí se mueve es lo que cuelga: las guías que caen del borde de abajo,
+ * los zarcillos que se enroscan arriba y todas las hojas.
+ */
+
+import { insideAny, segmentHitsAny } from "../core/geom";
+import { gauss, range } from "../core/rng";
+import { type BendParams, DEFAULT_BEND } from "../physics/bend";
+import { DEFAULT_LEAF, type LeafParams } from "../physics/leaves";
+import { SkeletonBuilder } from "../skeleton";
+import { type LeafName, type LeafSpec, resolveLeaf } from "../leaves/spec";
+import { type ColorOverride, type GrowContext, type Grown, type Palette, type Pin, type Side, type Species, edgePoint } from "./types";
+
+export interface VineOptions {
+  /** Qué fracción del perímetro cubre, de 0 a 1. */
+  length?: number;
+  /** 1 avanza en el sentido del reloj, -1 al revés. Sin valor, crece hacia los dos lados. */
+  direction?: 1 | -1;
+  /** Separación del borde, en px. */
+  gap?: number;
+  leafSize?: number;
+  /** El genoma de las hojas: "ivy" (por omisión), "pothos", "philodendron" o uno propio. */
+  leaf?: LeafSpec | LeafName;
+  /** Probabilidad, por nodo del borde de abajo, de que cuelgue una guía. */
+  strands?: number;
+  /** Largo típico de una guía que cuelga, en px. */
+  strandLength?: number;
+  /**
+   * Probabilidad, por nodo de los costados, de que cuelgue una guía por fuera: así cae un
+   * pothos por los lados de su macetero.
+   */
+  drape?: number;
+  /** Probabilidad, por nodo del borde de arriba, de un zarcillo. */
+  tendrils?: number;
+  /** Flores entre las hojas, de 0 a 1. */
+  blossoms?: number;
+  autumn?: boolean;
+  shed?: number;
+  regrow?: number;
+  colors?: ColorOverride;
+  bend?: Partial<BendParams>;
+  /** Cómo se mueven las hojas. */
+  leafMotion?: Partial<LeafParams>;
+}
+
+export function vine(o: VineOptions = {}): Species {
+  const step = 6;
+  const spec = resolveLeaf(o.leaf, "ivy");
+  const size = o.leafSize ?? (spec.name === "ivy" ? 9 : 14);
+  return {
+    kind: "vine",
+    reach: (o.strandLength ?? 70) * 1.6 + 40,
+    bend: { ...DEFAULT_BEND, bend: 0.9, sway: 3.2, swayTrunk: 2.2, damping: 0.18, stiffness: 1, ...o.bend },
+    leaf: { ...DEFAULT_LEAF, flutter: 0.35, frequency: 8, shed: o.shed ?? 0, regrow: o.regrow ?? 0, ...o.leafMotion },
+    look: (p: Palette) => ({
+      stems: o.colors?.stems ?? [p.stem],
+      leaves: o.colors?.leaves ?? (o.autumn ? p.autumn : p.leaves),
+      flowers: o.colors?.flowers ?? p.flowers,
+      pollen: o.colors?.pollen ?? p.pollen,
+      leaf: spec,
+    }),
+    grow(ctx: GrowContext): Grown {
+      const A = ctx.anchor;
+      if (!A) throw new Error("una enredadera necesita un elemento al que trepar");
+      const r = ctx.rng;
+      const b = new SkeletonBuilder();
+      const pins: Pin[] = [];
+      const W = A.w, H = A.h, P = 2 * (W + H);
+      const total = (o.length ?? 0.6) * P;
+      const gap = o.gap ?? 2;
+      // los otros sólidos: la caja que la enredadera abraza no cuenta
+      const same = (b: { x: number; y: number; w: number; h: number }) =>
+        Math.abs(b.x - A.x) < 0.5 && Math.abs(b.y - A.y) < 0.5 && Math.abs(b.w - A.w) < 0.5 && Math.abs(b.h - A.h) < 0.5;
+      const others = ctx.solids.filter((b) => !same(b));
+
+      // posición en el perímetro, recorrido en el sentido del reloj desde la esquina
+      // de arriba a la izquierda
+      const toPin = (s: number): [Side, number] => {
+        s = ((s % P) + P) % P;
+        if (s < W) return [0, s / W];
+        if (s < W + H) return [1, (s - W) / H];
+        if (s < 2 * W + H) return [2, 1 - (s - W - H) / W];
+        return [3, 1 - (s - 2 * W - H) / H];
+      };
+      const at = Math.min(1, Math.max(0, ctx.at));
+      const s0 = [at * W, W + at * H, W + H + (1 - at) * W, 2 * W + H + (1 - at) * H][ctx.side];
+
+      const [sd0, t0] = toPin(s0);
+      const [x0, y0] = edgePoint(A, sd0, t0, gap);
+      const root = b.node(x0, y0, -1, 0, 1.2);
+      pins.push({ node: root, side: sd0, t: t0, off: gap });
+
+      const runner = (from: number, s: number, dir: number, length: number, off: number, birth0: number, width: number) => {
+        const n = Math.max(1, Math.round(length / step));
+        let parent = from;
+        for (let j = 1; j <= n; j++) {
+          const u = j / n;
+          const [side, t] = toPin(s + dir * j * step);
+          const wob = off + Math.max(-off + 0.5, 1.4 * Math.sin(j * 0.37 + r() * 0.4) + gauss(r, 0.3));
+          const [x, y] = edgePoint(A, side, t, wob);
+          // donde el borde se apoya en otra cosa (un macetero sobre una tarjeta, el plato
+          // bajo la maceta, dos tarjetas pegadas) no hay por dónde pasar con hojas: la
+          // guía se detiene si otro sólido queda a menos de media hoja
+          if (insideAny(x, y, others, Math.max(0.5, size * 0.5))) break;
+          const birth = Math.min(1, birth0 + (1 - birth0) * 0.75 * u);
+          const node = b.node(x, y, parent, birth, width * (1 - 0.55 * u) + 0.25);
+          pins.push({ node, side, t, off: wob });
+          parent = node;
+
+          // las hojas miran hacia afuera del div: a la izquierda del avance si se va
+          // en el sentido del reloj, a la derecha si al revés
+          if (r() < 0.85) {
+            const out = -dir * Math.PI / 2;
+            const L = size * range(r, 0.7, 1.3) * (1 - 0.3 * u);
+            b.leaf(node, out + (r() - 0.5) * 1.5, L, range(r, 0.85, 1.15), Math.floor(r() * 4), Math.min(1, birth + 0.04));
+            if (o.blossoms && r() < o.blossoms) b.flower(node, size * 0.45, 5, Math.floor(r() * 6), Math.min(1, birth + 0.1));
+          }
+          if (side === 2 && r() < (o.strands ?? 0.22)) strand(node, x, y, birth);
+          if ((side === 1 || side === 3) && r() < (o.drape ?? 0)) strand(node, x, y, birth);
+          if (side === 0 && r() < (o.tendrils ?? 0.08)) tendril(node, x, y, birth, dir);
+        }
+        return parent;
+      };
+
+      // una guía que cuelga: sale del borde hacia afuera, cae, y la punta se levanta hacia
+      // la luz (una S suave, como la guía de un pothos); se corta si topa con otro div
+      const strand = (from: number, x: number, y: number, birth0: number) => {
+        const len = (o.strandLength ?? 70) * range(r, 0.35, 1.3);
+        const n = Math.max(2, Math.round(len / step));
+        // hacia afuera del div en los costados; en el borde de abajo, a cualquier lado
+        const cx = A.x + A.w / 2;
+        const sgn = Math.abs(x - cx) > A.w / 2 - 1 ? Math.sign(x - cx) : r() < 0.5 ? -1 : 1;
+        const kick = range(r, 0.25, 0.7), tip = range(r, 0.15, 0.55) * Math.min(1, len / 60);
+        let parent = from, wob = 0;
+        for (let j = 1; j <= n; j++) {
+          const u = j / n;
+          // colgando, la vertical es hacia abajo: lo que se aparta de ella es la S
+          const t = Math.max(0, (u - 0.65) / 0.35);
+          wob += gauss(r, 0.03);
+          const ang = Math.PI / 2 - sgn * (kick * Math.exp(-u / 0.18) + tip * t * t * (3 - 2 * t)) + wob;
+          const nx = x + Math.cos(ang) * step, ny = y + Math.sin(ang) * step;
+          if (segmentHitsAny(x, y, nx, ny, ctx.solids, 1.5)) break;
+          const birth = Math.min(1, birth0 + 0.25 * u);
+          parent = b.node(nx, ny, parent, birth, 0.75 * (1 - 0.6 * u) + 0.2);
+          x = nx; y = ny;
+          if (r() < 0.7) {
+            const L = size * range(r, 0.55, 1) * (1 - 0.35 * u);
+            b.leaf(parent, (j % 2 ? 1 : -1) * range(r, 0.6, 1.3), L, range(r, 0.85, 1.15), Math.floor(r() * 4), Math.min(1, birth + 0.04));
+          }
+        }
+      };
+
+      // un zarcillo: una espiral corta que se enrosca hacia arriba
+      const tendril = (from: number, x: number, y: number, birth0: number, dir: number) => {
+        let ang = -Math.PI / 2 + dir * 0.4;
+        let parent = from;
+        const turn = -dir * range(r, 0.45, 0.75);
+        for (let j = 1; j <= 6; j++) {
+          const L = 4.5 - j * 0.4;
+          const nx = x + Math.cos(ang) * L, ny = y + Math.sin(ang) * L;
+          if (segmentHitsAny(x, y, nx, ny, ctx.solids, 1)) break;
+          parent = b.node(nx, ny, parent, Math.min(1, birth0 + 0.05 * j), 0.35);
+          x = nx; y = ny;
+          ang += turn * (1 + j * 0.15);
+        }
+      };
+
+      if (o.direction) runner(root, s0, o.direction, total, gap, 0, 1.2);
+      else {
+        runner(root, s0, 1, total * 0.6, gap, 0, 1.2);
+        runner(root, s0, -1, total * 0.4, gap, 0.1, 1.1);
+      }
+      // guías secundarias, un poco más afuera: le dan cuerpo
+      const extra = Math.round(total / 220);
+      for (let k = 0; k < extra; k++) {
+        const s = s0 + (r() - 0.3) * total * 0.6;
+        const [sd, t] = toPin(s);
+        const [x, y] = edgePoint(A, sd, t, gap + 4);
+        const start = b.node(x, y, -1, 0.3, 0.8);
+        pins.push({ node: start, side: sd, t, off: gap + 4 });
+        runner(start, s, r() < 0.5 ? 1 : -1, total * range(r, 0.12, 0.25), gap + 4 + r() * 3, 0.3, 0.8);
+      }
+      return { skeleton: b.build({ radius: "given" }), pins };
+    },
+  };
+}

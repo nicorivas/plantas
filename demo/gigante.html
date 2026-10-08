@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Un árbol gigante</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,500&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono&display=swap" />
+<style>
+  /* Un artículo largo, de varias pantallas, y un árbol de más de dos mil px que crece a su
+     lado desde el pie de la página y esquiva los párrafos. Catppuccin, oscuro primero. */
+  :root {
+    --fondo: #181825; --tarjeta: #1e1e2e; --linea: #313244; --texto: #bac2de; --tenue: #7f849c; --acento: #b4befe;
+    --display: "Literata", "Iowan Old Style", Georgia, serif;
+    --ui: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) { --fondo: #e6e9ef; --tarjeta: #eff1f5; --linea: #ccd0da; --texto: #4c4f69; --tenue: #7c7f93; --acento: #7287fd; color-scheme: light; }
+  }
+  :root[data-theme="light"] { --fondo: #e6e9ef; --tarjeta: #eff1f5; --linea: #ccd0da; --texto: #4c4f69; --tenue: #7c7f93; --acento: #7287fd; color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fondo); color: var(--texto); font: 16px/1.65 var(--ui); }
+  .barra { position: sticky; top: 0; z-index: 10; display: flex; gap: 12px; align-items: center; justify-content: space-between;
+    padding: 10px 24px; background: var(--fondo); border-bottom: 1px solid var(--linea); font-size: 13px; }
+  .barra a { color: var(--tenue); }
+  .barra button { background: transparent; color: var(--texto); border: 1px solid var(--linea); border-radius: 0; padding: 3px 10px; cursor: pointer; font: inherit; }
+  .barra button[aria-pressed="true"] { background: var(--tarjeta); box-shadow: inset 0 -2px 0 var(--acento); }
+  .lienzo { position: relative; padding: 64px 24px 0; }
+  article { max-width: 600px; margin-left: max(24px, 6vw); }
+  h1 { font: 500 clamp(30px, 4.4vw, 46px)/1.12 var(--display); margin: 0 0 18px; letter-spacing: -0.01em; }
+  h2 { font: 500 22px/1.3 var(--display); margin: 72px 0 12px; }
+  p { margin: 0 0 18px; }
+  .ante { font: 13px var(--mono); color: var(--tenue); margin-bottom: 10px; }
+  .fuente { font-size: 13px; color: var(--tenue); }
+  /* notas al margen, del lado del árbol: las ramas tienen que rodearlas */
+  .nota { position: absolute; width: 230px; padding: 14px 16px; background: var(--tarjeta); border: 1px solid var(--linea); font-size: 14px; line-height: 1.5; }
+  .nota b { font: 500 13px var(--mono); display: block; color: var(--tenue); margin-bottom: 4px; }
+  .suelo { height: 56px; background: var(--tarjeta); border-top: 1px solid var(--linea); margin-top: 120px; }
+  .medida { position: fixed; right: 12px; bottom: 10px; z-index: 20; font: 12px var(--mono); color: var(--tenue); background: var(--fondo); padding: 2px 6px; }
+  /* en el teléfono el árbol vive en un margen propio a la derecha: si no, su tronco (de
+     unos 100 px) caía sobre el texto y el pie se abría encima del último párrafo */
+  @media (max-width: 760px) { .nota { display: none; } article { margin-left: 0; margin-right: 92px; } }
+</style>
+</head>
+<body>
+<div class="barra">
+  <span>plantas · <a href="./index.html">la demo</a></span>
+  <span>
+    <button id="b-secuoya" aria-pressed="true">secuoya costera</button>
+    <button id="b-fresno" aria-pressed="false">fresno de montaña</button>
+    <button id="b-tema">tema</button>
+  </span>
+</div>
+
+<div class="lienzo" id="lienzo">
+  <article>
+    <div class="ante" data-solid>Árboles gigantes</div>
+    <h1 data-solid>El árbol más alto mide 115 metros, y este, unos 2.400 píxeles</h1>
+    <p data-solid>A la derecha crece una secuoya costera desde el pie de esta página. Va a tardar unos segundos. Su copa queda en la parte de arriba de la página y su pie, a varias pantallas de distancia: para verla entera hay que bajar. Si se cambia el ancho de la ventana, vuelve a crecer con otra forma, porque sus ramas esquivan cada párrafo de este artículo.</p>
+    <p data-solid>Está dibujada a unos 21 píxeles por metro. A esa escala, el ser vivo más alto que se conoce, una secuoya costera de California llamada Hyperion, mediría 2.430 píxeles: un poco más que esta.</p>
+
+    <h2 data-solid>Por qué no se quiebran</h2>
+    <p data-solid>Un tronco es apenas lo bastante grueso para no doblarse bajo su propio peso. Thomas McMahon lo calculó en 1973: si el árbol crece al doble de alto, su diámetro crece casi al triple (la potencia 3/2 del alto). Por eso un árbol grande es, en proporción, más gordo que uno chico, y sus ramas largas, más robustas que las cortas.</p>
+    <p data-solid>La medida que se usa es la esbeltez, el alto dividido por el diámetro. Un árbol que crece solo, en un jardín, queda bajo 45; una conífera de bosque, entre 70 y 80, y sobre 100 el viento la quiebra. Esta secuoya tiene una esbeltez de 24: su tronco mide unos 100 píxeles, y el doble en el suelo, donde se abre en contrafuertes.</p>
+    <p class="fuente" data-solid>McMahon, «Size and shape in biology», Science 179 (1973). Esbeltez: Frontiers in Forests and Global Change (2023).</p>
+
+    <h2 data-solid>La regla de Leonardo</h2>
+    <p data-solid>Leonardo da Vinci anotó que, si se juntan todas las ramas de un árbol a una misma altura, su grosor suma el del tronco. Medido después en muchas especies, el área de la sección se conserva en cada horqueta con un exponente entre 1,8 y 2,3. Aquí cada rama tiene el grosor que le da esa regla a partir de las puntas, y todo el árbol se escala para que el tronco tenga el diámetro que pide su alto.</p>
+    <p data-solid>Las ramas madre salen del tronco más abiertas abajo que arriba. Las largas bajan por su peso y vuelven la punta hacia la luz; las de una secuoya salen horizontales o caen, y terminan mirando al cielo.</p>
+
+    <h2 data-solid>Otros gigantes</h2>
+    <p data-solid>El General Sherman, una secuoya gigante de la Sierra Nevada, es el árbol de mayor volumen: 83,6 metros de alto y 8,25 de diámetro, más de 11 en la base. El fresno de montaña de Tasmania, un eucalipto, es la planta con flor más alta: Centurion mide 100,5 metros, sobre un fuste recto y limpio con una copa chica para su tamaño. Con el botón de arriba se puede cambiar el árbol por uno de ellos.</p>
+    <p data-solid>En el sur de Chile, el alerce, Fitzroya cupressoides, tiene un ejemplar con 3.622 años contados en sus anillos. La araucaria, la de los Andes, arma su copa en pisos de cinco ramas horizontales; con los años se le caen las bajas y queda una sombrilla sobre un fuste desnudo.</p>
+    <p class="fuente" data-solid>conifers.org (Sequoia, Sequoiadendron, Fitzroya, Araucaria); Wikipedia, Eucalyptus regnans.</p>
+
+    <h2 data-solid>Corteza</h2>
+    <p data-solid>La corteza de una secuoya costera es pardo rojiza y fibrosa, en crestas y surcos verticales, y puede tener 30 centímetros de grosor. La del fresno de montaña es lisa y clara, se pela en tiras, y abajo tiene una media de corteza áspera de unos metros. Aquí cada corteza se dibuja una vez, cuando el árbol crece, y en cada cuadro solo se estampa donde está cada tramo del tronco.</p>
+    <p data-solid>Un árbol de este tamaño no cabe en la ventana. Lo que queda fuera no se dibuja: ni las ramas, ni la corteza, ni las hojas. Abajo a la derecha está lo que cuesta cada cuadro mientras se baja por la página.</p>
+
+    <h2 data-solid>El pie</h2>
+    <p data-solid>Un tronco no entra al suelo como un poste. En el último octavo de su alto se abre hasta casi el doble, y en los árboles de suelo poco profundo se arma en tablas, los contrafuertes, más grandes del lado contrario a la inclinación de la copa. Abajo, al final de la página, está el de esta.</p>
+    <p data-solid>Fuente de los números de este artículo y de los parámetros del árbol: referencias/arboles-y-tallos.md, en el repositorio de la librería.</p>
+  </article>
+
+  <aside class="nota" data-solid style="right: 4vw; top: 520px"><b>Hyperion</b>Secuoya costera, 115,85 m. Parque Nacional Redwood, California.</aside>
+  <aside class="nota" data-solid style="right: 26vw; top: 1180px"><b>Esbeltez</b>Alto sobre diámetro. Un roble de jardín, 28; una secuoya, 24; un sauce, 17.</aside>
+  <aside class="nota" data-solid style="right: 3vw; top: 1760px"><b>General Sherman</b>Secuoya gigante, 83,6 m de alto, 8,25 m de diámetro.</aside>
+
+  <div class="suelo" id="suelo" data-solid></div>
+</div>
+<div class="medida" id="medida"></div>
+
+<script type="module">
+  import { Garden, sequoia, mountainAsh, mocha, latte } from "./plantas.js";
+
+  const $ = (id) => document.getElementById(id);
+  const oscuro = () => {
+    const t = document.documentElement.dataset.theme;
+    if (t) return t === "dark";
+    return !matchMedia("(prefers-color-scheme: light)").matches;
+  };
+  const g = new Garden({ palette: oscuro() ? mocha : latte, wind: { strength: 0.3 }, seed: 3 });
+  window.garden = g;
+
+  // el alto: casi toda la página, del suelo hasta cerca del titular
+  const alto = () => Math.max(900, Math.min(2600, $("suelo").getBoundingClientRect().top + scrollY - 140));
+  const angosta = () => innerWidth < 760;
+  // en el teléfono, el centro del tronco a 50 px del borde derecho (el suelo va de 24 a ancho − 24)
+  const at = () => (angosta() ? (innerWidth - 74) / (innerWidth - 48) : 0.74);
+  let especie = "secuoya", planta = null;
+  function plantar() {
+    if (planta) g.remove(planta);
+    const H = alto(), w = Math.min(innerWidth * 0.62, H * 0.32);
+    // en el margen del teléfono cabe un tronco de unos 60 px: más esbelto que una secuoya
+    // real (H/D 24), pero es eso o pasar por encima del texto
+    const flaco = angosta() ? { slender: Math.max(24, H / 60) } : {};
+    const sp = especie === "secuoya" ? sequoia({ height: H, width: w, ...flaco }) : mountainAsh({ height: H, width: Math.min(innerWidth * 0.7, H * 0.38), ...flaco });
+    planta = g.plant(sp, { on: "#suelo", at: at(), growTime: 6 });
+    $("b-secuoya").setAttribute("aria-pressed", String(especie === "secuoya"));
+    $("b-fresno").setAttribute("aria-pressed", String(especie !== "secuoya"));
+  }
+  $("b-secuoya").onclick = () => { especie = "secuoya"; plantar(); };
+  $("b-fresno").onclick = () => { especie = "fresno"; plantar(); };
+  $("b-tema").onclick = () => { document.documentElement.dataset.theme = oscuro() ? "light" : "dark"; };
+  const seguirTema = () => { const pal = oscuro() ? mocha : latte; if (g.palette !== pal) { g.palette = pal; g.regrow(); } };
+  matchMedia("(prefers-color-scheme: light)").addEventListener?.("change", seguirTema);
+  new MutationObserver(seguirTema).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  plantar();
+
+  // lo que cuesta un cuadro y cuánto se mete algo en un div, en vivo
+  setInterval(() => {
+    const s = g.stats(), p = g.penetration();
+    $("medida").textContent = `${s.frameMs.toFixed(1)} ms · ${s.nodes} nodos · ${s.leaves} hojas · penetración ${Math.max(p.branches, p.leaves, p.falling).toFixed(1)} px`;
+  }, 500);
+</script>
+</body>
+</html>

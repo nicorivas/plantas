@@ -1,0 +1,33 @@
+{
+  "name": "plantas",
+  "version": "0.1.0",
+  "description": "Plantas procedurales que crecen alrededor del DOM y chocan con él.",
+  "type": "module",
+  "main": "./dist/plantas.js",
+  "module": "./dist/plantas.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/plantas.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "dev": "vite demo --port 5281",
+    "build": "vite build && tsc -p tsconfig.build.json",
+    "check": "tsc --noEmit",
+    "test": "vitest run",
+    "sitio": "npm run build && node scripts/sitio.mjs",
+    "tienda": "npm run build && node scripts/sitio.mjs demo/tienda.html dist-tienda tienda.html"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.3.3",
+    "vitest": "^5.0.3"
+  }
+}

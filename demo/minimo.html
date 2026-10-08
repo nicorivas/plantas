@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>plantas · uso mínimo</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: end center; background: #181825; color: #bac2de; font: 15px system-ui, sans-serif; }
+    .tarjeta { width: 320px; padding: 20px; margin-bottom: 160px; background: #1e1e2e; border: 1px solid #313244; }
+    .suelo { position: fixed; left: 0; right: 0; bottom: 0; height: 24px; background: #1e1e2e; border-top: 1px solid #313244; }
+  </style>
+</head>
+<body>
+  <div class="tarjeta" data-solid>Una tarjeta con una enredadera, sobre un árbol que la rodea.</div>
+  <div class="suelo" data-solid></div>
+  <!-- la librería compilada, como la usaría cualquiera: npm run build primero -->
+  <script type="module">
+    import { Garden, tree, vine, grass } from "../dist/plantas.js";
+    const g = new Garden();
+    g.plant(tree({ height: 380 }), { on: ".suelo", at: 0.5 });
+    g.plant(grass(), { on: ".suelo" });
+    g.plant(vine(), { on: ".tarjeta", at: 0.1 });
+    window.garden = g;
+  </script>
+</body>
+</html>

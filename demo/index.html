@@ -1,0 +1,744 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Vivero de Plantas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,500&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:ital@0;1&display=swap" />
+<style>
+  /* La librería plantas, mostrada en dos vistas: una demo que se toca (las plantas reaccionan
+     al HTML que se arrastra, se estira y se escribe) y un vivero para elegir planta y
+     macetero. Catppuccin, oscuro primero (Mocha) y claro (Latte); sin esquinas redondeadas;
+     la selección se marca con fondo y una barra de acento. */
+  :root {
+    --fondo: #181825;
+    --tarjeta: #1e1e2e;
+    --hundido: #11111b;
+    --linea: #313244;
+    --texto: #bac2de;
+    --tenue: #7f849c;
+    --acento: #b4befe;
+    --display: "Literata", "Iowan Old Style", Georgia, serif;
+    --ui: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) {
+      --fondo: #e6e9ef; --tarjeta: #eff1f5; --hundido: #dce0e8; --linea: #ccd0da;
+      --texto: #4c4f69; --tenue: #7c7f93; --acento: #7287fd; color-scheme: light;
+    }
+  }
+  :root[data-theme="light"] {
+    --fondo: #e6e9ef; --tarjeta: #eff1f5; --hundido: #dce0e8; --linea: #ccd0da;
+    --texto: #4c4f69; --tenue: #7c7f93; --acento: #7287fd; color-scheme: light;
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fondo); color: var(--texto); font: 15px/1.55 var(--ui); padding-inline: 24px; padding-block: 0 48px; }
+  button, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 1px solid var(--acento); outline-offset: 2px; }
+  a { color: inherit; }
+
+  .barra {
+    position: sticky; top: env(safe-area-inset-top, 0px); z-index: 10;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px;
+    padding-block: 12px; background: var(--fondo); border-bottom: 1px solid var(--linea);
+  }
+  .marca { font: 500 18px/1 var(--display); text-decoration: none; }
+  .pestanas { display: flex; gap: 0; border: 1px solid var(--linea); }
+  .pestanas a { padding: 4px 14px; text-decoration: none; color: var(--tenue); }
+  .pestanas a + a { border-left: 1px solid var(--linea); }
+  .pestanas a[aria-current="page"] { color: var(--texto); background: var(--tarjeta); box-shadow: inset 0 -2px 0 var(--acento); }
+  .mandos { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .mandos label { display: flex; align-items: center; gap: 8px; color: var(--tenue); font-size: 13px; }
+  input[type="range"] { width: 110px; accent-color: var(--acento); }
+  .boton { background: transparent; border: 1px solid var(--linea); border-radius: 0; padding: 4px 12px; cursor: pointer; }
+  .boton:hover { background: var(--tarjeta); }
+  .boton[aria-pressed="true"] { background: var(--tarjeta); box-shadow: inset 2px 0 0 var(--acento); }
+  .boton:disabled { opacity: 0.45; cursor: default; }
+
+  /* lo arrastrado puede salirse de su lugar: que no abra un scroll lateral */
+  main { max-width: 1240px; margin: 0 auto; overflow-x: clip; }
+
+  /* ── demo ─────────────────────────────────────────────────────────────── */
+  .portada { position: relative; min-height: min(760px, calc(100vh - 60px)); display: grid; grid-template-columns: 1fr 1fr; align-content: end; }
+  .titular { grid-column: 2; padding-bottom: 96px; display: grid; gap: 14px; }
+  .titular h1 {
+    margin: 0; font: 400 clamp(44px, 6vw, 76px)/1.03 var(--display); letter-spacing: -0.01em; text-wrap: balance;
+    outline: none; caret-color: var(--acento); cursor: text;
+  }
+  .titular h1:focus { box-shadow: inset 0 -1px 0 var(--linea); }
+  .bajada { margin: 0; max-width: 32em; color: var(--tenue); }
+  .suelo { height: 28px; border-top: 1px solid var(--linea); background: var(--tarjeta); }
+  .portada .suelo { grid-column: 1 / -1; }
+
+  .seccion { margin-top: 120px; display: grid; gap: 18px; }
+  .encabezado { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 10px 24px; }
+  .encabezado h2 { margin: 0 0 4px; font: 400 26px/1.2 var(--display); }
+  .encabezado p { margin: 0; color: var(--tenue); max-width: 46em; }
+  .encabezado .acciones { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .medida { font: 12px/1.4 var(--mono); color: var(--tenue); font-variant-numeric: tabular-nums; }
+
+  .escena { position: relative; height: 580px; border: 1px solid var(--linea); background: var(--fondo); overflow: hidden; }
+  .escena .suelo { position: absolute; left: 0; right: 0; bottom: 0; }
+  .movil, .caja {
+    position: absolute; padding: 14px 16px; width: 230px; background: var(--tarjeta); border: 1px solid var(--linea);
+    cursor: grab; touch-action: none; user-select: none;
+  }
+  .movil b { display: block; font-weight: 500; }
+  .movil span { color: var(--tenue); font-size: 13px; }
+  .caja { width: auto; padding: 0; background: var(--hundido); }
+  .agarrado { cursor: grabbing; box-shadow: inset 2px 0 0 var(--acento); }
+
+  .estirables { display: flex; flex-wrap: wrap; gap: 48px; align-items: flex-start; padding-block: 70px 150px; }
+  .estirable {
+    position: relative; width: 300px; height: 150px; min-width: 170px; min-height: 100px; max-width: 100%;
+    padding: 16px 18px; background: var(--tarjeta); border: 1px solid var(--linea); overflow: hidden;
+  }
+  .estirable b { display: block; font-weight: 500; }
+  .estirable p { margin: 4px 0 0; color: var(--tenue); font-size: 13px; }
+  .asa {
+    position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; touch-action: none;
+    background: linear-gradient(135deg, transparent 50%, var(--linea) 50%);
+  }
+
+  .riel { height: 6px; background: var(--linea); margin-inline: 55% 4%; }
+  .macetas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; margin-top: 260px; }
+  .tarjeta {
+    padding: 16px 18px 18px; background: var(--tarjeta); border: 1px solid var(--linea);
+    cursor: grab; touch-action: none; user-select: none;
+  }
+  .tarjeta b { display: block; font-weight: 500; }
+  .tarjeta span { font: italic 12px/1.4 var(--mono); color: var(--tenue); }
+  .pie { margin-top: 80px; color: var(--tenue); font-size: 13px; }
+  .secas { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 20px; margin-top: 230px; }
+  .riel-secas { margin-inline: 58% 4%; }
+  a.boton { display: inline-block; text-decoration: none; }
+
+  /* ── vivero ───────────────────────────────────────────────────────────── */
+  .vivero-cabeza { padding-block: 22px 18px; display: grid; gap: 4px; }
+  .vivero-cabeza h1 { margin: 0; font: 500 26px/1.1 var(--display); }
+  .vivero-cabeza p { margin: 0; color: var(--tenue); }
+  .vivero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 32px; align-items: start; }
+  .escaparate { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 72px); display: grid; gap: 14px; }
+  .vitrina { position: relative; height: 540px; background: var(--tarjeta); border: 1px solid var(--linea); overflow: hidden; }
+  .viga { position: absolute; left: 12%; right: 12%; top: 0; height: 6px; background: var(--linea); }
+  .mesa { position: absolute; left: 0; right: 0; bottom: 0; height: 34px; background: var(--hundido); border-top: 1px solid var(--linea); }
+  .ficha { display: grid; gap: 4px; }
+  .ficha h2 { margin: 0; font: 400 24px/1.2 var(--display); text-wrap: balance; }
+  .latin { font: italic 13px/1.4 var(--mono); color: var(--tenue); }
+  .acciones-v { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .codigo { display: grid; gap: 6px; }
+  .codigo .etiqueta { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--tenue); }
+  .codigo .fila { display: flex; gap: 8px; align-items: stretch; min-width: 0; }
+  .codigo pre { margin: 0; flex: 1; min-width: 0; overflow-x: auto; padding: 8px 10px; background: var(--hundido); border: 1px solid var(--linea); font: 12px/1.5 var(--mono); }
+  .catalogos { display: grid; gap: 34px; min-width: 0; }
+  .catalogo h3 { margin: 0 0 4px; font: 500 13px/1.4 var(--ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--tenue); }
+  .catalogo .nota { margin: 0 0 12px; color: var(--tenue); font-size: 13px; }
+  .rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); border-top: 1px solid var(--linea); border-left: 1px solid var(--linea); }
+  .celda {
+    display: grid; grid-template-rows: 196px auto; text-align: left; padding: 0; border: 0; border-radius: 0;
+    background: var(--fondo); cursor: pointer; min-width: 0; border-right: 1px solid var(--linea); border-bottom: 1px solid var(--linea);
+  }
+  .celda:hover { background: var(--tarjeta); }
+  .celda[aria-pressed="true"] { background: var(--tarjeta); box-shadow: inset 2px 0 0 var(--acento); }
+  .celda .lugar { position: relative; }
+  .celda .repisa { position: absolute; left: 10%; right: 10%; bottom: 0; height: 6px; background: var(--linea); }
+  /* de este gancho cuelgan las que cuelgan (la cinta, las colas de las suculentas); solo se ve si hay una. No es sólido: lo que cuelga se arquea hacia él */
+  .celda .gancho { position: absolute; left: 32%; right: 32%; top: 0; height: 4px; }
+  .celda.cuelga .gancho { background: var(--linea); }
+  .celda.cuelga .repisa { background: transparent; }
+  .celda .rotulo { display: grid; gap: 1px; padding: 8px 12px 12px; min-width: 0; }
+  .celda .rotulo b { font: 500 14px/1.3 var(--ui); }
+  .celda .rotulo span { font: 12px/1.35 var(--mono); color: var(--tenue); overflow-wrap: anywhere; }
+  .terminaciones { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+  .terminaciones .boton { font-size: 13px; padding: 3px 10px; }
+
+  [hidden] { display: none !important; }
+
+  @media (max-width: 900px) {
+    body { padding-inline: 16px; }
+    .portada { grid-template-columns: 1fr; min-height: 640px; }
+    .titular { grid-column: 1; padding-bottom: 300px; padding-top: 24px; align-self: start; }
+    .escena { height: 520px; }
+    .movil { width: 180px; }
+    .macetas { grid-template-columns: minmax(0, 1fr); gap: 260px; }
+    .secas { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 230px 16px; }
+    .secas .tarjeta:last-child { grid-column: 1 / -1; }
+    .riel-secas { margin-inline: 50% 4%; }
+    .vivero { grid-template-columns: minmax(0, 1fr); }
+    .escaparate { position: static; }
+    .vitrina { height: 460px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<header class="barra">
+  <a class="marca" href="#demo">plantas</a>
+  <nav class="pestanas" aria-label="Vistas">
+    <a href="#demo" id="ir-demo">Demo</a>
+    <a href="#vivero" id="ir-vivero">Vivero</a>
+  </nav>
+  <div class="mandos">
+    <label for="viento">Viento <input id="viento" type="range" min="0" max="1.6" step="0.05" value="0.35" /></label>
+    <button class="boton" id="soltar" type="button">Soltar hojas</button>
+  </div>
+</header>
+
+<main>
+  <div id="vista-demo">
+    <section class="portada" aria-label="Portada">
+      <div class="titular">
+        <h1 id="titular" contenteditable="true" spellcheck="false" data-letters>Las hojas caen sobre las letras</h1>
+        <p class="bajada">Escribe sobre el título: cada letra es un sólido, y las hojas que caen se apoyan en ella. Pasa el puntero por las ramas, o haz clic para sacudirlas.</p>
+      </div>
+      <div class="suelo" id="suelo-portada" data-solid></div>
+    </section>
+
+    <section class="seccion" aria-labelledby="t-arrastra">
+      <div class="encabezado">
+        <div>
+          <h2 id="t-arrastra">Arrastra el contenido</h2>
+          <p>Lleva las tarjetas sobre el árbol: las ramas se apartan mientras pasan. Al soltarlas, el árbol vuelve a crecer hacia donde queda luz. Las hojas que caen se apoyan encima y viajan con ellas.</p>
+        </div>
+        <div class="acciones">
+          <button class="boton" id="agregar" type="button">Agregar caja</button>
+          <button class="boton" id="quitar" type="button" disabled>Quitar cajas</button>
+        </div>
+      </div>
+      <div class="escena" id="escena">
+        <div class="movil" data-drag data-solid style="left: 40%; top: 14%"><b>Arrástrame</b><span>sobre el árbol, o lejos de él</span></div>
+        <div class="movil" data-drag data-solid style="left: 4%; top: 30%"><b>A mí también</b><span>y suéltame donde quieras</span></div>
+        <div class="suelo" id="suelo-escena" data-solid></div>
+      </div>
+      <span class="medida" id="medida">Penetración medida: —</span>
+    </section>
+
+    <section class="seccion" aria-labelledby="t-estira">
+      <div class="encabezado">
+        <div>
+          <h2 id="t-estira">Estira el borde</h2>
+          <p>Arrastra la esquina de una tarjeta. La enredadera la sigue abrazando y las flores se reparten a lo largo del borde nuevo.</p>
+        </div>
+      </div>
+      <div class="estirables">
+        <div class="estirable" id="e-hiedra" data-solid><b>Hiedra</b><p>Trepa por el borde y le cuelgan guías.</p><span class="asa" aria-hidden="true"></span></div>
+        <div class="estirable" id="e-flores" data-solid><b>Flores</b><p>Nacen en proporción del borde de arriba.</p><span class="asa" aria-hidden="true"></span></div>
+      </div>
+    </section>
+
+    <section class="seccion" aria-labelledby="t-maceta">
+      <div class="encabezado">
+        <div>
+          <h2 id="t-maceta">En maceta</h2>
+          <p>Arrastra una tarjeta: el macetero y la planta van con ella, y también las hojas que se apoyaron en su borde. El pothos cuelga del riel.</p>
+        </div>
+      </div>
+      <div class="riel" id="riel" data-solid></div>
+      <div class="macetas">
+        <div class="tarjeta" id="m-monstera" data-drag data-solid><b>Monstera</b><span>Monstera deliciosa · cono con patas</span></div>
+        <div class="tarjeta" id="m-alocasia" data-drag data-solid><b>Alocasia</b><span>Alocasia × amazonica · cerámica</span></div>
+        <div class="tarjeta" id="m-calathea" data-drag data-solid><b>Calathea</b><span>Goeppertia makoyana · terracota</span></div>
+      </div>
+    </section>
+
+    <section class="seccion" aria-labelledby="t-secas">
+      <div class="encabezado">
+        <div>
+          <h2 id="t-secas">Cactus y suculentas</h2>
+          <p>No son ramas con hojas: un cactus es un volumen con costillas y espinas, y una suculenta, hojas gruesas en roseta. Casi no se mueven con el viento. Arrastra una tarjeta: el cactus va con ella y sus brazos no nacen donde no caben. Del riel cuelgan una cola de burro y un collar de perlas.</p>
+        </div>
+      </div>
+      <div class="riel riel-secas" id="riel-secas" data-solid></div>
+      <div class="secas">
+        <div class="tarjeta" id="s-saguaro" data-drag data-solid><b>Saguaro</b><span>Carnegiea gigantea · terracota</span></div>
+        <div class="tarjeta" id="s-echeveria" data-drag data-solid><b>Echeveria</b><span>Echeveria elegans · cuenco</span></div>
+        <div class="tarjeta" id="s-tuna" data-drag data-solid><b>Tuna</b><span>Opuntia · terracota</span></div>
+        <div class="tarjeta" id="s-aloe" data-drag data-solid><b>Aloe</b><span>Aloe vera · hexagonal</span></div>
+        <div class="tarjeta" id="s-mammillaria" data-drag data-solid><b>Mammillaria</b><span>Mammillaria hahniana · gres moteado</span></div>
+      </div>
+    </section>
+
+    <section class="seccion" aria-labelledby="t-gigante">
+      <div class="encabezado">
+        <div>
+          <h2 id="t-gigante">Un árbol de varias pantallas</h2>
+          <p>Una secuoya de 2.400 px crece junto a un artículo largo y esquiva sus párrafos y sus notas al margen. Lo que queda fuera de la ventana no se dibuja ni aletea, así que el cuadro no sube al hacer scroll.</p>
+        </div>
+        <div class="acciones"><a class="boton" href="gigante.html">Abrir el árbol gigante</a></div>
+      </div>
+    </section>
+
+    <p class="pie">Todo es HTML: las plantas crecen en un lienzo encima de la página y leen las cajas de sus elementos en cada cuadro. <a href="#vivero">Elige una planta en el vivero</a>.</p>
+  </div>
+
+  <div id="vista-vivero" hidden>
+    <div class="vivero-cabeza">
+      <h1>Vivero</h1>
+      <p>Elige una planta entre 65 (de interior, de hoja de color, suculentas, cactus, árboles y de jardín) y un macetero entre 15 formas y 16 terminaciones. Cada planta crece distinta: si quieres otra del mismo tipo, pide otra.</p>
+    </div>
+    <div class="vivero">
+      <section class="escaparate" aria-label="La planta elegida">
+        <div class="vitrina" id="vitrina">
+          <div class="viga" id="viga" data-solid hidden></div>
+          <div class="mesa" id="mesa" data-solid></div>
+        </div>
+        <div class="ficha">
+          <h2 id="nombre">Monstera en cono con patas</h2>
+          <span class="latin" id="latin">Monstera deliciosa</span>
+        </div>
+        <div class="acciones-v">
+          <button class="boton" id="otra" type="button">Otra</button>
+          <button class="boton" id="colgar" type="button" aria-pressed="false">Colgar</button>
+        </div>
+        <div class="codigo">
+          <span class="etiqueta">Para tu página, con la librería plantas</span>
+          <div class="fila">
+            <pre id="codigo"></pre>
+            <button class="boton" id="copiar" type="button">Copiar</button>
+          </div>
+        </div>
+      </section>
+      <div class="catalogos">
+        <section class="catalogo" aria-labelledby="t-plantas">
+          <h3 id="t-plantas">Plantas</h3>
+          <p class="nota" id="nota-plantas">Cada una en el macetero que le queda.</p>
+          <div class="terminaciones" id="familias" role="group" aria-label="Familia"></div>
+          <div class="rejilla" id="plantas"></div>
+        </section>
+        <section class="catalogo" aria-labelledby="t-maceteros">
+          <h3 id="t-maceteros">Maceteros</h3>
+          <p class="nota" id="nota-maceteros">Cada uno con la planta que elegiste.</p>
+          <div class="terminaciones" id="terminaciones" role="group" aria-label="Terminación"></div>
+          <div class="rejilla" id="maceteros"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script type="module">
+  import * as PL from "./plantas.js";
+  const {
+    Garden, tree, bush, conifer, fern, grass, flowers, vine, monstera, alocasia, calathea, mocha, latte,
+  } = PL;
+
+  const $ = (id) => document.getElementById(id);
+  const oscuro = () => {
+    const t = document.documentElement.dataset.theme;
+    if (t) return t === "dark";
+    return !matchMedia("(prefers-color-scheme: light)").matches;
+  };
+  // un solo jardín para las dos vistas; el clic que sacude lo decide la página
+  const g = new Garden({ solids: "[data-solid]", letters: "[data-letters]", palette: oscuro() ? mocha : latte, wind: { strength: 0.35 }, seed: 7, shake: false });
+  window.jardin = g;
+
+  /* ── las vistas ─────────────────────────────────────────────────────────── */
+  let viveroListo = false;
+  function mostrar() {
+    const vivero = location.hash === "#vivero";
+    $("vista-demo").hidden = vivero;
+    $("vista-vivero").hidden = !vivero;
+    for (const [a, activa] of [[$("ir-demo"), !vivero], [$("ir-vivero"), vivero]])
+      activa ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
+    g.clearFalling();
+    if (vivero && !viveroListo) { viveroListo = true; pintarEstado(); filtrar(); resembrarTodo(); }
+    scrollTo(0, 0);
+  }
+  addEventListener("hashchange", mostrar);
+
+  $("viento").addEventListener("input", (e) => { g.wind.strength = +e.target.value; });
+  $("soltar").addEventListener("click", () => g.shed(scrollX + innerWidth / 2, scrollY + innerHeight / 2, Math.max(innerWidth, innerHeight), 0.35));
+
+  // un clic en la página sacude las plantas que toca; no al empezar a arrastrar ni al escribir
+  addEventListener("pointerdown", (e) => {
+    if (e.target.closest("[data-drag], .asa, button, input, a, [contenteditable], .celda")) return;
+    g.shake(e.clientX + scrollX, e.clientY + scrollY);
+  }, { passive: true });
+
+  /* ── la demo ────────────────────────────────────────────────────────────── */
+  const k = Math.min(1, innerWidth / 1100);
+  g.plant(tree({ height: 500 * k, width: 600 * k, autumn: true, leaf: "maple", leafSize: 13, shed: 0.05, regrow: 25 }), { on: "#suelo-portada", at: 0.24 });
+  g.plant(grass({ height: 20 }), { on: "#suelo-portada" });
+  g.plant(flowers({ height: 42, size: 4 }), { on: "#suelo-portada", span: [0.62, 0.98] });
+
+  g.plant(tree({ height: 420 * k, width: 420 * k, leaf: "birch", bark: "birch", leafSize: 11, shed: 0.03, regrow: 20 }), { on: "#suelo-escena", at: 0.3 });
+  g.plant(bush({ height: 90, berries: 0.15 }), { on: "#suelo-escena", at: 0.62 });
+  g.plant(conifer({ height: 300 * k }), { on: "#suelo-escena", at: 0.86 });
+  g.plant(grass({ height: 18 }), { on: "#suelo-escena" });
+
+  g.plant(vine({ leaf: "ivy", length: 0.8, strands: 0.35, drape: 0.25, strandLength: 90 }), { on: "#e-hiedra", at: 0.15 });
+  g.plant(flowers({ height: 56, grass: true }), { on: "#e-flores", span: [0.03, 0.97] });
+
+  g.plant(monstera({ height: 175 * k, size: 74 * k, count: 8 }), { on: "#m-monstera", pot: { shape: "cone", width: 84, height: 62 } });
+  g.plant(alocasia({ height: 160 * k, size: 78 * k }), { on: "#m-alocasia", pot: { shape: "cylinder", width: 62, height: 66 } });
+  g.plant(calathea({ height: 110 }), { on: "#m-calathea", pot: "terracotta" });
+  g.plant(vine({ leaf: "pothos", leafSize: 18, length: 0.6, strands: 0.7, drape: 0.5, strandLength: 150 }), { on: "#riel", edge: "bottom", at: 0.5, pot: { shape: "terracotta", width: 56, height: 46, saucer: false, hang: 40 } });
+
+  // cactus y suculentas en maceta; las colgantes, de un riel
+  const { saguaro, opuntia, mammillaria, echeveria, aloe, burrosTail, pearls } = PL;
+  g.plant(saguaro({ height: 150, width: 28, flowers: 2 }), { on: "#s-saguaro", pot: { shape: "terracotta", width: 64, height: 56 } });
+  g.plant(echeveria({ size: 80 }), { on: "#s-echeveria", pot: { shape: "bowl", width: 84, height: 30 } });
+  g.plant(opuntia({ segment: 32, segments: 7, fruits: 2 }), { on: "#s-tuna", seed: 101, pot: { shape: "terracotta", width: 62, height: 54 } });
+  g.plant(aloe({ size: 96 }), { on: "#s-aloe", pot: { shape: "hex", finish: "terrazzo", width: 64, height: 54 } });
+  g.plant(mammillaria({ width: 30, flowers: 7 }), { on: "#s-mammillaria", pot: { shape: "bowl", finish: "speckled", width: 88, height: 30 } });
+  g.plant(burrosTail({ length: 130 }), { on: "#riel-secas", edge: "bottom", at: 0.25, pot: { shape: "terracotta", width: 54, height: 46, saucer: false, hang: 30 } });
+  g.plant(pearls({ length: 150 }), { on: "#riel-secas", edge: "bottom", at: 0.75, pot: { shape: "globe", hang: 30 } });
+
+  /** Arrastrar un elemento con el puntero, sin sacarlo de su lugar en el documento. */
+  function arrastrable(el, limite) {
+    let id = null, sx = 0, sy = 0, ox = 0, oy = 0;
+    const leer = () => { const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(el.style.transform); return m ? [+m[1], +m[2]] : [0, 0]; };
+    el.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      id = e.pointerId; el.setPointerCapture(id);
+      sx = e.clientX; sy = e.clientY; [ox, oy] = leer();
+      el.classList.add("agarrado"); e.preventDefault();
+    });
+    el.addEventListener("pointermove", (e) => {
+      if (e.pointerId !== id) return;
+      let dx = ox + e.clientX - sx, dy = oy + e.clientY - sy;
+      if (limite) {
+        // dentro de su escena: la caja sin el desplazamiento, más el desplazamiento nuevo
+        const [cx, cy] = leer(), r = el.getBoundingClientRect(), L = limite.getBoundingClientRect();
+        const bx = r.left - cx, by = r.top - cy;
+        dx = Math.max(L.left - bx + 1, Math.min(L.right - (bx + r.width) - 1, dx));
+        const piso = limite === escena ? 30 : 0;
+        dy = Math.max(L.top - by + 1, Math.min(L.bottom - piso - (by + r.height), dy));
+      }
+      el.style.transform = `translate(${dx}px, ${dy}px)`;
+    });
+    const soltar = (e) => { if (e.pointerId !== id) return; id = null; el.classList.remove("agarrado"); };
+    el.addEventListener("pointerup", soltar);
+    el.addEventListener("pointercancel", soltar);
+  }
+  const escena = $("escena");
+  for (const el of escena.querySelectorAll("[data-drag]")) arrastrable(el, escena);
+  for (const el of document.querySelectorAll(".macetas [data-drag], .secas [data-drag]")) arrastrable(el, el.closest(".seccion"));
+
+  // cajas nuevas: las plantas las esquivan al volver a crecer y las hojas se apoyan en ellas
+  let cajas = 0;
+  $("agregar").addEventListener("click", () => {
+    const c = document.createElement("div");
+    c.className = "caja"; c.dataset.drag = ""; c.dataset.solid = "";
+    const w = 60 + Math.random() * 110, h = 24 + Math.random() * 50;
+    Object.assign(c.style, { width: w + "px", height: h + "px", left: 4 + Math.random() * 70 + "%", top: 6 + Math.random() * 50 + "%" });
+    escena.insertBefore(c, $("suelo-escena"));
+    arrastrable(c, escena);
+    cajas++; $("quitar").disabled = false;
+  });
+  $("quitar").addEventListener("click", () => {
+    for (const c of escena.querySelectorAll(".caja")) c.remove();
+    cajas = 0; $("quitar").disabled = true;
+  });
+
+  // estirar desde la esquina: también con el dedo, donde el redimensionado nativo no llega
+  for (const asa of document.querySelectorAll(".asa")) {
+    const el = asa.parentElement;
+    let id = null, sx = 0, sy = 0, w0 = 0, h0 = 0;
+    asa.addEventListener("pointerdown", (e) => {
+      id = e.pointerId; asa.setPointerCapture(id);
+      sx = e.clientX; sy = e.clientY; w0 = el.offsetWidth; h0 = el.offsetHeight; e.preventDefault();
+    });
+    asa.addEventListener("pointermove", (e) => {
+      if (e.pointerId !== id) return;
+      const max = el.parentElement.clientWidth;
+      el.style.width = Math.max(170, Math.min(max, w0 + e.clientX - sx)) + "px";
+      el.style.height = Math.max(100, Math.min(420, h0 + e.clientY - sy)) + "px";
+    });
+    const fin = (e) => { if (e.pointerId === id) id = null; };
+    asa.addEventListener("pointerup", fin);
+    asa.addEventListener("pointercancel", fin);
+  }
+
+  // lo que se mide, a la vista: cuánto se mete algo en un sólido
+  setInterval(() => {
+    if ($("vista-demo").hidden) return;
+    const p = g.penetration(), s = g.stats();
+    const f = (v) => v.toFixed(3).replace(".", ",");
+    $("medida").textContent = `Penetración medida ahora: ramas ${f(p.branches)} px · hojas ${f(p.leaves)} px · hojas sueltas ${f(p.falling)} px · ${s.solids} sólidos · ${s.resting} hojas apoyadas`;
+  }, 500);
+
+  /* ── el vivero ──────────────────────────────────────────────────────────── */
+  // Cada planta trae el macetero que le queda (m: forma y terminación; las parejas salen de
+  // referencias/especies-y-maceteros.md) y su familia, para filtrar el catálogo. Las que en
+  // la realidad cuelgan (colgante) se muestran colgadas de un riel.
+  const P = PL;
+  const PLANTAS = [
+    // interior
+    { id: "monstera", fam: "interior", art: "la", nombre: "Monstera", latin: "Monstera deliciosa", f: "monstera", o: { height: 200, size: 90, count: 8 }, escala: ["height", "size"], m: ["cone"] },
+    { id: "alocasia", fam: "interior", art: "la", nombre: "Alocasia", latin: "Alocasia × amazonica", f: "alocasia", o: { height: 180, size: 85 }, escala: ["height", "size"], m: ["cylinder"] },
+    { id: "calathea", fam: "interior", art: "la", nombre: "Calathea", latin: "Goeppertia makoyana", f: "calathea", o: { height: 125, size: 66 }, escala: ["height", "size"], m: ["terracotta"] },
+    { id: "pilea", fam: "interior", art: "la", nombre: "Pilea", latin: "Pilea peperomioides", f: "pilea", o: { height: 85, size: 34 }, escala: ["height", "size"], m: ["fluted"] },
+    { id: "ficus", fam: "interior", art: "el", nombre: "Ficus lira", latin: "Ficus lyrata", f: "fiddleLeaf", o: { stem: 180, size: 64 }, escala: ["stem", "size"], m: ["basket"] },
+    { id: "gomero", fam: "interior", art: "el", nombre: "Gomero", latin: "Ficus elastica", f: "rubberPlant", o: { stem: 190, size: 60 }, escala: ["stem", "size"], m: ["selfwater"] },
+    { id: "sansevieria", fam: "interior", art: "la", nombre: "Sansevieria", latin: "Dracaena trifasciata", f: "sansevieria", o: { height: 170 }, escala: ["height"], m: ["hex", "terrazzo"] },
+    { id: "zamioculca", fam: "interior", art: "la", nombre: "Zamioculca", latin: "Zamioculcas zamiifolia", f: "zamioculcas", o: { height: 140 }, escala: ["height"], m: ["hex", "reactive"] },
+    { id: "espatifilo", fam: "interior", art: "el", nombre: "Espatifilo", latin: "Spathiphyllum wallisii", f: "peaceLily", o: { height: 95, size: 62 }, escala: ["height", "size"], m: ["fluted"] },
+    { id: "strelitzia", fam: "interior", art: "la", nombre: "Ave del paraíso", latin: "Strelitzia reginae", f: "strelitzia", o: { height: 150, size: 86 }, escala: ["height", "size"], m: ["cylinder", "copper"] },
+    { id: "areca", fam: "interior", art: "la", nombre: "Areca", latin: "Dypsis lutescens", f: "areca", o: { height: 230 }, escala: ["height"], m: ["tall"] },
+    { id: "kentia", fam: "interior", art: "la", nombre: "Kentia", latin: "Howea forsteriana", f: "kentia", o: { height: 250 }, escala: ["height"], m: ["urn", "copper"] },
+    { id: "orquidea", fam: "interior", art: "la", nombre: "Orquídea", latin: "Phalaenopsis", f: "orchid", o: { height: 150, size: 50 }, escala: ["height", "size"], m: ["cylinder", "dipped"] },
+    { id: "banano", fam: "interior", art: "el", nombre: "Banano", latin: "Musa acuminata", f: "banana", o: { stem: 170, size: 150 }, escala: ["stem", "size"], mini: 0.3, m: ["urn"] },
+    { id: "helecho", fam: "interior", art: "el", nombre: "Helecho", latin: "Nephrolepis cordifolia", f: "fern", o: { height: 130, fronds: 9 }, escala: ["height"], m: ["kokedama"] },
+    { id: "boston", fam: "interior", art: "el", nombre: "Helecho de Boston", latin: "Nephrolepis exaltata", f: "bostonFern", o: { height: 140 }, escala: ["height"], m: ["basket"], colgante: true },
+    { id: "cinta", fam: "interior", art: "la", nombre: "Cinta", latin: "Chlorophytum comosum", f: "spiderPlant", o: { size: 110, runnerLength: 140 }, escala: ["size", "runnerLength"], m: ["kokedama"], colgante: true },
+    { id: "pothos", fam: "interior", art: "el", nombre: "Pothos", latin: "Epipremnum aureum", f: "vine", o: { leaf: "pothos", leafSize: 20, length: 0.75, strands: 0.6, drape: 0.45, strandLength: 130 }, escala: ["leafSize", "strandLength"], m: ["terracotta"], colgante: true },
+    { id: "hiedra", fam: "interior", art: "la", nombre: "Hiedra", latin: "Hedera helix", f: "vine", o: { leaf: "ivy", leafSize: 12, length: 0.8, strands: 0.5, drape: 0.4, strandLength: 110 }, escala: ["leafSize", "strandLength"], m: ["basket"], colgante: true },
+    // hoja de color
+    { id: "fitonia", fam: "color", art: "la", nombre: "Fitonia", latin: "Fittonia albivenis", f: "fittonia", o: { height: 52, size: 38 }, escala: ["height", "size"], mini: 0.6, m: ["globe"] },
+    { id: "fitonia-roja", fam: "color", art: "la", nombre: "Fitonia roja", latin: "Fittonia albivenis 'Forest Flame'", f: "fittonia", o: { leaf: "fittoniaRed", height: 52, size: 38 }, escala: ["height", "size"], mini: 0.6, m: ["bowl", "speckled"] },
+    { id: "maranta", fam: "color", art: "la", nombre: "Maranta", latin: "Maranta leuconeura", f: "maranta", o: { height: 70, size: 58 }, escala: ["height", "size"], mini: 0.55, m: ["terracotta"] },
+    { id: "anthurium", fam: "color", art: "el", nombre: "Anthurium", latin: "Anthurium clarinervium", f: "anthurium", o: { height: 135, size: 80 }, escala: ["height", "size"], m: ["cylinder", "matteblack"] },
+    { id: "caladio", fam: "color", art: "el", nombre: "Caladio", latin: "Caladium bicolor", f: "caladium", o: { height: 135, size: 66 }, escala: ["height", "size"], m: ["fluted"] },
+    { id: "begonia", fam: "color", art: "la", nombre: "Begonia rex", latin: "Begonia rex-cultorum", f: "begonia", o: { height: 70, size: 78 }, escala: ["height", "size"], mini: 0.55, m: ["cylinder", "painted"] },
+    { id: "birkin", fam: "color", art: "el", nombre: "Philodendron Birkin", latin: "Philodendron 'Birkin'", f: "birkin", o: { stem: 60, size: 60 }, escala: ["stem", "size"], m: ["hex", "matteblack"] },
+    { id: "peperomia", fam: "color", art: "la", nombre: "Peperomia sandía", latin: "Peperomia argyreia", f: "peperomia", o: { height: 80, size: 44 }, escala: ["height", "size"], mini: 0.55, m: ["terracotta"] },
+    { id: "coleus", fam: "color", art: "el", nombre: "Coleus", latin: "Coleus scutellarioides", f: "coleus", o: { stem: 110, size: 46 }, escala: ["stem", "size"], m: ["crate"] },
+    { id: "syngonium", fam: "color", art: "el", nombre: "Syngonium", latin: "Syngonium podophyllum", f: "syngonium", o: { height: 105, size: 56 }, escala: ["height", "size"], m: ["fluted", "dipped"] },
+    { id: "tradescantia", fam: "color", art: "la", nombre: "Tradescantia", latin: "Tradescantia zebrina", f: "tradescantia", o: { height: 62, size: 30 }, escala: ["height", "size"], mini: 0.6, m: ["terracotta"], colgante: true },
+    // suculentas (los maceteros de demo/suculentas.html)
+    { id: "echeveria", fam: "suculentas", art: "la", nombre: "Echeveria", latin: "Echeveria elegans", f: "echeveria", o: { size: 92 }, escala: ["size"], mini: 0.55, m: ["bowl"] },
+    { id: "aloe", fam: "suculentas", art: "el", nombre: "Aloe", latin: "Aloe vera", f: "aloe", o: { size: 110 }, escala: ["size"], mini: 0.55, m: ["terracotta"] },
+    { id: "haworthia", fam: "suculentas", art: "la", nombre: "Haworthia", latin: "Haworthiopsis attenuata", f: "haworthia", o: { size: 76 }, escala: ["size"], mini: 0.6, m: ["cylinder", "concrete"] },
+    { id: "cooperi", fam: "suculentas", art: "la", nombre: "Haworthia cooperi", latin: "Haworthia cooperi", f: "cooperi", o: { size: 76 }, escala: ["size"], mini: 0.6, m: ["bowl", "speckled"] },
+    { id: "agave", fam: "suculentas", art: "el", nombre: "Agave", latin: "Agave americana", f: "agave", o: { size: 150 }, escala: ["size"], mini: 0.5, m: ["terracotta"] },
+    { id: "jade", fam: "suculentas", art: "el", nombre: "Jade", latin: "Crassula ovata", f: "jade", o: { height: 130 }, escala: ["height"], mini: 0.6, m: ["bonsai"] },
+    { id: "burro", fam: "suculentas", art: "la", nombre: "Cola de burro", latin: "Sedum morganianum", f: "burrosTail", o: { length: 130 }, escala: ["length"], mini: 0.6, m: ["terracotta"], colgante: true },
+    { id: "perlas", fam: "suculentas", art: "el", nombre: "Collar de perlas", latin: "Curio rowleyanus", f: "pearls", o: { length: 140 }, escala: ["length"], mini: 0.6, m: ["globe"], colgante: true },
+    { id: "lithops", fam: "suculentas", art: "los", nombre: "Lithops", latin: "Lithops", f: "lithops", o: { size: 22 }, escala: ["size"], mini: 0.75, m: ["bowl", "stone"] },
+    // cactus (los de demo/cactus.html)
+    { id: "saguaro", fam: "cactus", art: "el", nombre: "Saguaro", latin: "Carnegiea gigantea", f: "saguaro", o: { height: 260, width: 40, arms: 3 }, escala: ["height", "width"], mini: 0.52, m: ["terracotta"] },
+    { id: "quisco", fam: "cactus", art: "el", nombre: "Quisco", latin: "Leucostele chiloensis", f: "quisco", o: { height: 210, width: 28 }, escala: ["height", "width"], mini: 0.6, m: ["terracotta"] },
+    { id: "viejito", fam: "cactus", art: "el", nombre: "Viejito", latin: "Cephalocereus senilis", f: "oldMan", o: { height: 150, width: 30 }, escala: ["height", "width"], mini: 0.65, m: ["cylinder"] },
+    { id: "barril", fam: "cactus", art: "el", nombre: "Barril dorado", latin: "Echinocactus grusonii", f: "barrel", o: { width: 64 }, escala: ["width"], mini: 0.75, m: ["bowl"] },
+    { id: "mammillaria", fam: "cactus", art: "la", nombre: "Mammillaria", latin: "Mammillaria hahniana", f: "mammillaria", o: { width: 34 }, escala: ["width"], mini: 0.75, m: ["bowl", "speckled"] },
+    { id: "copiapoa", fam: "cactus", art: "la", nombre: "Copiapoa", latin: "Copiapoa cinerea", f: "copiapoa", o: { width: 44 }, escala: ["width"], mini: 0.7, m: ["terracotta"] },
+    { id: "tuna", fam: "cactus", art: "la", nombre: "Tuna", latin: "Opuntia ficus-indica", f: "opuntia", o: { segment: 40, segments: 8 }, escala: ["segment"], mini: 0.6, m: ["terracotta"] },
+    { id: "trigona", fam: "cactus", art: "la", nombre: "Euphorbia trigona", latin: "Euphorbia trigona", f: "trigona", o: { height: 180, width: 18 }, escala: ["height", "width"], mini: 0.6, m: ["tall"] },
+    { id: "navidad", fam: "cactus", art: "el", nombre: "Cactus de Navidad", latin: "Schlumbergera truncata", f: "schlumbergera", o: { segment: 14, segments: 30 }, escala: ["segment"], mini: 0.7, m: ["terracotta"], colgante: true },
+    // árboles: los jóvenes van directo sobre la mesa; el arce, en bandeja de bonsái
+    { id: "arce", fam: "arboles", art: "el", nombre: "Arce japonés", latin: "Acer palmatum", f: "tree", o: { height: 210, width: 280, crown: "spreading", leaf: "maple", leafSize: 9, autumn: true, bark: "beech" }, escala: ["height", "width", "leafSize"], m: ["bonsai"] },
+    { id: "olivo", fam: "arboles", art: "el", nombre: "Olivo", latin: "Olea europaea", f: "olive", o: { height: 230, width: 280 }, escala: ["height", "width"], m: ["tall", "concrete"] },
+    { id: "roble", fam: "arboles", art: "el", nombre: "Roble", latin: "Quercus robur", f: "oak", o: { height: 330, width: 360 }, escala: ["height", "width"], m: null },
+    { id: "abedul", fam: "arboles", art: "el", nombre: "Abedul", latin: "Betula pendula", f: "birch", o: { height: 360, width: 190 }, escala: ["height", "width"], m: null },
+    { id: "haya", fam: "arboles", art: "la", nombre: "Haya", latin: "Fagus sylvatica", f: "beech", o: { height: 340, width: 280 }, escala: ["height", "width"], m: null },
+    { id: "platano", fam: "arboles", art: "el", nombre: "Plátano oriental", latin: "Platanus orientalis", f: "planeTree", o: { height: 350, width: 340 }, escala: ["height", "width"], m: null },
+    { id: "quillay", fam: "arboles", art: "el", nombre: "Quillay", latin: "Quillaja saponaria", f: "quillay", o: { height: 300, width: 300 }, escala: ["height", "width"], m: null },
+    { id: "peumo", fam: "arboles", art: "el", nombre: "Peumo", latin: "Cryptocarya alba", f: "peumo", o: { height: 320, width: 290 }, escala: ["height", "width"], m: null },
+    { id: "pinonero", fam: "arboles", art: "el", nombre: "Pino piñonero", latin: "Pinus pinea", f: "stonePine", o: { height: 320, width: 400 }, escala: ["height", "width"], m: null },
+    { id: "araucaria", fam: "arboles", art: "la", nombre: "Araucaria", latin: "Araucaria araucana", f: "araucaria", o: { height: 360, width: 280 }, escala: ["height", "width"], m: null },
+    { id: "cipres", fam: "arboles", art: "el", nombre: "Ciprés", latin: "Cupressus sempervirens", f: "cypress", o: { height: 360, width: 72 }, escala: ["height", "width"], m: null },
+    { id: "abeto", fam: "arboles", art: "el", nombre: "Abeto", latin: "Abies alba", f: "conifer", o: { height: 270 }, escala: ["height"], m: null },
+    { id: "cerezo", fam: "arboles", art: "el", nombre: "Cerezo", latin: "Prunus serrulata", f: "tree", o: { height: 290, width: 290, leaf: "ovate", blossoms: 0.55 }, escala: ["height", "width"], m: null },
+    { id: "sauce", fam: "arboles", art: "el", nombre: "Sauce llorón", latin: "Salix babylonica", f: "tree", o: { height: 300, crown: "weeping", leaf: "willow", leafSize: 13 }, escala: ["height", "leafSize"], m: null },
+    // jardín
+    { id: "boj", fam: "jardin", art: "el", nombre: "Boj", latin: "Buxus sempervirens", f: "bush", o: { height: 100, berries: 0.12 }, escala: ["height"], m: ["crate"] },
+    { id: "flores", fam: "jardin", art: "las", nombre: "Flores silvestres", latin: "Asteraceae", f: "flowers", o: { height: 64, grass: true }, escala: ["height"], m: ["trough"] },
+    { id: "pasto", fam: "jardin", art: "el", nombre: "Pasto azul", latin: "Festuca glauca", f: "grass", o: { height: 34 }, escala: ["height"], m: ["bowl"] },
+  ];
+  const FAMILIAS = [
+    { id: "todas", nombre: "Todas" }, { id: "interior", nombre: "Interior" }, { id: "color", nombre: "Hoja de color" },
+    { id: "suculentas", nombre: "Suculentas" }, { id: "cactus", nombre: "Cactus" }, { id: "arboles", nombre: "Árboles" }, { id: "jardin", nombre: "Jardín" },
+  ];
+  const MACETAS = [
+    { id: "suya", nombre: "El suyo", nota: "El que le queda a cada planta" },
+    { id: "ninguna", nombre: "Sin macetero", nota: "Directo sobre la mesa" },
+    { id: "terracotta", nombre: "Terracota", nota: "Barro, con plato" },
+    { id: "cylinder", nombre: "Cilindro", nota: "Cerámica esmaltada" },
+    { id: "cone", nombre: "Cono con patas", nota: "Patas de madera" },
+    { id: "bowl", nombre: "Cuenco", nota: "Piedra" },
+    { id: "trough", nombre: "Jardinera", nota: "Tablas de madera" },
+    { id: "basket", nombre: "Canasto", nota: "Mimbre tejido" },
+    { id: "hex", nombre: "Hexagonal", nota: "Terrazo facetado" },
+    { id: "fluted", nombre: "Acanalado", nota: "Gres moteado" },
+    { id: "urn", nombre: "Urna con pie", nota: "Esmalte reactivo" },
+    { id: "tall", nombre: "Jardinera alta", nota: "Concreto" },
+    { id: "bonsai", nombre: "Bandeja de bonsái", nota: "Gres sin esmaltar" },
+    { id: "kokedama", nombre: "Kokedama", nota: "Musgo atado con hilo" },
+    { id: "crate", nombre: "Cajón", nota: "Tablas de pallet" },
+    { id: "selfwater", nombre: "Autorriego", nota: "Negro mate, con visor" },
+    { id: "globe", nombre: "Esfera de vidrio", nota: "La tierra a la vista" },
+  ];
+  const TERMINACIONES = [
+    { id: "", nombre: "La suya" }, { id: "clay", nombre: "Barro" }, { id: "ceramic", nombre: "Cerámica" }, { id: "dark", nombre: "Oscura" },
+    { id: "stone", nombre: "Piedra" }, { id: "wicker", nombre: "Mimbre" }, { id: "wood", nombre: "Madera" },
+    { id: "reactive", nombre: "Reactivo" }, { id: "speckled", nombre: "Moteado" }, { id: "concrete", nombre: "Concreto" },
+    { id: "matteblack", nombre: "Negro mate" }, { id: "terrazzo", nombre: "Terrazo" }, { id: "copper", nombre: "Cobre" },
+    { id: "painted", nombre: "Pintado" }, { id: "dipped", nombre: "Sumergido" }, { id: "moss", nombre: "Musgo" }, { id: "glass", nombre: "Vidrio" },
+  ];
+  const TAM = {
+    terracotta: [62, 56], cylinder: [58, 60], cone: [74, 56], bowl: [70, 30], trough: [170, 34], basket: [64, 52],
+    hex: [62, 54], fluted: [60, 58], urn: [66, 76], tall: [46, 88], bonsai: [104, 20], kokedama: [50, 38], crate: [126, 44], selfwater: [58, 62], globe: [58, 22],
+  };
+  const NOMBRE_TERMINACION = {
+    clay: "de barro", ceramic: "de cerámica", dark: "oscuro", stone: "de piedra", wicker: "de mimbre", wood: "de madera",
+    reactive: "de esmalte reactivo", speckled: "de gres moteado", concrete: "de concreto", matteblack: "negro mate", terrazzo: "de terrazo",
+    copper: "de cobre", painted: "pintado", dipped: "sumergido", moss: "de musgo", glass: "de vidrio",
+  };
+
+  const estado = { planta: "monstera", maceta: "suya", terminacion: "", colgar: false, semilla: 1, familia: "todas" };
+  try { Object.assign(estado, JSON.parse(localStorage.getItem("vivero") || "{}")); } catch {}
+  const guardar = () => { try { localStorage.setItem("vivero", JSON.stringify(estado)); } catch {} };
+  const planta = (id) => PLANTAS.find((p) => p.id === id) ?? PLANTAS[0];
+  const maceta = (id) => MACETAS.find((m) => m.id === id) ?? MACETAS[0];
+  if (!FAMILIAS.some((f) => f.id === estado.familia)) estado.familia = "todas";
+  /** La forma y la terminación que lleva una planta con el macetero elegido (null: sin macetero). */
+  const formaDe = (p, macetaId) => (macetaId === "suya" ? p.m : macetaId === "ninguna" ? null : [macetaId]);
+
+  /** La especie, a una escala. Las hojas no bajan de un tamaño que se vea. */
+  function especie(p, k) {
+    const o = { ...p.o };
+    if (k < 1 && p.mini) k = p.mini;
+    for (const key of p.escala) {
+      if (key === "leafSize") o[key] = Math.max(7, o[key] * Math.sqrt(k));
+      else if (key === "strandLength" || key === "runnerLength" || key === "length") o[key] = Math.round(o[key] * (k < 1 ? k * 0.6 : 1));
+      else o[key] = Math.round(o[key] * k);
+    }
+    return P[p.f](o);
+  }
+  function opcionesMaceta(forma, k, extra = {}) {
+    if (!forma) return undefined;
+    const [shape, finish] = forma;
+    const [w, h] = TAM[shape];
+    const o = { shape, width: Math.round(w * k), height: Math.round(h * k), ...extra };
+    if (estado.terminacion || finish) o.finish = estado.terminacion || finish;
+    return o;
+  }
+  const sembradas = new Map();
+  function arrancar(el) {
+    const vieja = sembradas.get(el);
+    if (vieja) { g.remove(vieja); sembradas.delete(el); }
+  }
+  function sembrar(el, p, macetaId, k, potK, extra = {}, seed = 1) {
+    arrancar(el);
+    const pot = opcionesMaceta(formaDe(p, macetaId), potK, extra.pot);
+    sembradas.set(el, g.plant(especie(p, k), { on: el, edge: extra.edge ?? "top", at: 0.5, pot, seed, growTime: extra.growTime ?? 1.6 }));
+  }
+
+  const rejillaPlantas = $("plantas"), rejillaMacetas = $("maceteros"), terminaciones = $("terminaciones"), familias = $("familias");
+  function celda(id, titulo, sub, onClick) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "celda"; b.dataset.id = id;
+    b.innerHTML = `<div class="lugar"><div class="gancho"></div><div class="repisa" data-solid></div></div><div class="rotulo"><b></b><span></span></div>`;
+    b.querySelector("b").textContent = titulo;
+    b.querySelector("span").textContent = sub;
+    b.addEventListener("click", onClick);
+    return b;
+  }
+  for (const p of PLANTAS) rejillaPlantas.append(celda(p.id, p.nombre, p.latin, () => elegirPlanta(p.id)));
+  for (const m of MACETAS) rejillaMacetas.append(celda(m.id, m.nombre, m.nota, () => elegirMaceta(m.id)));
+  const botones = (caja, lista, clave, alElegir) => {
+    for (const t of lista) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "boton"; b.textContent = t.nombre; b.dataset.id = t.id;
+      b.addEventListener("click", () => { if (estado[clave] === t.id) return; estado[clave] = t.id; guardar(); pintarEstado(); alElegir(); });
+      caja.append(b);
+    }
+  };
+  botones(terminaciones, TERMINACIONES, "terminacion", () => resembrarTodo());
+  botones(familias, FAMILIAS, "familia", () => { filtrar(); resembrarCatalogoPlantas(); });
+
+  /** Muestra solo la familia elegida; las plantas de las celdas ocultas se arrancan. */
+  function filtrar() {
+    for (const b of rejillaPlantas.children) {
+      const oculta = estado.familia !== "todas" && planta(b.dataset.id).fam !== estado.familia;
+      b.hidden = oculta;
+      if (oculta) arrancar(b.querySelector(".repisa")), arrancar(b.querySelector(".gancho"));
+    }
+  }
+
+  // los catálogos se siembran de a poco: crecer veinte plantas en un cuadro se nota
+  let turno = 0;
+  function enCola(lista) {
+    const mio = ++turno;
+    lista.forEach((f, i) => setTimeout(() => { if (mio === turno) f(); }, 60 + i * 45));
+  }
+  /** En una celda: apoyada en la repisa, o colgada del riel de arriba si la planta cuelga. */
+  function sembrarEnCelda(rejilla, id, p, macetaId) {
+    const cel = rejilla.querySelector(`[data-id="${id}"]`);
+    const colgada = p.colgante && formaDe(p, macetaId);
+    const el = cel.querySelector(colgada ? ".gancho" : ".repisa");
+    arrancar(cel.querySelector(colgada ? ".repisa" : ".gancho"));
+    cel.classList.toggle("cuelga", !!colgada);
+    sembrar(el, p, macetaId, 0.42, 0.62, colgada ? { edge: "bottom", pot: { hang: 28 } } : {}, 7);
+  }
+  const tareasPlantas = () => PLANTAS.filter((p) => estado.familia === "todas" || p.fam === estado.familia)
+    .map((p) => () => sembrarEnCelda(rejillaPlantas, p.id, p, estado.maceta));
+  const tareasMacetas = () => MACETAS.map((m) => () => sembrarEnCelda(rejillaMacetas, m.id, planta(estado.planta), m.id));
+  function resembrarCatalogoPlantas() { enCola(tareasPlantas()); }
+  function resembrarCatalogoMacetas() { enCola(tareasMacetas()); }
+  function resembrarEscaparate() {
+    const p = planta(estado.planta);
+    const colgada = estado.colgar && !!formaDe(p, estado.maceta);
+    $("viga").hidden = !colgada;
+    const el = $(colgada ? "viga" : "mesa");
+    arrancar($(colgada ? "mesa" : "viga"));
+    sembrar(el, p, estado.maceta, 1, 1.25, colgada ? { edge: "bottom", pot: { hang: 60 }, growTime: 2.5 } : { growTime: 2.5 }, estado.semilla);
+  }
+  function resembrarTodo() {
+    resembrarEscaparate();
+    enCola([...tareasPlantas(), ...tareasMacetas()]);
+  }
+  function pintarEstado() {
+    const p = planta(estado.planta), m = maceta(estado.maceta), forma = formaDe(p, m.id);
+    for (const b of rejillaPlantas.children) b.setAttribute("aria-pressed", String(b.dataset.id === p.id));
+    for (const b of rejillaMacetas.children) b.setAttribute("aria-pressed", String(b.dataset.id === m.id));
+    for (const b of terminaciones.children) b.setAttribute("aria-pressed", String(b.dataset.id === estado.terminacion));
+    for (const b of familias.children) b.setAttribute("aria-pressed", String(b.dataset.id === estado.familia));
+    $("colgar").setAttribute("aria-pressed", String(estado.colgar));
+    $("colgar").disabled = !forma;
+    const fin = forma ? estado.terminacion || forma[1] : "";
+    const term = fin ? " " + NOMBRE_TERMINACION[fin] : "";
+    const donde = forma ? `en ${maceta(forma[0]).nombre.toLowerCase()}${term}` : "sin macetero";
+    const colgado = { la: "colgada", el: "colgado", las: "colgadas", los: "colgados" }[p.art];
+    $("nombre").textContent = `${p.nombre} ${donde}${estado.colgar && forma ? ", " + colgado : ""}`;
+    $("latin").textContent = p.latin;
+    $("nota-maceteros").textContent = `Cada uno con ${p.art} ${p.nombre.toLowerCase()} que elegiste.`;
+    $("nota-plantas").textContent = m.id === "ninguna" ? "Cada una sin macetero." : m.id === "suya" ? "Cada una en el macetero que le queda." : `Cada una en ${m.nombre.toLowerCase()}.`;
+    const args = Object.entries(p.o).map(([key, v]) => `${key}: ${JSON.stringify(v)}`).join(", ");
+    const pot = opcionesMaceta(forma, 1, estado.colgar ? { hang: 60 } : {});
+    const potTxt = pot ? `, pot: { ${Object.entries(pot).filter(([key]) => key !== "width" && key !== "height").map(([key, v]) => `${key}: ${JSON.stringify(v)}`).join(", ")} }` : "";
+    const edge = estado.colgar && pot ? `, edge: "bottom"` : "";
+    $("codigo").textContent = `import { Garden, ${p.f} } from "plantas";\n\nconst g = new Garden();\ng.plant(${p.f}({ ${args} }), { on: "#estante"${edge}${potTxt} });`;
+  }
+  function elegirPlanta(id) {
+    if (estado.planta === id) return;
+    // las que cuelgan en la realidad se muestran colgadas; las demás, apoyadas
+    estado.planta = id; estado.semilla = 1; estado.colgar = !!planta(id).colgante; guardar(); pintarEstado();
+    resembrarEscaparate(); resembrarCatalogoMacetas();
+  }
+  function elegirMaceta(id) {
+    if (estado.maceta === id) return;
+    estado.maceta = id; guardar(); pintarEstado();
+    resembrarEscaparate(); resembrarCatalogoPlantas();
+  }
+  $("otra").addEventListener("click", () => { estado.semilla++; guardar(); resembrarEscaparate(); });
+  $("colgar").addEventListener("click", () => { estado.colgar = !estado.colgar; guardar(); pintarEstado(); resembrarEscaparate(); });
+  $("copiar").addEventListener("click", async (e) => {
+    const texto = $("codigo").textContent;
+    try { await navigator.clipboard.writeText(texto); e.target.textContent = "Copiado"; }
+    catch {
+      const sel = getSelection(), rango = document.createRange();
+      rango.selectNodeContents($("codigo")); sel.removeAllRanges(); sel.addRange(rango);
+      e.target.textContent = "Seleccionado";
+    }
+    setTimeout(() => (e.target.textContent = "Copiar"), 1600);
+  });
+
+  // el tema de quien mira: la paleta de las plantas lo sigue
+  const seguirTema = () => {
+    const pal = oscuro() ? mocha : latte;
+    if (g.palette !== pal) { g.palette = pal; g.regrow(); }
+  };
+  matchMedia("(prefers-color-scheme: light)").addEventListener?.("change", seguirTema);
+  new MutationObserver(seguirTema).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+  mostrar();
+</script>
+</body>
+</html>

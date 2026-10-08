@@ -1,0 +1,105 @@
+/* Catppuccin Mocha y Latte, con la gramática de Nico: sin esquinas redondeadas, tres
+   neutros (el claro de las tarjetas, el oscuro del fondo, el brillante del texto y las
+   líneas) y bordes apenas visibles. */
+
+:root,
+.mocha {
+  --fondo: #181825;
+  --tarjeta: #1e1e2e;
+  --linea: #313244;
+  --texto: #bac2de;
+  --tenue: #6c7086;
+}
+
+.latte {
+  --fondo: #e6e9ef;
+  --tarjeta: #eff1f5;
+  --linea: #ccd0da;
+  --texto: #4c4f69;
+  --tenue: #8c8fa1;
+}
+
+* { box-sizing: border-box; }
+
+html { background: var(--fondo); color: var(--texto); }
+
+body {
+  margin: 0;
+  font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--fondo);
+}
+
+button, input { font: inherit; color: inherit; }
+
+.barra {
+  position: sticky; top: 0; z-index: 10;
+  display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap;
+  padding: 10px 24px;
+  background: var(--fondo);
+  border-bottom: 1px solid var(--linea);
+  font-size: 13px;
+}
+.marca { letter-spacing: 0.04em; }
+.tenue { color: var(--tenue); }
+.controles { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.controles label { display: flex; align-items: center; gap: 8px; color: var(--tenue); margin-right: 8px; }
+.controles input[type="range"] { width: 110px; accent-color: var(--texto); }
+.controles button {
+  background: transparent; border: 1px solid var(--linea); border-radius: 0;
+  padding: 3px 10px; cursor: pointer; color: var(--texto);
+}
+.controles button:hover { background: var(--tarjeta); }
+
+main { max-width: 1240px; margin: 0 auto; padding: 0 24px; }
+
+.portada {
+  position: relative;
+  min-height: calc(100vh - 46px);
+  display: grid; grid-template-columns: 1fr 1fr; align-content: end;
+  padding-bottom: 0;
+}
+.portada h1 {
+  grid-column: 2; align-self: end;
+  margin: 0 0 18px; font: 400 76px/1.02 "Iowan Old Style", "Palatino", Georgia, serif;
+  letter-spacing: -0.01em; color: var(--texto);
+}
+.bajada { grid-column: 2; margin: 0 0 120px; max-width: 30em; color: var(--tenue); }
+.suelo {
+  grid-column: 1 / -1;
+  height: 28px; border-top: 1px solid var(--linea); background: var(--tarjeta);
+}
+
+.tarjetas {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px;
+  margin: 220px 0 0; transition: none;
+}
+.angosto .tarjetas { grid-template-columns: 1.6fr 1fr 0.8fr; gap: 64px; margin-top: 260px; }
+.tarjeta {
+  background: var(--tarjeta); border: 1px solid var(--linea); border-radius: 0;
+  padding: 22px 24px 26px;
+}
+.tarjeta h2, .nota h2 { margin: 0 0 8px; font-size: 15px; font-weight: 600; letter-spacing: 0.02em; }
+.tarjeta p, .nota p { margin: 0; color: var(--tenue); }
+
+.interior {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px;
+  margin: 330px 0 0;
+}
+.pradera { position: relative; margin-top: 300px; display: grid; grid-template-columns: 1fr; }
+.nota {
+  justify-self: center; width: min(460px, 100%);
+  background: var(--tarjeta); border: 1px solid var(--linea); padding: 22px 24px 26px;
+  margin-bottom: 150px;
+}
+.angosto .nota { justify-self: start; margin-left: 12%; margin-bottom: 90px; }
+
+.pie { height: 80px; display: flex; align-items: center; justify-content: flex-end; padding: 0 24px; }
+.stats { font: 11px/1.4 ui-monospace, "SF Mono", Menlo, monospace; color: var(--tenue); white-space: pre; }
+
+@media (max-width: 760px) {
+  .portada { grid-template-columns: 1fr; }
+  .portada h1, .bajada { grid-column: 1; }
+  .portada h1 { font-size: 46px; }
+  .tarjetas, .angosto .tarjetas { grid-template-columns: 1fr; gap: 120px; }
+  .interior { grid-template-columns: 1fr; gap: 300px; }
+}

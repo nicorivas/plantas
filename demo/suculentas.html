@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="es" class="mocha">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>plantas · suculentas</title>
+  <link rel="stylesheet" href="./style.css" />
+  <style>
+    /* Hoja de contacto de suculentas: una repisa por planta, con su nombre debajo. */
+    .muestras { display: grid; grid-template-columns: repeat(var(--cols, 5), 1fr); grid-auto-rows: var(--alto, 290px); padding: 0 12px; }
+    .muestra { display: flex; flex-direction: column; justify-content: flex-end; }
+    .muestra > div { height: 14px; border-top: 1px solid var(--linea); background: var(--tarjeta); margin: 0 10px; }
+    .muestra > span { font: 11px ui-monospace, monospace; color: var(--tenue); text-align: center; padding: 4px 0 8px; }
+    .riel { position: absolute; top: 0; left: 0; right: 0; height: 6px; background: var(--linea); }
+    .titulo { position: fixed; top: 12px; left: 16px; font: 12px ui-monospace, monospace; color: var(--tenue); }
+  </style>
+</head>
+<body>
+  <div class="titulo" id="titulo"></div>
+  <div class="muestras" id="muestras"></div>
+  <script type="module" src="./suculentas.ts"></script>
+</body>
+</html>
