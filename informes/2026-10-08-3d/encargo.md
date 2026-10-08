@@ -147,6 +147,12 @@ Lo que se diagnosticó como la distancia de realismo, y lo que hay que cerrar:
   lado, y una que muestre una tarjeta que flota con algo pasando por detrás.
 - Medir: el jardín es `window.jardin` en la demo y `window.garden` en el lab;
   `penetration()` en 0 y `stats().frameMs` para la CPU.
+- **El laptop es de Nico y lo comparten varios agentes.** El 8-oct se juntaron 141 navegadores
+  sin pantalla olvidados y la máquina llegó a carga 260. Una sola sesión de navegador por agente;
+  **después de cada medición o captura, deja la pestaña en blanco**
+  (`agent-browser --session <nombre> open about:blank`), porque la demo anima sin parar y come
+  CPU mientras piensas; y **al terminar, ciérrala** (`agent-browser --session <nombre> close`) y
+  mata tu servidor de vite. Si te caes y te relanzan, cierra primero la sesión que dejaste.
 - **Leer imágenes tiene tope: unas 20 por agente.** Arma hojas de contacto. Mira siempre en los
   dos temas, y compara con fotos reales descritas en las referencias.
 
