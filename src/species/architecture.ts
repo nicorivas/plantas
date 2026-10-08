@@ -264,6 +264,9 @@ export function sag(b: SkeletonBuilder, r: Rng, ctx: GrowContext, a: Architectur
   }
 
   const delta = new Float64Array(n * 3);
+  // el giro acumulado desde el tronco: una rama que sube la punta no pasa de la vertical (con una
+  // araucaria, upturn 1,1 en ramas largas, daba vueltas de carnero), ni una que cae, de colgar
+  const cum = new Float64Array(n);
   const k = 1 / Math.max(20, f.ra);
   for (let i = f.trunk; i < n; i++) {
     const p = parent[i];
@@ -279,7 +282,12 @@ export function sag(b: SkeletonBuilder, r: Rng, ctx: GrowContext, a: Architectur
     // el giro se mide contra el rumbo con que creció: la rama no sabe adónde la llevó su madre
     const h: Vec3 = [rv[i3] / len, rv[i3 + 1] / len, rv[i3 + 2] / len];
     const ax = cross(h, up);
-    const d = lift - down;
+    const c = h[0] * up[0] + h[1] * up[1];
+    const toUp = Math.acos(Math.max(-1, Math.min(1, c))), toDown = Math.PI - toUp;
+    const before = p >= f.trunk ? cum[p] : 0;
+    const total = Math.max(-0.92 * toDown, Math.min(0.92 * toUp, before + lift - down));
+    const d = total - before;
+    cum[i] = total;
     delta[i3] = d * ax[0]; delta[i3 + 1] = d * ax[1]; delta[i3 + 2] = d * ax[2];
     if (a.zigzag > 0 && sub[i] < 10 && chain[i] > 0 && chain[i] % 2 === 0) {
       const zz = a.zigzag * ((chain[i] / 2) % 2 ? 1 : -1) * (chain[i] === 2 ? 1 : 2);

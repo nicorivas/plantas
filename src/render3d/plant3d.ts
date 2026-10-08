@@ -20,6 +20,7 @@ import { type BranchUniforms, type LeafUniforms, branchMaterials, branchUniforms
 import { POSE_W, packPose, poseRows } from "./pose";
 import type { BuildContext3D, Frame3D, Part3D } from "./registry";
 import { buildTubes } from "./tubes";
+import { clusterMesh } from "./clusters";
 
 /** Un cuadro subdividido para las hojas: `sx` × `sy` tramos, en [0, 1]². */
 export function leafGrid(sx: number, sy: number) {
@@ -42,6 +43,8 @@ export class PlantMesh implements Part3D {
   readonly leaves: Mesh | null = null;
   /** Las hojas que se soltaron de esta planta: otra malla, con el mismo material. */
   readonly fallen: Mesh | null = null;
+  /** Los racimos de hojas de un árbol (`clusters.ts`): siguen la pose en el sombreador. */
+  readonly clusters: Mesh | null = null;
   readonly fallenCap: number = 0;
   readonly cells: AtlasCell[] = [];
   readonly look: LeafLook3D | null = null;
@@ -131,6 +134,11 @@ export class PlantMesh implements Part3D {
       m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
       this.leaves = m;
       this.group.add(m);
+      // los racimos: hojas chicas, un cuadro de 2 × 2 (dobla por el nervio y se curva); una aguja
+      // es una cinta sin doblez ni curva, un cuadro solo
+      const cg = v.look.leaf.form === "needle" ? leafGrid(1, 1) : leafGrid(2, 2);
+      this.clusters = clusterMesh(v, { variants, cells: A.cells, look, toSun: ctx.toSun, seed: hashSeed(sk.count, 0xc1) }, cg, this.lu, this.bu, tex);
+      if (this.clusters) this.group.add(this.clusters);
       // las que caen: la misma forma y el mismo material, con todos sus datos por cuadro
       const cap = Math.min(256, Math.max(32, S.count));
       this.fallenCap = cap;
@@ -227,7 +235,7 @@ export class PlantMesh implements Part3D {
   }
 
   dispose() {
-    for (const m of [this.branches, this.leaves, this.fallen]) {
+    for (const m of [this.branches, this.leaves, this.fallen, this.clusters]) {
       if (!m) continue;
       m.geometry.dispose();
       (m.material as { dispose(): void }).dispose();

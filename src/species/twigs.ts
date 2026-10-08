@@ -50,6 +50,11 @@ export interface TwigOptions {
   petiole: [number, number];
   /** Hacia dónde mira cada hoja. */
   aim: LeafAim;
+  /**
+   * Si está, las hojas salen en dos filas en el plano perpendicular a esto (una ramita plana:
+   * `plane` es su arriba), alternando de lado, en vez de en espiral alrededor de la ramita.
+   */
+  plane?: Vec3;
 }
 
 /** Junta los racimos de una planta mientras crece, y arma el `ClusterSet`. */
@@ -92,7 +97,7 @@ export class TwigBuilder {
       const t = last ? 1 : (j + 0.5) / m;
       const len = o.size * range(r, 0.8, 1.05) * (1 - 0.32 * t);
       const beta = last ? range(r, 0.05, 0.3) : range(r, o.petiole[0], o.petiole[1]);
-      const pet = branchDir(h, beta, phi0 + j * o.divergence);
+      const pet = o.plane ? sideways(h, o.plane, beta, j % 2 ? 1 : -1) : branchDir(h, beta, phi0 + j * o.divergence);
       const [tt, nn] = aimLeaf(r, h, pet, o.aim);
       at.push(t * T); L.push(len); tips.push(tt); nrms.push(nn);
       R = Math.max(R, t * T + len * CLUSTER_REACH);
@@ -122,6 +127,14 @@ export class TwigBuilder {
       length: Float32Array.from(this.len), flip: Int8Array.from(this.flip), ref: Int32Array.from(this.ref),
     };
   }
+}
+
+/** Una dirección a `beta` de `h`, hacia un lado (±1), en el plano perpendicular a `up`. */
+function sideways(h: Vec3, up: Vec3, beta: number, side: number): Vec3 {
+  const s = norm([up[1] * h[2] - up[2] * h[1], up[2] * h[0] - up[0] * h[2], up[0] * h[1] - up[1] * h[0]]);
+  if (!Number.isFinite(s[0])) return h;
+  const cb = Math.cos(beta), sb = Math.sin(beta) * side;
+  return norm([cb * h[0] + sb * s[0], cb * h[1] + sb * s[1], cb * h[2] + sb * s[2]]);
 }
 
 /** La dirección de una ramita: la de su rama, levantada hacia la luz y hacia afuera de la copa. */

@@ -173,11 +173,12 @@ describe("el árbol en volumen", () => {
       expect(z0).toBeGreaterThanOrEqual(0);
       expect(z1 - z0).toBeGreaterThan(0.5 * sk.crown!.rz);
       expect(sk.crown!.z).toBeGreaterThan(sk.z[0]);
-      // de frente, las ramas no son todas del mismo largo: unas vienen hacia quien mira
+      // de frente, las ramas no son todas del mismo largo: unas vienen hacia quien mira. Las
+      // ramitas que cuelgan (el abedul) caen a plomo y se ven enteras: no cuentan
       const proj: number[] = [];
       for (let i = 1; i < sk.count; i++) {
         const p = sk.parent[i], L = Math.hypot(sk.x[i] - sk.x[p], sk.y[i] - sk.y[p], sk.z[i] - sk.z[p]);
-        if (L > 1) proj.push(Math.hypot(sk.x[i] - sk.x[p], sk.y[i] - sk.y[p]) / L);
+        if (L > 1 && (sk.y[i] - sk.y[p]) / L < 0.8) proj.push(Math.hypot(sk.x[i] - sk.x[p], sk.y[i] - sk.y[p]) / L);
       }
       proj.sort((a, b) => a - b);
       expect(proj[Math.floor(proj.length * 0.2)]).toBeLessThan(0.85);

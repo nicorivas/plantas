@@ -102,6 +102,11 @@ export interface TreeOptions {
   phyllotaxis?: number;
   /** Racimos de hojas al final de las ramas (solo los dibuja el 3D); `false`, sin racimos. */
   clusters?: ClusterOptions | false;
+  /**
+   * Los verdes de la copa desde la paleta del jardín (así siguen al tema), cuando los de la
+   * paleta no son los de la especie: el verde casi negro de un ciprés. `colors.leaves` gana.
+   */
+  leafColors?: (p: Palette) => string[];
 }
 
 /** La arquitectura por omisión de cada copa (referencias/arboles-y-tallos.md, §4). */
@@ -119,7 +124,7 @@ const DEG = Math.PI / 180;
 /** El medio fondo de una copa no pasa de esto, en px. */
 export const MAX_HALF_DEPTH = 180;
 /** Cuántos atractores más pide la copa por su fondo (× kz), y a cuántos pasos se consumen en 3D. */
-export let DEPTH_ATTRACTORS = 0;
+export let DEPTH_ATTRACTORS = 1.5;
 export let KILL_3D = 3.0;
 /** Solo para afinar desde las pruebas. */
 export function tuneCrown(attractors: number, kill: number) { DEPTH_ATTRACTORS = attractors; KILL_3D = kill; }
@@ -155,7 +160,7 @@ export function tree(o: TreeOptions = {}): Species {
       const bark = barkLook(p, barkSpec);
       return {
         stems: o.colors?.stems ?? barkTones(p, bark),
-        leaves: o.colors?.leaves ?? (o.autumn ? p.autumn : o.needles ? p.needles : p.leaves),
+        leaves: o.colors?.leaves ?? o.leafColors?.(p) ?? (o.autumn ? p.autumn : o.needles ? p.needles : p.leaves),
         flowers: o.colors?.flowers ?? p.flowers,
         pollen: o.colors?.pollen ?? p.pollen,
         leaf: resolveLeaf(o.leaf, "elliptic"),
@@ -210,14 +215,15 @@ export function tree(o: TreeOptions = {}): Species {
         angles: o.leafAngles ?? (spec.form === "needle" ? LEAF_ANGLES.spherical : LEAF_ANGLES.woody),
       };
       const crownE: Crown = { x: center[0], y: center[1], z: cz, rx: ra, ry: (H - crownBase) / 2, rz };
-      const first = foliate(b, r, {
-        size, foliage: o.foliage ?? 0.9, tones: 4, toneAt: crownTones(r, crownE),
+      const fol = foliate(b, r, {
+        size, foliage: o.foliage ?? 0.9, tones: 4, toneAt: crownTones(r, crownE, !!(o.autumn || o.needles)),
         spec, blossoms: o.blossoms ?? 0, nearTip: o.clothed === true ? 60 : typeof o.clothed === "number" ? o.clothed : 32,
         tuft: spec.form === "needle" ? (o.tuft ?? 4) : 0,
         aim, center, divergence: ((o.phyllotaxis ?? 137.5) * Math.PI) / 180, height: H, base: [ctx.x, ctx.y], maxLeaves: 11000,
       });
-      const twigs = o.clusters === false || spec.form === "needle" ? null : sprout(b, r, first, {
-        size, c: { ...CLUSTERS, phyllotaxis: o.phyllotaxis ?? CLUSTERS.phyllotaxis, ...o.clusters }, aim, crown: crownE,
+      const base = spec.form === "needle" ? NEEDLE_CLUSTERS : CLUSTERS;
+      const twigs = o.clusters === false ? null : sprout(b, r, fol.first, {
+        size, c: { ...base, phyllotaxis: o.phyllotaxis ?? base.phyllotaxis, ...o.clusters }, aim, crown: crownE, spec, area: fol.area,
         height: H, base: [ctx.x, ctx.y], solids: ctx.solids, wall: wall + 1,
       });
 
@@ -267,6 +273,8 @@ export interface BushOptions {
   depth?: number;
   /** Inclinación de las hojas: (μ, ν) de la beta de De Wit (ver `tree`). */
   leafAngles?: readonly [number, number];
+  /** Racimos de hojas en las puntas (ver `tree`); `false`, sin racimos. */
+  clusters?: ClusterOptions | false;
 }
 
 export function bush(o: BushOptions = {}): Species {
@@ -315,13 +323,22 @@ export function bush(o: BushOptions = {}): Species {
       smooth(b, stems, 2, ctx.solids, 2);
       normalizeBirth(b, iters);
       const center: Vec3 = [cx, cy, cz];
-      foliate(b, r, {
-        size: o.leafSize ?? 7, foliage: o.foliage ?? 0.95, tones: 4, spec: resolveLeaf(o.leaf, "orbicular"), blossoms: o.berries ?? 0, nearTip: 14,
-        aim: { up: [ctx.ux, ctx.uy, 0], front: 1, outWeight: 0.5, bend: 0.8, angles: o.leafAngles ?? LEAF_ANGLES.woody },
-        center, divergence: DIVERGENCE.golden, height: H, base: [ctx.x, ctx.y],
+      const spec = resolveLeaf(o.leaf, "orbicular"), size = o.leafSize ?? 7;
+      const aim: LeafAim = { up: [ctx.ux, ctx.uy, 0], front: 1, outWeight: 0.5, bend: 0.8, angles: o.leafAngles ?? LEAF_ANGLES.woody };
+      // la copa de la mata: medio elipsoide, así que su elipse de frente va de la base hacia arriba
+      const crown: Crown = { x: cx, y: cy, z: cz, rx: ra, ry: rb, rz: rc };
+      const fol = foliate(b, r, {
+        size, foliage: o.foliage ?? 0.95, tones: 4, toneAt: crownTones(r, crown, !!o.autumn), spec, blossoms: o.berries ?? 0, nearTip: 14,
+        aim, center, divergence: DIVERGENCE.golden, height: H, base: [ctx.x, ctx.y],
+      });
+      // una mata se ve de frente media elipse: la hoja que pide, sobre esa mitad
+      const twigs = o.clusters === false ? null : sprout(b, r, fol.first, {
+        size, c: { ...CLUSTERS, fullness: 2.6, nearTip: 14, inner: 0.15, twig: 1.2, ...o.clusters }, aim, crown, spec, area: fol.area,
+        height: H, base: [ctx.x, ctx.y], solids: ctx.solids, wall: wall + 1,
       });
       const skeleton = b.build({ radius: "leonardo", tipRadius: 0.45, leonardo: 2.4 });
-      skeleton.crown = { x: cx, y: cy, z: cz, rx: ra, ry: rb, rz: rc };
+      skeleton.crown = crown;
+      if (twigs && twigs.count) skeleton.clusters = twigs.build();
       return { skeleton, pins };
     },
   };
@@ -499,8 +516,9 @@ interface FoliateOptions {
  * la filotaxis (el n-ésimo nodo, n·δ), y se orienta hacia la luz con la inclinación de su
  * especie (`aimLeaf`). Las agujas salen en abanico alrededor del eje.
  */
-export function foliate(b: SkeletonBuilder, r: Rng, o: FoliateOptions): Int32Array {
+export function foliate(b: SkeletonBuilder, r: Rng, o: FoliateOptions): Foliage {
   const n = b.count;
+  let area = 0;
   // la primera hoja de cada nodo: los racimos toman de ella su forma y su color
   const first = new Int32Array(n).fill(-1);
   const sub = new Int32Array(n).fill(1), kids = new Int32Array(n), depth = new Int32Array(n);
@@ -544,6 +562,7 @@ export function foliate(b: SkeletonBuilder, r: Rng, o: FoliateOptions): Int32Arr
       const tone = o.toneAt ? o.toneAt(X, Y, Z) : Math.floor(r() * o.tones);
       const k = b.leaf(i, ang, L, range(r, 0.85, 1.15), tone, birth);
       if (first[i] < 0) first[i] = k;
+      area += leafArea(o.spec, L);
       if (needle) {
         // una aguja es una línea: su normal no importa, solo que sea perpendicular
         b.leafPose(k, pet, [-pet[1], pet[0], 0.3]);
@@ -574,32 +593,78 @@ export function foliate(b: SkeletonBuilder, r: Rng, o: FoliateOptions): Int32Arr
     const m = narrow ? 1 : o.size >= 12 ? 1 + (r() < 0.75 ? 1 : 0) : 2 + (r() < 0.5 ? 1 : 0);
     for (let q = 0; q < m; q++) add(range(r, 0.5, 1.05), phi0 + q * o.divergence + gauss(r, 0.2), q ? 0.9 : 1);
   }
-  return first;
+  return { first, area };
+}
+
+/** Lo que deja `foliate`: la primera hoja de cada nodo (o −1) y el área de todas, en px². */
+export interface Foliage {
+  first: Int32Array;
+  area: number;
+}
+
+/**
+ * El área de una hoja de largo `L`, en px²: el largo por el ancho por lo que llena la lámina de
+ * su rectángulo (~0,6 una elíptica; una aguja, una línea de ~1,2 px).
+ */
+export function leafArea(spec: LeafSpec, L: number): number {
+  return spec.form === "needle" ? L * 1.2 : L * L * spec.aspect * 0.6;
 }
 
 /** Los racimos de hojas de un árbol o un arbusto (`species/twigs.ts`). */
 export interface ClusterOptions {
-  /** Hojas por racimo, de a a b. */
+  /**
+   * Cuánta hoja lleva la copa: el área de todas sus hojas (sueltas y de racimos) sobre el área de
+   * la elipse de la copa vista de frente. Los racimos ponen lo que falta. Con 5, una copa de
+   * verano cubre ~70 % de su elipse (las hojas se tapan entre sí); un abedul, ~3.
+   */
+  fullness?: number;
+  /** Hojas por racimo, de a a b (se agrandan hasta el doble si con eso no alcanza). */
   leaves?: [number, number];
   /** Largo de sus hojas, en fracción del de las hojas sueltas. */
   size?: number;
   /** Largo de la ramita, en largos de hoja. */
   twig?: number;
-  /** Fracción de los nodos de la periferia que llevan racimo (las puntas, siempre). */
-  where?: number;
   /** Solo en nodos con a lo más tantos descendientes: el final de las ramas. */
   nearTip?: number;
   /** Divergencia entre las hojas de la ramita, en grados (180: en dos filas, el haya). */
   phyllotaxis?: number;
+  /** Ángulo de cada hoja con su ramita, de a a b, en grados (un pincel de agujas: abierto). */
+  petiole?: [number, number];
+  /**
+   * Desde qué radio de la copa (0 el centro, 1 la cáscara) hay racimos: adentro llega poca luz
+   * y hay pocas ramitas con hojas. Más chico, más lleno el interior.
+   */
+  inner?: number;
+  /** Cuánto se levanta la ramita hacia la luz; negativo, cuelga (abedul, sauce). */
+  lift?: number;
+  /**
+   * Cómo se reparten las hojas en la ramita. `spray`: en dos filas en un plano que mira hacia
+   * afuera y hacia arriba de la copa (el mosaico de las hojas: cada una busca su luz y no tapa a
+   * la de al lado; así un racimo se lee como una mancha y no como un erizo). `flat`: la ramita
+   * horizontal y las hojas en ese plano (los «pisos» del haya). `brush`: en espiral alrededor de
+   * la ramita (las agujas de un pino).
+   */
+  arrangement?: "spray" | "flat" | "brush";
 }
 
-const CLUSTERS: Required<ClusterOptions> = { leaves: [5, 9], size: 0.8, twig: 0.9, where: 0.55, nearTip: 8, phyllotaxis: 137.5 };
+const CLUSTERS: Required<ClusterOptions> = {
+  fullness: 5, leaves: [6, 11], size: 0.85, twig: 1.6, nearTip: 10, phyllotaxis: 137.5, petiole: [34, 60], inner: 0.3, lift: 0.35, arrangement: "spray",
+};
+/** Las agujas: pinceles al final de los brotes, abiertos alrededor de su eje (Pinus: hasta 20 por brote visible). */
+/** Hojas de racimo por planta, como mucho. */
+export const MAX_CLUSTER_LEAVES = 45000;
+export const NEEDLE_CLUSTERS: Required<ClusterOptions> = {
+  fullness: 4, leaves: [12, 18], size: 1, twig: 0.55, nearTip: 10, phyllotaxis: 137.5, petiole: [30, 80], inner: 0.3, lift: 0.4, arrangement: "brush",
+};
 
 interface SproutOptions {
   size: number;
   c: Required<ClusterOptions>;
   aim: LeafAim;
   crown: Crown;
+  spec: LeafSpec;
+  /** El área de las hojas sueltas, px². */
+  area: number;
   height: number;
   base: [number, number];
   solids: readonly Box[];
@@ -607,10 +672,10 @@ interface SproutOptions {
 }
 
 /**
- * Racimos al final de las ramas: en cada punta y en parte de los nodos de cerca de las puntas,
- * más en la periferia de la copa que adentro (allá está la luz). La ramita sigue a su rama
- * levantada hacia la luz y hacia afuera; sus hojas toman la forma y el color de la hoja suelta
- * de ese nodo (`first`, de `foliate`) o de uno cercano.
+ * Racimos al final de las ramas: en las puntas y en parte de los nodos de cerca de las puntas,
+ * más en la periferia de la copa que adentro (allá está la luz), hasta que la copa lleva la hoja
+ * que pide `fullness`. La ramita sigue a su rama levantada hacia la luz y hacia afuera; sus hojas
+ * toman la forma y el color de la hoja suelta de ese nodo (`first`, de `foliate`) o de uno cercano.
  */
 export function sprout(b: SkeletonBuilder, r: Rng, first: Int32Array, o: SproutOptions): TwigBuilder {
   const tb = new TwigBuilder();
@@ -618,27 +683,60 @@ export function sprout(b: SkeletonBuilder, r: Rng, first: Int32Array, o: SproutO
   const sub = new Int32Array(n).fill(1), kids = new Int32Array(n);
   for (let i = n - 1; i > 0; i--) { const p = b.parentOf(i); if (p >= 0) { sub[p] += sub[i]; kids[p]++; } }
   const up = o.aim.up, div = (c.phyllotaxis * Math.PI) / 180;
+  const pet: [number, number] = [c.petiole[0] * DEG, c.petiole[1] * DEG];
+  const i0 = c.inner, i1 = Math.min(0.95, c.inner + 0.35);
+  // los candidatos y su peso: las puntas casi siempre, los nodos de cerca de las puntas según su luz
+  const cand: number[] = [], wt: number[] = [];
+  let W = 0;
   for (let i = 1; i < n; i++) {
-    const p = b.parentOf(i);
-    if (p < 0 || sub[i] > c.nearTip) continue;
+    if (b.parentOf(i) < 0 || sub[i] > c.nearTip) continue;
+    const rr = crownShell(o.crown, b.x(i), b.y(i), b.z(i));
+    const w = kids[i] === 0 ? 0.45 + 0.55 * smoothstep(i0 - 0.1, i1 - 0.1, rr) : 0.75 * smoothstep(i0, i1, rr);
+    if (w <= 0.01) continue;
+    cand.push(i); wt.push(w); W += w;
+  }
+  // cuántos racimos y de cuántas hojas: lo que falta para la hoja que pide la copa
+  const cr = o.crown;
+  const want = c.fullness * Math.PI * cr.rx * cr.ry - o.area;
+  const leaf = leafArea(o.spec, o.size * c.size * 0.88);
+  const m0 = (c.leaves[0] + c.leaves[1]) / 2;
+  // con tope: cada hoja de racimo cuesta en la GPU (un gigante pedía 110.000)
+  const N = Math.min(Math.max(0, want) / Math.max(1, m0 * leaf), MAX_CLUSTER_LEAVES / m0);
+  const p0 = W > 0 ? N / W : 0;
+  // si no alcanzan las puntas, más de una ramita por nodo (hasta 4, en otras direcciones: la capa
+  // de ramitas finas que la colonización no llega a hacer) y racimos algo más grandes
+  const grow = Math.min(1.3, Math.max(1, p0 / 4));
+  const phase = r() * Math.PI * 2;
+  for (let q = 0; q < cand.length; q++) {
+    const e = Math.min(4, wt[q] * p0 / grow);
+    const twigs = Math.floor(e) + (r() < e - Math.floor(e) ? 1 : 0);
+    if (!twigs) continue;
+    const i = cand[q], p = b.parentOf(i);
     const X = b.x(i), Y = b.y(i), Z = b.z(i);
-    const rr = crownShell(o.crown, X, Y, Z);
-    const tip = kids[i] === 0;
-    // adentro de la copa hay poca luz y pocas ramitas con hojas
-    const w = tip ? 0.35 + 0.65 * smoothstep(0.25, 0.6, rr) : c.where * smoothstep(0.35, 0.8, rr);
-    if (r() > w) continue;
     let ref = first[i];
     for (let k = p, d = 0; ref < 0 && k >= 0 && d < 6; k = b.parentOf(k), d++) ref = first[k];
     if (ref < 0) continue;
     const h = norm([X - b.x(p), Y - b.y(p), Z - b.z(p)]);
-    const out = norm([X - o.crown.x, Y - o.crown.y, Z - o.crown.z]);
-    const dir = twigDir(h, up, out, 0.35, 0.35);
+    const out = norm([X - cr.x, Y - cr.y, Z - cr.z]);
+    const room = freeRadius(X, Y, Z, o.solids, o.wall) - 1.5;
     const hn = ((X - o.base[0]) * up[0] + (Y - o.base[1]) * up[1]) / Math.max(1, o.height);
     const aim: LeafAim = { ...o.aim, out, lean: (hn - 0.6) * 0.18 };
-    const m = Math.round(range(r, c.leaves[0], c.leaves[1]) * (tip ? 1.15 : 1));
-    const room = freeRadius(X, Y, Z, o.solids, o.wall) - 1.5;
-    tb.add(r, i, [X, Y, Z], dir, { leaves: m, size: o.size * c.size, twig: c.twig, divergence: div, petiole: [0.6, 1.05], aim },
-      Math.min(1, b.birthOf(i) + 0.08), ref, room);
+    for (let t = 0; t < twigs; t++) {
+      // la primera sigue a su rama; las otras salen de lado, repartidas alrededor
+      const h1 = t === 0 ? h : branchDir(h, range(r, 0.5, 0.95), phase + (q + t) * 2.4);
+      let dir = twigDir(h1, up, out, c.lift, 0.35);
+      // una ramita plana va horizontal: sin lo que tenga hacia arriba o abajo
+      const flat = c.arrangement === "flat";
+      if (flat) { const v = dir[0] * up[0] + dir[1] * up[1]; dir = norm([dir[0] - v * up[0], dir[1] - v * up[1], dir[2] + 1e-3]); }
+      // nunca hacia la pared más que lo que ya iba la rama
+      if (dir[2] < Math.min(0, h[2])) dir = norm([dir[0], dir[1], Math.min(0, h[2])]);
+      // el plano del mosaico: hacia arriba en el haya, hacia afuera y arriba en lo demás
+      const plane: Vec3 | undefined = flat ? [up[0], up[1], 0]
+        : c.arrangement === "spray" ? norm([out[0] + 0.8 * up[0], out[1] + 0.8 * up[1], out[2] + 0.3]) : undefined;
+      const m = Math.round(range(r, c.leaves[0], c.leaves[1]) * grow * (kids[i] === 0 && t === 0 ? 1.15 : 1));
+      tb.add(r, i, [X, Y, Z], dir, { leaves: m, size: o.size * c.size, twig: c.twig, divergence: div, petiole: pet, aim, plane },
+        Math.min(1, b.birthOf(i) + 0.08), ref, room);
+    }
   }
   return tb;
 }
@@ -656,15 +754,19 @@ const SUN_PAGE = norm([-0.5, -0.62, 0.6]);
  * repartidos al azar hacían confeti (un turquesa junto a un verde limón). Una copa real es de un
  * verde, más amarillo en la cáscara del lado del sol y más oscuro adentro y a la sombra; el resto
  * lo pone la luz. Índices de la paleta: 0 verde, 1 turquesa, 2 verde amarillo, 3 verde oscuro.
+ * `odd` deja el tono 1 de vez en cuando: el granate de un otoño, el verde de un pino; el
+ * turquesa de las hojas de verano, nunca.
  */
-export function crownTones(r: Rng, c: Crown) {
+export function crownTones(r: Rng, c: Crown, odd = false) {
   const g = [0, 0, 0];
+  const o = odd ? 0.1 : 0;
   return (x: number, y: number, z: number) => {
     const rr = crownShell(c, x, y, z, g);
     const sun = g[0] * SUN_PAGE[0] + g[1] * SUN_PAGE[1] + g[2] * SUN_PAGE[2];
     const u = r();
-    if (rr > 0.6 && sun > 0.25) return u < 0.45 ? 2 : u < 0.9 ? 0 : 1;
-    if (rr < 0.5 || sun < -0.3) return u < 0.55 ? 3 : u < 0.92 ? 0 : 1;
-    return u < 0.75 ? 0 : u < 0.88 ? 3 : u < 0.95 ? 2 : 1;
+    if (u < o) return 1;
+    if (rr > 0.6 && sun > 0.25) return u < 0.45 ? 2 : 0;
+    if (rr < 0.5 || sun < -0.3) return u < 0.62 ? 3 : 0;
+    return u < 0.74 ? 0 : u < 0.9 ? 3 : 2;
   };
 }

@@ -9,7 +9,7 @@ export { LEAF_ANGLES, DIVERGENCE } from "./species/phyllotaxis";
 export { type PotOptions, type PotShape, type PotFinish } from "./pot";
 export { POT_SHAPES, POT_FINISHES } from "./pot";
 export { tree, bush, type TreeOptions, type BushOptions } from "./species/tree";
-export { oak, birch, olive, stonePine, cypress, araucaria, quillay, peumo, planeTree, beech, sequoia, mountainAsh } from "./species/trees";
+export { oak, birch, olive, stonePine, cypress, araucaria, quillay, peumo, planeTree, beech, sequoia, mountainAsh, willow } from "./species/trees";
 export { BARKS, type BarkSpec, type BarkName, type BarkPattern } from "./render/bark";
 export { conifer, fern, type ConiferOptions, type FernOptions } from "./species/conifer";
 export { grass, flowers, type GrassOptions, type FlowersOptions } from "./species/meadow";
