@@ -41,7 +41,7 @@ caja.style.setProperty("--alto", `${Math.floor((innerHeight - 10) / filas)}px`);
 const semilla = +(q.get("semilla") ?? 1);
 document.getElementById("titulo")!.textContent = `suculentas · ${tema}${colgar ? " · colgadas" : ""}`;
 
-const g = new P.Garden({ palette: tema, wind: { strength: +(q.get("viento") ?? 0.2) } });
+const g = new P.Garden({ renderer: (new URLSearchParams(location.search).get("renderer") || undefined) as "2d" | "3d" | undefined, palette: tema, wind: { strength: +(q.get("viento") ?? 0.2) } });
 lista.forEach(([nombre, planta, pot], k) => {
   const cel = document.createElement("div");
   cel.className = "muestra";

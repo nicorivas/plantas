@@ -19,7 +19,8 @@ for (let k = 0; k < n; k++) { const d = document.createElement("div"); d.dataset
 const make = (P as unknown as Record<string, (o: unknown) => Species>)[especie];
 const tema = q.get("tema") === "latte" ? "latte" : "mocha";
 document.documentElement.className = tema;
-const g = new P.Garden({ wind: { strength: +(q.get("viento") ?? 0.3) }, seed: +(q.get("seed") ?? 1), palette: tema });
+const renderer = q.get("renderer") as "2d" | "3d" | null;
+const g = new P.Garden({ wind: { strength: +(q.get("viento") ?? 0.3) }, seed: +(q.get("seed") ?? 1), palette: tema, ...(renderer ? { renderer } : {}) });
 const all = P as unknown as Record<string, (o: unknown) => Species>;
 lab.querySelectorAll("div").forEach((el, k) =>
   g.plant((varias ? all[varias[k]] : make)(opts), {

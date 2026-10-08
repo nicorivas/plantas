@@ -47,7 +47,7 @@ const colgar = q.get("colgar") === "1";
 const semilla = +(q.get("semilla") ?? 1);
 document.getElementById("titulo")!.textContent = `maceteros · ${tema}${colgar ? " · colgados" : ""}`;
 
-const g = new P.Garden({ palette: tema, wind: { strength: +(q.get("viento") ?? 0.2) } });
+const g = new P.Garden({ renderer: (new URLSearchParams(location.search).get("renderer") || undefined) as "2d" | "3d" | undefined, palette: tema, wind: { strength: +(q.get("viento") ?? 0.2) } });
 lista.forEach(({ shape, finish }, k) => {
   const cel = document.createElement("div");
   cel.className = "muestra";

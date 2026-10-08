@@ -241,7 +241,7 @@ function paths(g: LeafGeom): Paths {
  * Pinta una hoja grande en sus coordenadas, con el contexto ya ubicado en el punto de
  * unión y el ancho sin aplastar: lámina, mitad iluminada, dibujo, daño y nervaduras.
  */
-function paint(ctx: CanvasRenderingContext2D, g: LeafGeom, sh: Shades, stem: string, L: number, under: boolean, upperLeft: boolean) {
+function paint(ctx: CanvasRenderingContext2D, g: LeafGeom, sh: Shades, stem: string, L: number, under: boolean, upperLeft: boolean | null) {
   const P = paths(g);
   ctx.scale(L, L);
   if (g.pet > 0) {
@@ -253,9 +253,10 @@ function paint(ctx: CanvasRenderingContext2D, g: LeafGeom, sh: Shades, stem: str
   ctx.fill(P.body);
   ctx.save();
   ctx.clip(P.body);
-  // la mitad que mira hacia arriba recibe más luz; una carnosa tiene caras y canto (t5)
-  if (g.flesh && sh.flesh) paintFlesh(ctx, g.flesh, sh.flesh, P.body, L, upperLeft);
-  else {
+  // la mitad que mira hacia arriba recibe más luz; una carnosa tiene caras y canto (t5). Sin
+  // lado (null) no hay luz pintada: el albedo para el atlas del 3D, donde la luz la pone la escena
+  if (g.flesh && sh.flesh) paintFlesh(ctx, g.flesh, sh.flesh, P.body, L, upperLeft ?? false);
+  else if (upperLeft !== null) {
     ctx.fillStyle = under ? sh.underLight : sh.light;
     ctx.fill(upperLeft ? P.left : P.right);
   }
@@ -300,6 +301,28 @@ function paint(ctx: CanvasRenderingContext2D, g: LeafGeom, sh: Shades, stem: str
   }
   ctx.lineWidth = w(1, 1, 1.1);
   ctx.stroke(P.midrib);
+  ctx.restore();
+}
+
+/**
+ * Pinta una hoja sin luz (su albedo) en sus coordenadas, con el contexto ya ubicado en el punto
+ * de unión y escalado a px: la lámina, el dibujo, el daño, las venas y el pecíolo. Lo usa el
+ * atlas del renderizador 3D. Una aguja es un trazo.
+ */
+export function paintAlbedo(ctx: CanvasRenderingContext2D, g: LeafGeom, sh: Shades, stem: string, L: number, under: boolean) {
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  if (g.line) {
+    const o = g.outline;
+    ctx.strokeStyle = under ? sh.under : sh.blade;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    for (let i = 0; i < o.length; i += 2) (i ? ctx.lineTo(o[i] * L, o[i + 1] * L) : ctx.moveTo(o[i] * L, o[i + 1] * L));
+    ctx.stroke();
+    return;
+  }
+  ctx.save();
+  paint(ctx, g, sh, stem, L, under, null);
   ctx.restore();
 }
 

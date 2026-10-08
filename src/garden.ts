@@ -15,6 +15,9 @@ import { DEFAULT_FALL, type FallParams, FallingLeaves } from "./physics/leaves";
 import { Wind, type WindOptions } from "./physics/wind";
 import { Plant, type Placement } from "./plant";
 import { Renderer, type Style } from "./render/canvas";
+import { Renderer3D, webgl2Available } from "./render3d/renderer3d";
+import type { LeafLook3D } from "./render3d/leaves3d";
+import type { PlantView } from "./plant";
 import { latte, mocha } from "./render/palette";
 import type { Palette, Species } from "./species/types";
 
@@ -34,6 +37,15 @@ export interface GardenOptions {
   palette?: Palette | "mocha" | "latte";
   /** "flat" rellena con color plano; "ink" dibuja solo el contorno. */
   style?: Style;
+  /**
+   * Cómo se dibuja: "3d" (WebGL2 con three.js: luz, sombras, ramas en volumen) o "2d" (Canvas2D,
+   * la proyección). Por omisión, 3D si hay WebGL2. El estilo "ink" se dibuja siempre en 2D.
+   */
+  renderer?: "2d" | "3d";
+  /** En 3D: el aspecto de las hojas de una planta (doblez, curvatura, contraluz, redondez). */
+  look3D?: (v: PlantView) => Partial<LeafLook3D> | undefined;
+  /** En 3D: texeles por lado del mapa de sombras. Por omisión, 2048. */
+  shadowMap?: number;
   /** z-index del lienzo. Por omisión, 5: delante del contenido. */
   zIndex?: number;
   /**
@@ -62,8 +74,16 @@ export interface GardenStats {
   falling: number;
   resting: number;
   solids: number;
-  /** Milisegundos del último cuadro: física y dibujo. */
+  /** Milisegundos del último cuadro: física y dibujo (la CPU). */
   frameMs: number;
+  /** Con qué se dibuja. */
+  renderer: "2d" | "3d";
+  /** En 3D: milisegundos de GPU del último cuadro medido (-1 si no se puede medir). */
+  gpuMs?: number;
+  /** En 3D: llamadas de dibujo del último cuadro (con la pasada de sombras). */
+  drawCalls?: number;
+  /** En 3D: plantas dibujadas en 2D porque el 3D aún no sabe dibujarlas. */
+  fallback?: number;
 }
 
 /** Cuánto se mete cada cosa en los sólidos, medido en 3D: en el prisma de cada uno. */
@@ -85,7 +105,8 @@ export class Garden {
   readonly plants: Plant[] = [];
   palette: Palette;
   style: Style;
-  private renderer: Renderer;
+  private renderer: Renderer | null = null;
+  private r3: Renderer3D | null = null;
   private opts: GardenOptions;
   private time = 0;
   private acc = 0;
@@ -109,7 +130,16 @@ export class Garden {
     this.falling = new FallingLeaves({ ...DEFAULT_FALL, ...opts.fall });
     this.palette = typeof opts.palette === "object" ? opts.palette : opts.palette === "latte" ? latte : mocha;
     this.style = opts.style ?? "flat";
-    this.renderer = new Renderer(opts.zIndex ?? 5);
+    const want = opts.renderer ?? (webgl2Available() ? "3d" : "2d");
+    if (want === "3d" && this.style !== "ink") {
+      try {
+        this.r3 = new Renderer3D({ zIndex: opts.zIndex ?? 5, shadowMap: opts.shadowMap, look3D: opts.look3D });
+      } catch {
+        // sin contexto WebGL2 (bloqueado, perdido): el dibujo 2D
+        this.r3 = null;
+      }
+    }
+    if (!this.r3) this.renderer = new Renderer(opts.zIndex ?? 5);
     this.reduced = (opts.respectReducedMotion ?? true) && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     if (this.reduced) this.wind.strength *= 0.3;
     this.listen();
@@ -191,7 +221,8 @@ export class Garden {
     this.stop();
     for (const [t, e, h] of this.handlers) t.removeEventListener(e, h);
     this.world.destroy();
-    this.renderer.destroy();
+    this.renderer?.destroy();
+    this.r3?.destroy();
   }
 
   /**
@@ -210,7 +241,8 @@ export class Garden {
     for (let i = 0; i < this.falling.count; i++) if (this.falling.isResting(i)) resting++;
     return {
       plants: this.plants.length, nodes, leaves, falling: this.falling.count - resting, resting,
-      solids: this.world.solids.length, frameMs: this.frameMs,
+      solids: this.world.solids.length, frameMs: this.frameMs, renderer: this.r3 ? "3d" : "2d",
+      ...(this.r3 ? (({ gpuMs, calls, fallback }) => ({ gpuMs, drawCalls: calls, fallback }))(this.r3.info()) : {}),
     };
   }
 
@@ -287,7 +319,9 @@ export class Garden {
   }
 
   private draw() {
-    const W = this.world, R = this.renderer;
+    const W = this.world;
+    if (this.r3) { this.draw3D(); return; }
+    const R = this.renderer!;
     R.resize(W.viewW, W.viewH);
     R.begin(W.scrollX, W.scrollY, W.solids);
     // de atrás hacia adelante: cada planta por la profundidad de su base
@@ -307,6 +341,24 @@ export class Garden {
       R.plant(p.view!, this.time, this.style);
     }
     R.falling(this.falling, this.palette, this.style);
+  }
+
+  /** En 3D no hace falta ordenar: lo resuelve la profundidad. Solo lo que se ve. */
+  private draw3D() {
+    const W = this.world, R = this.r3!;
+    R.resize(W.viewW, W.viewH);
+    const plants = [];
+    for (const p of this.plants) {
+      const A = p.anchor;
+      if (!p.view || !A || !A.alive || !A.visible) continue;
+      const b = p.bounds, m = 40;
+      if (b.x > W.scrollX + W.viewW + m || b.x + b.w < W.scrollX - m || b.y > W.scrollY + W.viewH + m || b.y + b.h < W.scrollY - m) continue;
+      plants.push({ view: p.view, ghost: p.ghost, pot: p.potView() });
+    }
+    R.draw({
+      scrollX: W.scrollX, scrollY: W.scrollY, solids: W.solids, plants, falling: this.falling,
+      palette: this.palette, time: this.time, style: this.style,
+    });
   }
 
   /**

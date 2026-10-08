@@ -334,7 +334,7 @@
     return !matchMedia("(prefers-color-scheme: light)").matches;
   };
   // un solo jardín para las dos vistas; el clic que sacude lo decide la página
-  const g = new Garden({ solids: "[data-solid]", letters: "[data-letters]", palette: oscuro() ? mocha : latte, wind: { strength: 0.35 }, seed: 7, shake: false });
+  const g = new Garden({ renderer: new URLSearchParams(location.search).get("renderer") || undefined, solids: "[data-solid]", letters: "[data-letters]", palette: oscuro() ? mocha : latte, wind: { strength: 0.35 }, seed: 7, shake: false });
   window.jardin = g;
 
   /* ── las vistas ─────────────────────────────────────────────────────────── */

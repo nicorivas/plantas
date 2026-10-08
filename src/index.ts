@@ -30,3 +30,6 @@ export type { LeafParams, FallParams, LeafModel, FallingLeaves } from "./physics
 export type { BendModel } from "./physics/bend";
 export type { WindOptions } from "./physics/wind";
 export type { Style } from "./render/canvas";
+export { registerPlantDrawer, registerPotDrawer } from "./render3d/registry";
+export type { PlantDrawer, PotDrawer, Part3D, PotPart, BuildContext3D, Frame3D } from "./render3d/registry";
+export type { LeafLook3D } from "./render3d/leaves3d";

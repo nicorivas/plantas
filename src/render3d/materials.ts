@@ -1,0 +1,266 @@
+/* Los materiales de las ramas y de las hojas: los de Lambert de three.js, con el vértice
+ * cambiado para que siga la pose (ramas) o arme la hoja doblada y curvada desde su instancia
+ * (hojas), y con la luz de las hojas cambiada: normales esféricas de la copa, el interior más
+ * oscuro y el contraluz (referencias/render-3d.md §2–§4, §6–§7).
+ *
+ * Cada material tiene su gemelo de profundidad para la pasada de sombras, con el mismo vértice:
+ * si no, la sombra quedaría quieta y plana (§6). Los programas se comparten entre plantas: el
+ * código que se inyecta es siempre el mismo y los datos van en uniformes por material.
+ */
+
+import {
+  Color, DoubleSide, FrontSide, MeshDepthMaterial, MeshLambertMaterial, RGBADepthPacking,
+  type IUniform, type Texture, type WebGLProgramParametersWithUniforms,
+} from "three";
+import { POSE_GLSL } from "./pose";
+
+/** Una función de crecer igual a la del dibujo 2D: el tronco engorda mientras la planta crece. */
+const GROW_GLSL = /* glsl */ `
+uniform float uProgress;
+float growth(float birth) { return 0.35 + 0.65 * clamp((uProgress - birth) / 0.45, 0.0, 1.0); }
+`;
+
+/** Un ruido fijo por píxel: para desvanecer sin transparencia (una planta que se va). */
+const DITHER_GLSL = /* glsl */ `
+uniform float uAlpha;
+float dither(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+`;
+
+/* ─── ramas ─────────────────────────────────────────────────────────────────── */
+
+const BRANCH_PARS = /* glsl */ `
+${POSE_GLSL}
+${GROW_GLSL}
+attribute vec3 aNodes;
+attribute vec3 aGrow;
+attribute float aTone;
+attribute float aAO;
+uniform vec3 uStems[8];
+varying vec3 vStem;
+varying float vBark;
+varying float vAO;
+void branchPose(out vec3 pos, out vec3 nrm) {
+  float f = clamp((uProgress - aGrow.x) / max(aGrow.y - aGrow.x, 1e-4), 0.0, 1.0);
+  // un tramo cuyo padre no nació todavía no existe
+  float g = uProgress >= aGrow.x ? growth(aGrow.y) : 0.0;
+  vec3 c = mix(nodePos(aNodes.x), nodePos(aNodes.y), f);
+  vec4 q = nodeRot(aNodes.z);
+  pos = c + qrot(q, position * g);
+  nrm = qrot(q, normal);
+}
+`;
+
+export interface BranchUniforms {
+  uPose: IUniform<Texture | null>;
+  uProgress: IUniform<number>;
+  uAlpha: IUniform<number>;
+  uStems: IUniform<Color[]>;
+}
+
+export function branchUniforms(): BranchUniforms {
+  return {
+    uPose: { value: null }, uProgress: { value: 1 }, uAlpha: { value: 1 },
+    uStems: { value: Array.from({ length: 8 }, () => new Color(0x808080)) },
+  };
+}
+
+function patchBranch(shader: WebGLProgramParametersWithUniforms, U: BranchUniforms, depth: boolean) {
+  Object.assign(shader.uniforms, U);
+  shader.vertexShader = shader.vertexShader
+    .replace("#include <common>", `#include <common>\n${BRANCH_PARS}\nvec3 gPos;`)
+    .replace("#include <begin_vertex>", depth
+      ? "vec3 gNrm; branchPose(gPos, gNrm); vec3 transformed = gPos;"
+      : "vec3 transformed = gPos;");
+  if (!depth) {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <beginnormal_vertex>", "vec3 objectNormal; branchPose(gPos, objectNormal);")
+      .replace("#include <uv_vertex>", `#include <uv_vertex>
+        vStem = uStems[int(aTone + 0.5) % 8];
+        vBark = aGrow.z;
+        vAO = aAO;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>\n${DITHER_GLSL}\nvarying vec3 vStem;\nvarying float vBark;\nvarying float vAO;`)
+      // dentro de la copa una rama recibe menos cielo y menos sol (la tapan las hojas)
+      .replace("#include <lights_lambert_pars_fragment>", `#include <lights_lambert_pars_fragment>
+        void RE_Direct_Branch(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal,
+            const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight) {
+          float nl = saturate(dot(geometryNormal, directLight.direction));
+          reflectedLight.directDiffuse += directLight.color * nl * vAO * BRDF_Lambert(material.diffuseColor);
+        }
+        void RE_IndirectDiffuse_Branch(const in vec3 irradiance, const in vec3 geometryPosition, const in vec3 geometryNormal,
+            const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight) {
+          reflectedLight.indirectDiffuse += irradiance * vAO * BRDF_Lambert(material.diffuseColor);
+        }
+        #undef RE_Direct
+        #undef RE_IndirectDiffuse
+        #define RE_Direct RE_Direct_Branch
+        #define RE_IndirectDiffuse RE_IndirectDiffuse_Branch`)
+      .replace("#include <map_fragment>", `
+        if (dither(gl_FragCoord.xy) > uAlpha) discard;
+        #ifdef USE_MAP
+          vec4 barkTexel = texture2D(map, vMapUv);
+          diffuseColor.rgb = mix(vStem, barkTexel.rgb, vBark);
+        #else
+          diffuseColor.rgb = vStem;
+        #endif`)
+      // la corteza en relieve: la luminancia de la baldosa inclina la normal, solo donde hay corteza
+      .replace("#include <normal_fragment_maps>", `
+        #ifdef USE_MAP
+          float hC = dot(barkTexel.rgb, vec3(0.3, 0.6, 0.1));
+          vec2 dh = vec2(dFdx(hC), dFdy(hC)) * vBark * 2.2;
+          normal = normalize(normal - vec3(dh, 0.0));
+        #endif`);
+  }
+}
+
+/** El material de las ramas de una planta y su gemelo para las sombras. */
+export function branchMaterials(U: BranchUniforms, bark: Texture | null) {
+  const m = new MeshLambertMaterial({ map: bark, side: FrontSide });
+  m.onBeforeCompile = (s) => patchBranch(s, U, false);
+  m.customProgramCacheKey = () => "plantas-branch";
+  const d = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
+  d.onBeforeCompile = (s) => patchBranch(s, U, true);
+  d.customProgramCacheKey = () => "plantas-branch-depth";
+  return { material: m, depth: d };
+}
+
+/* ─── hojas ─────────────────────────────────────────────────────────────────── */
+
+/*
+ * Una hoja es un cuadro subdividido (position.xy en [0, 1]²) que se lleva a su caja en unidades
+ * de la hoja (aBox: x0, x1, y0, y1; x a lo largo del nervio, y a lo ancho), se dobla en V por el
+ * nervio (aShape.x, radianes) y se curva a lo largo (aShape.y: el giro total de la punta, hacia
+ * el haz si es positivo). La orientación es la de la física: punta aTip, normal del haz aNorm,
+ * y el ancho w = flip · (n × t) (aShape.z = flip).
+ */
+const LEAF_PARS = /* glsl */ `
+attribute vec4 aBase;   // x, y, z de la unión; largo en px (ya con lo que creció)
+attribute vec3 aTip;
+attribute vec3 aNorm;
+attribute vec4 aBox;
+attribute vec4 aShape;  // doblez, curvatura, flip, translucidez
+attribute vec4 aCellF;  // celda del haz: u0, v0, du, dv
+attribute vec4 aCellB;  // celda del envés
+attribute vec3 aTint;
+attribute vec4 aMisc;   // oclusión, luz que llega del sol por la copa, redondez, opacidad
+void leafPose(out vec3 pos, out vec3 nrm) {
+  float L = aBase.w;
+  float lx = mix(aBox.x, aBox.y, position.x) * L;
+  float ly = mix(aBox.z, aBox.w, position.y) * L;
+  float a = max(aShape.x, 0.0), s = ly < 0.0 ? -1.0 : 1.0;
+  float across = ly * cos(a), up = abs(ly) * sin(a);
+  float k = aShape.y / max(L * aBox.y, 1e-3);
+  float th = k * lx;
+  float al = lx, upc = up;
+  if (abs(k) > 1e-5) { al = sin(th) / k - up * sin(th); upc = (1.0 - cos(th)) / k + up * cos(th); }
+  vec3 t = aTip, n = aNorm;
+  // una aguja (doblez < 0) es redonda: su cinta mira siempre a quien mira, girada sobre su eje
+  if (aShape.x < 0.0) {
+    vec3 f = vec3(0.0, 0.0, 1.0) - t.z * t;
+    if (dot(f, f) > 1e-6) n = normalize(f);
+  }
+  vec3 w = aShape.z * cross(n, t);
+  pos = aBase.xyz + al * t + across * w + upc * n;
+  // la normal del haz; la del frente geométrico es flip · esa (three la voltea si se ve la otra cara)
+  nrm = aShape.z * ((-cos(a) * sin(th)) * t + (-s * sin(a)) * w + (cos(a) * cos(th)) * n);
+}
+`;
+
+const LEAF_VARYINGS = /* glsl */ `
+varying vec2 vUvB;
+varying vec3 vTint;
+varying float vFlip;
+varying vec4 vMisc;
+varying vec3 vSphere;
+varying float vTrans;
+`;
+
+export interface LeafUniforms {
+  uAlpha: IUniform<number>;
+  /** Centro y semiejes de la copa (página): para las normales esféricas. */
+  uCrownC: IUniform<[number, number, number]>;
+  uCrownR: IUniform<[number, number, number]>;
+  uTransmit: IUniform<Color>;
+  uTranslucency: IUniform<number>;
+}
+
+export function leafUniforms(): LeafUniforms {
+  return {
+    uAlpha: { value: 1 }, uCrownC: { value: [0, 0, 0] }, uCrownR: { value: [1, 1, 1] },
+    uTransmit: { value: new Color(0xf9e2af) }, uTranslucency: { value: 0.55 },
+  };
+}
+
+function patchLeaf(shader: WebGLProgramParametersWithUniforms, U: LeafUniforms, depth: boolean) {
+  Object.assign(shader.uniforms, U);
+  const uv = `vMapUv = aCellF.xy + position.xy * aCellF.zw;`;
+  shader.vertexShader = shader.vertexShader
+    .replace("#include <common>", `#include <common>\n${LEAF_PARS}\nvec3 gPos;\n${depth ? "" : LEAF_VARYINGS + "uniform vec3 uCrownC; uniform vec3 uCrownR;"}`)
+    .replace("#include <uv_vertex>", `#ifdef USE_MAP\n${uv}\n#endif`)
+    .replace("#include <begin_vertex>", depth ? "vec3 gNrm; leafPose(gPos, gNrm); vec3 transformed = gPos;" : "vec3 transformed = gPos;");
+  if (depth) return;
+  shader.vertexShader = shader.vertexShader
+    .replace("#include <beginnormal_vertex>", `vec3 objectNormal; leafPose(gPos, objectNormal);
+      vUvB = aCellB.xy + position.xy * aCellB.zw;
+      vTint = aTint; vFlip = aShape.z; vMisc = aMisc; vTrans = aShape.w;
+      // la normal de la copa en este punto: el gradiente del elipsoide (página → vista)
+      vSphere = normalize(normalMatrix * normalize((gPos - uCrownC) / (uCrownR * uCrownR)));`);
+  shader.fragmentShader = shader.fragmentShader
+    .replace("#include <common>", `#include <common>\n${DITHER_GLSL}\n${LEAF_VARYINGS}\nuniform vec3 uTransmit;\nuniform float uTranslucency;\nvec3 gLeafN;`)
+    .replace("#include <map_fragment>", `
+      if (dither(gl_FragCoord.xy) > uAlpha * vMisc.w) discard;
+      // de haz o de envés: la cara que se ve, con el espejo de la hoja
+      bool haz = gl_FrontFacing == (vFlip > 0.0);
+      vec2 uvL = haz ? vMapUv : vUvB;
+      vec4 leafTexel = texture2D(map, uvL);
+      // los mipmaps adelgazan la silueta hasta borrarla: el color sale filtrado, pero el borde
+      // del nivel 0 (con alfa a cobertura, el MSAA lo suaviza)
+      // y centrado en 0,5 (Golus): con el alfa a cobertura de three la hoja chica adelgazaba
+      // medio píxel por lado, y en una de 5 px eso es la mitad de su área
+      float a0 = textureLod(map, uvL, 0.0).a;
+      leafTexel.a = clamp((a0 - 0.5) / max(fwidth(a0), 1e-4) + 0.5, 0.0, 1.0);
+      diffuseColor *= leafTexel;
+      diffuseColor.rgb *= vTint;`)
+    .replace("#include <normal_fragment_maps>", `
+      // la normal de la hoja (ya hacia quien mira) se mezcla con la de la copa: el follaje se
+      // lee como masa (EZ-Tree, SpeedTree); con tope, y nunca de espaldas (Horizon Zero Dawn)
+      gLeafN = normal;
+      float rnd = vMisc.z;
+      vec3 nb = normalize(mix(normal, normalize(vSphere), rnd) + vec3(0.0, 0.15 * rnd, 0.0));
+      if (dot(nb, normal) < 0.34) nb = normalize(normal + nb);
+      nb.z = max(nb.z, 0.0);
+      normal = normalize(nb);`)
+    .replace("#include <lights_lambert_pars_fragment>", `#include <lights_lambert_pars_fragment>
+      // el sol: lo que llega por la copa (vMisc.y) y, a contraluz, lo que pasa a través de la hoja
+      void RE_Direct_Leaf(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal,
+          const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight) {
+        vec3 light = directLight.color * vMisc.y;
+        float nl = dot(geometryNormal, directLight.direction);
+        float tl = dot(gLeafN, directLight.direction);
+        // luz envolvente: una hoja de canto no queda dura (Valve 2006, a medias)
+        reflectedLight.directDiffuse += light * saturate((nl + 0.35) / 1.35) * BRDF_Lambert(material.diffuseColor);
+        vec3 through = material.diffuseColor * mix(vec3(1.0), uTransmit, 0.3);
+        reflectedLight.directDiffuse += light * saturate(-tl) * vTrans * uTranslucency * BRDF_Lambert(through);
+      }
+      // el cielo: menos en el interior de la copa
+      void RE_IndirectDiffuse_Leaf(const in vec3 irradiance, const in vec3 geometryPosition, const in vec3 geometryNormal,
+          const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight) {
+        reflectedLight.indirectDiffuse += irradiance * vMisc.x * BRDF_Lambert(material.diffuseColor);
+      }
+      #undef RE_Direct
+      #undef RE_IndirectDiffuse
+      #define RE_Direct RE_Direct_Leaf
+      #define RE_IndirectDiffuse RE_IndirectDiffuse_Leaf`);
+}
+
+/** El material de las hojas de una planta (con su atlas) y su gemelo para las sombras. */
+export function leafMaterials(U: LeafUniforms, atlas: Texture) {
+  // alphaTest casi 0: el borde ya viene afilado; la sombra usa 0,5 (WebGLShadowMap)
+  const m = new MeshLambertMaterial({ map: atlas, side: DoubleSide, alphaTest: 0.01, alphaToCoverage: true });
+  m.onBeforeCompile = (s) => patchLeaf(s, U, false);
+  m.customProgramCacheKey = () => "plantas-leaf";
+  const d = new MeshDepthMaterial({ depthPacking: RGBADepthPacking, map: atlas, alphaTest: 0.5, side: DoubleSide });
+  d.onBeforeCompile = (s) => patchLeaf(s, U, true);
+  d.customProgramCacheKey = () => "plantas-leaf-depth";
+  return { material: m, depth: d };
+}

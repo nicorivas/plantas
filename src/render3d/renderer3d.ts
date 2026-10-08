@@ -1,0 +1,443 @@
+/* El renderizador 3D: un solo lienzo WebGL fijo sobre la página, transparente y sin puntero.
+ *
+ * La escena está en coordenadas de página: un grupo raíz con escala y = −1 lo contiene todo
+ * (three invierte el giro de las caras solo), así que una planta, una tarjeta y una hoja que cae
+ * usan los mismos números que el DOM. La cámara es ortográfica y de frente: (x, y, z) se ve en
+ * (x, y), y el scroll la mueve en el mismo cuadro en que se leyeron las cajas.
+ *
+ * La luz sale de la paleta (light.ts). Las sombras caen sobre la pared (un plano en z = 0 que
+ * solo recibe sombra) y sobre la cara de adelante de cada tarjeta que flota; un plano en su cara
+ * de atrás que solo escribe profundidad tapa lo que pasa detrás de ella.
+ *
+ * Lo que ningún dibujo 3D sabe dibujar (registry.ts) va, planta entera, al dibujo 2D en un
+ * lienzo encima.
+ */
+
+import {
+  CanvasTexture, DirectionalLight, DoubleSide, Group, HemisphereLight, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicMaterial,
+  OrthographicCamera, PCFShadowMap, PlaneGeometry, RepeatWrapping, SRGBColorSpace, Scene, ShadowMaterial, type Texture, Vector3,
+  WebGLRenderer,
+} from "three";
+import type { Box } from "../core/geom";
+import type { LeafGeom } from "../leaves/build";
+import type { FallingLeaves } from "../physics/leaves";
+import type { PlantView, PotView } from "../plant";
+import { Renderer as Renderer2D, type Style } from "../render/canvas";
+import { mix } from "../core/color";
+import type { Skeleton } from "../skeleton";
+import type { Palette } from "../species/types";
+import type { Solid, Tracked } from "../dom";
+import { barkTile, paintBarkTile } from "./bark3d";
+import { registerBuiltins } from "./builtin";
+import { type SceneLight, sceneLight } from "./light";
+import type { LeafLook3D } from "./leaves3d";
+import { PlantMesh } from "./plant3d";
+import { type BuildContext3D, type Part3D, type PotPart, plantDrawersFor, potDrawerFor } from "./registry";
+
+/** Una planta como la ve el renderizador en un cuadro. */
+export interface PlantFrame {
+  view: PlantView;
+  ghost: PlantView | null;
+  pot: PotView | null;
+}
+
+export interface Frame {
+  scrollX: number;
+  scrollY: number;
+  solids: readonly Solid[];
+  plants: readonly PlantFrame[];
+  falling: FallingLeaves;
+  palette: Palette;
+  time: number;
+  style: Style;
+}
+
+export interface Renderer3DOptions {
+  zIndex: number;
+  parent?: HTMLElement;
+  /** Tamaño del mapa de sombras (texeles por lado). */
+  shadowMap?: number;
+  look3D?: (v: PlantView) => Partial<LeafLook3D> | undefined;
+}
+
+export interface Render3DInfo {
+  calls: number;
+  triangles: number;
+  /** Milisegundos de GPU del último cuadro medido (EXT_disjoint_timer_query_webgl2), o -1. */
+  gpuMs: number;
+  /** Plantas que se dibujaron en 2D porque nadie sabe dibujarlas en 3D. */
+  fallback: number;
+}
+
+/** ¿Hay WebGL2? Sin él, el jardín usa el dibujo 2D. */
+export function webgl2Available(): boolean {
+  try {
+    if (typeof document === "undefined") return false;
+    const c = document.createElement("canvas");
+    return !!c.getContext("webgl2");
+  } catch {
+    return false;
+  }
+}
+
+interface PlantEntry { parts: Part3D[]; idle: number; }
+interface PotEntry { part: PotPart; idle: number; key: string; }
+
+export class Renderer3D {
+  readonly canvas: HTMLCanvasElement;
+  readonly renderer: WebGLRenderer;
+  readonly scene = new Scene();
+  /** Todo lo de la página: escala y = −1. */
+  readonly root = new Group();
+  readonly camera = new OrthographicCamera(-1, 1, 1, -1, 1, 4000);
+  private sun = new DirectionalLight(0xffffff, 2);
+  private hemi = new HemisphereLight(0xffffff, 0x808080, 1);
+  private wall: Mesh;
+  private wallMat = new ShadowMaterial({ opacity: 0.2, depthWrite: false });
+  private cardMat = new ShadowMaterial({ opacity: 0.2, depthWrite: false });
+  // un plano: en la pasada de sombras three dibuja la cara de atrás de lo que es de un lado
+  private occluderMat = new MeshBasicMaterial({ colorWrite: false, depthWrite: true, shadowSide: DoubleSide });
+  private cards: { front: Mesh; back: Mesh }[] = [];
+  private plants = new Map<Skeleton, PlantEntry>();
+  private pots = new Map<object, PotEntry>();
+  private barks = new Map<string, Texture>();
+  private owners = new WeakMap<LeafGeom, { part: PlantMesh; variant: number }>();
+  private light: SceneLight | null = null;
+  private paletteName = "";
+  private w = 0;
+  private h = 0;
+  private dpr = 1;
+  private overlay: Renderer2D | null = null;
+  private overlayDirty = false;
+  private gpu: GpuTimer | null = null;
+  private info0: Render3DInfo = { calls: 0, triangles: 0, gpuMs: -1, fallback: 0 };
+  private ctx: BuildContext3D;
+
+  constructor(private opts: Renderer3DOptions) {
+    registerBuiltins();
+    const c = (this.canvas = document.createElement("canvas"));
+    c.setAttribute("aria-hidden", "true");
+    c.dataset.plantas = "3d";
+    Object.assign(c.style, {
+      position: "fixed", left: "0", top: "0", pointerEvents: "none", zIndex: String(opts.zIndex), display: "block",
+    } satisfies Partial<CSSStyleDeclaration>);
+    (opts.parent ?? document.body).appendChild(c);
+    const R = (this.renderer = new WebGLRenderer({ canvas: c, alpha: true, antialias: true, premultipliedAlpha: true }));
+    R.setClearColor(0x000000, 0);
+    R.shadowMap.enabled = true;
+    R.shadowMap.type = PCFShadowMap;
+    R.info.autoReset = false;
+    this.root.scale.y = -1;
+    this.scene.add(this.root, this.sun, this.sun.target, this.hemi);
+    const S = this.sun.shadow, size = opts.shadowMap ?? 2048;
+    this.sun.castShadow = true;
+    S.mapSize.set(size, size);
+    S.radius = 3;
+    S.bias = -0.0004;
+    S.normalBias = 0.6;
+    this.wall = new Mesh(new PlaneGeometry(1, 1), this.wallMat);
+    this.wall.receiveShadow = true;
+    this.wall.frustumCulled = false;
+    this.wall.renderOrder = -2;
+    this.root.add(this.wall);
+    this.camera.position.set(0, 0, 2000);
+    this.gpu = GpuTimer.create(R.getContext() as WebGL2RenderingContext);
+    this.ctx = {
+      dpr: 1, toSun: [0, 0, 1], anisotropy: R.capabilities.getMaxAnisotropy(),
+      bark: (v) => this.bark(v),
+      own: (g, part, variant) => { if (part instanceof PlantMesh) this.owners.set(g, { part, variant }); },
+      look3D: opts.look3D,
+    };
+  }
+
+  destroy() {
+    for (const e of this.plants.values()) for (const p of e.parts) p.dispose();
+    for (const e of this.pots.values()) e.part.dispose();
+    for (const t of this.barks.values()) t.dispose();
+    this.renderer.dispose();
+    this.canvas.remove();
+    this.overlay?.destroy();
+  }
+
+  info(): Render3DInfo {
+    return { ...this.info0 };
+  }
+
+  resize(w: number, h: number) {
+    const dpr = Math.min(typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1, 2);
+    if (w === this.w && h === this.h && dpr === this.dpr) return;
+    this.w = w; this.h = h; this.dpr = dpr;
+    this.ctx.dpr = dpr;
+    this.renderer.setPixelRatio(dpr);
+    this.renderer.setSize(w, h, true);
+    this.overlay?.resize(w, h);
+  }
+
+  /** La luz de la paleta: cambia solo si cambia la paleta. */
+  private setLight(p: Palette) {
+    if (p.name === this.paletteName && this.light) return;
+    this.paletteName = p.name;
+    const L = (this.light = sceneLight(p));
+    this.sun.color.set(L.sun);
+    this.sun.intensity = L.sunIntensity;
+    this.hemi.color.set(L.sky);
+    this.hemi.groundColor.set(L.ground);
+    this.hemi.intensity = L.hemiIntensity;
+    this.wallMat.opacity = L.shadow;
+    this.cardMat.opacity = L.shadow * 0.9;
+    // la sombra no es negra: el tono del fondo, oscurecido (en un fondo claro, más cálida)
+    this.wallMat.color.set(mix(L.page, "#000000", 0.85));
+    this.cardMat.color.copy(this.wallMat.color);
+    this.ctx.toSun = L.toSun;
+  }
+
+  draw(f: Frame) {
+    const R = this.renderer, W = this.w, H = this.h;
+    this.setLight(f.palette);
+    R.info.reset();
+    // la cámara: el rectángulo de la ventana, en coordenadas de página (y del mundo = −y de página)
+    const cx = f.scrollX + W / 2, cy = -(f.scrollY + H / 2);
+    const cam = this.camera;
+    cam.left = -W / 2; cam.right = W / 2; cam.top = H / 2; cam.bottom = -H / 2;
+    cam.position.set(cx, cy, 2000);
+    cam.updateProjectionMatrix();
+    this.wall.position.set(f.scrollX + W / 2, f.scrollY + H / 2, 0);
+    this.wall.scale.set(W + 400, H + 400, 1);
+    let zMax = 60;
+    // las plantas
+    const used = new Set<Skeleton>();
+    const fallback: PlantFrame[] = [];
+    const frame = { time: f.time, palette: f.palette };
+    for (const pf of f.plants) {
+      for (const v of pf.ghost ? [pf.ghost, pf.view] : [pf.view]) {
+        if (v.alpha <= 0) continue;
+        const e = this.plantEntry(v);
+        if (!e) { if (v === pf.view) fallback.push(pf); continue; }
+        used.add(v.sk);
+        for (const p of e.parts) { p.object.visible = true; p.update(v, frame); }
+        zMax = Math.max(zMax, v.zRange[1]);
+      }
+      if (pf.pot) this.potPart(pf.pot, f.palette);
+    }
+    for (const [sk, e] of this.plants) {
+      if (used.has(sk)) { e.idle = 0; continue; }
+      e.idle++;
+      for (const p of e.parts) p.object.visible = false;
+    }
+    // las macetas que no se vieron este cuadro se esconden
+    for (const e of this.pots.values()) if (e.idle++ > 0) e.part.object.visible = false;
+    this.fallingLeaves(f.falling, f.palette);
+    this.floatingCards(f.solids);
+    this.shadowCamera(f.scrollX, f.scrollY, zMax);
+    const g = this.gpu;
+    g?.begin();
+    R.render(this.scene, cam);
+    g?.end();
+    this.info0 = { calls: R.info.render.calls, triangles: R.info.render.triangles, gpuMs: g?.last ?? -1, fallback: fallback.length };
+    this.drawFallback(fallback, f);
+    this.collect();
+  }
+
+  /** Las partes 3D de una planta, armadas la primera vez; null si nadie la sabe dibujar. */
+  private plantEntry(v: PlantView): PlantEntry | null {
+    let e = this.plants.get(v.sk);
+    if (e) return e.parts.length ? e : null;
+    const parts: Part3D[] = [];
+    for (const d of plantDrawersFor(v)) {
+      const p = d.build(v, this.ctx);
+      if (p) { parts.push(p); this.root.add(p.object); }
+    }
+    e = { parts, idle: 0 };
+    this.plants.set(v.sk, e);
+    return parts.length ? e : null;
+  }
+
+  private potPart(pv: PotView, palette: Palette) {
+    const key = palette.name;
+    let e = this.pots.get(pv.geom);
+    if (e && e.key !== key) { e.part.dispose(); e = undefined; }
+    if (!e) {
+      const d = potDrawerFor(pv);
+      if (!d) return;
+      e = { part: d.build(pv, palette, this.ctx), idle: 0, key };
+      this.root.add(e.part.object);
+      this.pots.set(pv.geom, e);
+    }
+    e.idle = 0;
+    e.part.object.visible = true;
+    e.part.update(pv, { time: 0, palette });
+  }
+
+  /** Cada hoja que cae, con la planta de la que salió (su atlas y su material). */
+  private fallingLeaves(F: FallingLeaves, palette: Palette) {
+    const touched = new Set<PlantMesh>();
+    for (const e of this.plants.values()) for (const p of e.parts) if (p instanceof PlantMesh) { p.beginFallen(); touched.add(p); }
+    for (let j = 0; j < F.count; j++) {
+      const g = F.geom[j];
+      if (!g || F.isDead(j)) continue;
+      const o = this.owners.get(g);
+      if (!o) continue;
+      const d = Math.round(F.dry[j] * 4) / 4;
+      const col = d > 0 ? mix(F.color[j], palette.dry, d * 0.8) : F.color[j];
+      o.part.pushFallen(F, j, o.variant, col, F.alpha[j]);
+      // una planta que ya no se dibuja sigue viva mientras caigan sus hojas
+      o.part.object.visible = true;
+      for (const e of this.plants.values()) if (e.parts.includes(o.part)) e.idle = 0;
+    }
+    for (const p of touched) p.endFallen();
+  }
+
+  /**
+   * Las tarjetas que flotan: la cara de atrás tapa (solo profundidad) y da sombra; la de
+   * adelante recibe la de las plantas.
+   */
+  private floatingCards(solids: readonly Solid[]) {
+    let k = 0;
+    for (const s of solids) {
+      if (!s.back || s.back <= 0 || s.glyph !== -1) continue;
+      const t = s.ref as Tracked | undefined;
+      const front = t?.front ?? s.back + 4;
+      let c = this.cards[k];
+      if (!c) {
+        const back = new Mesh(new PlaneGeometry(1, 1), this.occluderMat);
+        // la tarjeta también da sombra en la pared: es lo que hace ver que flota
+        back.renderOrder = -1; back.frustumCulled = false; back.castShadow = true;
+        const fr = new Mesh(new PlaneGeometry(1, 1), this.cardMat);
+        fr.receiveShadow = true; fr.frustumCulled = false; fr.renderOrder = 1;
+        this.root.add(back, fr);
+        c = this.cards[k] = { front: fr, back };
+      }
+      place(c.back, s, s.back);
+      place(c.front, s, front + 0.01);
+      c.back.visible = c.front.visible = true;
+      k++;
+    }
+    for (; k < this.cards.length; k++) this.cards[k].back.visible = this.cards[k].front.visible = false;
+  }
+
+  /**
+   * La cámara del sol: ceñida a lo que se ve (la ventana, de la pared hasta lo más adelante de
+   * las plantas), con su centro redondeado a un texel para que la sombra no tiemble con el scroll.
+   */
+  private shadowCamera(sx: number, sy: number, zMax: number) {
+    const L = this.light!, S = this.sun.shadow, cam = S.camera;
+    const m = 160; // margen: lo que está fuera de la ventana también da sombra adentro
+    const d = new Vector3(L.toSun[0], -L.toSun[1], L.toSun[2]).normalize();
+    const center = new Vector3(sx + this.w / 2, -(sy + this.h / 2), zMax / 2);
+    this.sun.position.copy(center).addScaledVector(d, 3000);
+    this.sun.target.position.copy(center);
+    this.sun.updateMatrixWorld();
+    this.sun.target.updateMatrixWorld();
+    // las ocho esquinas de la caja en el espacio de la luz
+    const view = new Matrix4().lookAt(this.sun.position, center, new Vector3(0, 1, 0));
+    view.setPosition(this.sun.position);
+    view.invert();
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    const p = new Vector3();
+    for (const X of [sx - m, sx + this.w + m]) for (const Y of [sy - m, sy + this.h + m]) for (const Z of [0, zMax + 20]) {
+      p.set(X, -Y, Z).applyMatrix4(view);
+      x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z);
+    }
+    // un tamaño fijo por ventana y el centro en la grilla de texeles
+    const sz = Math.max(x1 - x0, y1 - y0), tex = sz / S.mapSize.x;
+    const mx = Math.round((x0 + x1) / 2 / tex) * tex, my = Math.round((y0 + y1) / 2 / tex) * tex;
+    cam.left = mx - sz / 2; cam.right = mx + sz / 2; cam.bottom = my - sz / 2; cam.top = my + sz / 2;
+    cam.near = Math.max(1, -z1 - 50); cam.far = -z0 + 50;
+    cam.updateProjectionMatrix();
+  }
+
+  /** La baldosa de corteza de la especie de una planta, por paleta. */
+  private bark(v: PlantView): Texture | null {
+    const B = v.look.bark;
+    if (!B) return null;
+    const key = B.spec.name + "|" + v.palette.name;
+    let t = this.barks.get(key);
+    if (!t) {
+      const tile = paintBarkTile(barkTile(B.spec, B.colors, B.spec.name.length * 977 + 13), 256);
+      const tx = new CanvasTexture(tile as HTMLCanvasElement);
+      tx.colorSpace = SRGBColorSpace;
+      tx.wrapS = tx.wrapT = RepeatWrapping;
+      tx.minFilter = LinearMipmapLinearFilter;
+      tx.anisotropy = this.ctx.anisotropy;
+      t = tx;
+      this.barks.set(key, t);
+    }
+    return t;
+  }
+
+  /** Lo que el 3D no sabe dibujar, en 2D, en un lienzo encima. */
+  private drawFallback(list: PlantFrame[], f: Frame) {
+    if (!list.length && !this.overlayDirty) return;
+    if (!this.overlay) {
+      this.overlay = new Renderer2D(this.opts.zIndex, this.opts.parent ?? document.body);
+      this.overlay.canvas.dataset.plantas = "2d-respaldo";
+    }
+    const O = this.overlay;
+    O.resize(this.w, this.h);
+    O.begin(f.scrollX, f.scrollY, f.solids);
+    for (const pf of list) {
+      if (pf.ghost) O.plant(pf.ghost, f.time, f.style);
+      O.plant(pf.view, f.time, f.style);
+    }
+    this.overlayDirty = list.length > 0;
+  }
+
+  /** Desarma lo que hace rato no se usa (una planta que volvió a crecer, un macetero quitado). */
+  private collect() {
+    for (const [sk, e] of this.plants) {
+      if (e.idle < 180) continue;
+      for (const p of e.parts) p.dispose();
+      this.plants.delete(sk);
+    }
+    for (const [k, e] of this.pots) {
+      if (e.idle < 180) continue;
+      e.part.dispose();
+      this.pots.delete(k);
+    }
+  }
+}
+
+function place(m: Mesh, b: Box, z: number) {
+  m.position.set(b.x + b.w / 2, b.y + b.h / 2, z);
+  m.scale.set(b.w, b.h, 1);
+}
+
+/** El tiempo de GPU de cada cuadro, con la extensión de consultas de tiempo (si la hay). */
+class GpuTimer {
+  last = -1;
+  private pending: WebGLQuery[] = [];
+  private active: WebGLQuery | null = null;
+  private constructor(private gl: WebGL2RenderingContext, private ext: { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number }) {}
+  static create(gl: WebGL2RenderingContext): GpuTimer | null {
+    const ext = gl.getExtension("EXT_disjoint_timer_query_webgl2");
+    return ext ? new GpuTimer(gl, ext) : null;
+  }
+  begin() {
+    if (this.active || this.pending.length > 4) { this.poll(); return; }
+    const q = this.gl.createQuery();
+    if (!q) return;
+    this.gl.beginQuery(this.ext.TIME_ELAPSED_EXT, q);
+    this.active = q;
+  }
+  end() {
+    if (this.active) {
+      this.gl.endQuery(this.ext.TIME_ELAPSED_EXT);
+      this.pending.push(this.active);
+      this.active = null;
+    }
+    this.poll();
+  }
+  private poll() {
+    const gl = this.gl;
+    while (this.pending.length) {
+      const q = this.pending[0];
+      if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) break;
+      const disjoint = gl.getParameter(this.ext.GPU_DISJOINT_EXT);
+      if (!disjoint) this.last = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6;
+      gl.deleteQuery(q);
+      this.pending.shift();
+    }
+  }
+}
+
+

@@ -71,6 +71,26 @@ g.plant(tree({ depth: 0.5, leafAngles: LEAF_ANGLES.birch }), { on: "footer", at:
 g.plant(calathea(), { on: ".card", pot: "terracotta", z: 40 });   // el macetero, 40 px más adelante
 ```
 
+## En 3D: el dibujo
+
+Desde la misma fecha el jardín dibuja en 3D con three.js si hay WebGL2 (`new Garden({ renderer:
+"2d" | "3d" })`; el estilo `ink` va siempre en 2D). Los contratos para portar especies, cuerpos y
+maceteros están en `ARQUITECTURA-3D.md`; el detalle, en `informes/2026-10-08-3d/render/informe.md`.
+
+| Qué | Cómo |
+|---|---|
+| Lienzo | Uno, WebGL2, fijo y transparente sobre la página, sin puntero. Cámara ortográfica de frente, alineada a la página y movida con el scroll en el mismo cuadro |
+| Luz | Un sol de arriba a la izquierda y algo de frente, más cielo y suelo, con colores de la paleta (mocha, latte). El lado del sol de la copa más claro, el interior y el fondo más oscuros, las hojas translúcidas a contraluz |
+| Sombras | La planta da sombra en la pared y en la cara de adelante de las tarjetas que flotan; una tarjeta que flota da sombra en la pared y tapa lo que pasa detrás de ella |
+| Ramas | Tubos con el grosor de cada nodo que siguen la física (la pose de cada nodo va a una textura), con la corteza de cada especie como textura y relieve, y el pie ensanchado |
+| Hojas | Las del genoma, pintadas una vez a un atlas por planta (de haz y de envés) y dibujadas con instancias: dobladas por el nervio, curvadas, cada una con la orientación que le da la física; las agujas, como cintas. Las flores, en el mismo atlas |
+| Hojas que caen | Con la orientación de la física, girando en 3D, secándose al apoyarse |
+| Maceteros | Cuerpos de revolución con la silueta de 2D, su borde, el plato y las patas; las terminaciones, en color plano |
+| Respaldo | Lo que el 3D aún no sabe dibujar (los cuerpos de cactus) se dibuja en 2D, en un lienzo encima. `stats()` agrega `renderer`, `gpuMs`, `drawCalls` y `fallback` |
+
+Todas las páginas de `demo/` aceptan `?renderer=2d|3d`. `demo/comparar.html` muestra el mismo árbol
+en 2D y en 3D lado a lado.
+
 ## Especies
 
 | Función | Qué hace | Opciones principales |
@@ -597,6 +617,8 @@ npm run tienda   # compila y prepara dist-tienda/ para publicar la landing
   costado: su profundidad, con la pared a la izquierda). Con `?especies=monstera,banana,alocasia`
   pone especies distintas lado a lado, y con `?macetas=cone,bowl` las pone en maceteros.
   `&tema=latte` lo muestra en la paleta clara.
+- Toda página acepta `?renderer=2d|3d`; `demo/comparar.html?especie=oak&tema=latte` pone el mismo
+  árbol en los dos lado a lado.
 - `demo/hojas.html` es el herbario (`?solo=monstera,maple&size=140&tema=latte`).
 - Hojas de contacto: `demo/macetas.html` (maceteros), `demo/cactus.html`, `demo/suculentas.html`.
   `demo/gigante.html` es el artículo largo con la secuoya de 2.400 px.
@@ -673,6 +695,9 @@ en el mismo enlace con `dist-tienda/plantas.js` adjunto.
 | `src/leaves/` | Las hojas: `spec.ts` (los genomas y sus colores), `build.ts` (de un genoma, una hoja única: silueta, margen, cortes, daño, nervaduras por orden y el dibujo de la especie), `draw.ts` (el dibujo en lote y el detallado) y `fleshy.ts` (la hoja carnosa: caras, canto, pruina, puntas, ventanas, dientes, y los tonos de las suculentas) |
 | `src/physics/wind.ts` | El viento: ráfagas que viajan por la página |
 | `src/species/` | Una especie por archivo: `tree.ts` (árbol, arbusto, sauce, y el tronco que busca la luz), `architecture.ts` (fuste, ramas madre, peso y tonos de un árbol), `trees.ts` (los árboles con nombre), `conifer.ts` (conífera, helecho), `meadow.ts` (pasto, flores), `vine.ts`, `rosette.ts` (Monstera, alocasia, calathea, banano, pilea, ficus lira, y al final las de nervadura de contraste: fitonia, maranta, anthurium, caladio, begonia, Birkin, peperomia, coleus, syngonium, Tradescantia), `foliage.ts` (Sansevieria, cinta, palmeras, zamioculca, Strelitzia, gomero, espatifilo, orquídea, helecho de Boston), `elastica.ts` (la curva de tallos y pecíolos), `succulent.ts` (la roseta proyectada, el jade, las colgantes y los Lithops), `colonize.ts` (la colonización) y `light.ts` (la luz y el espacio libre) |
+| `src/render3d/` | El dibujo 3D (three.js): `renderer3d.ts` (lienzo, cámara, luz, sombras, tarjetas que flotan, respaldo 2D), `registry.ts` (cómo se registra un dibujo), `builtin.ts` (los de omisión y el macetero), `plant3d.ts` (las mallas de una planta), `tubes.ts`, `leaves3d.ts`, `atlas.ts`, `materials.ts` (los sombreadores), `pose.ts`, `light.ts`, `bark3d.ts`, `pots3d.ts`. Ver `ARQUITECTURA-3D.md` |
+| `ARQUITECTURA-3D.md` | Los contratos del 3D para portar especies, cuerpos y maceteros |
+| `demo/comparar.html` | El mismo árbol en 2D y en 3D, lado a lado |
 | `src/render/` | El dibujo en canvas, agrupado por color y grosor (ramas curvas de mitad a mitad de segmento), las paletas (con los tonos de hoja por nombre, `leafTone`) y `bark.ts` (la corteza) |
 | `src/core/` | Geometría y colisión (en 2D y contra prismas en 3D), cuaterniones (`quat.ts`), azar con semilla, ruido, rejilla espacial, color |
 | `src/species/phyllotaxis.ts` | Filotaxis, la inclinación de las hojas por especie y cómo se orienta cada una hacia la luz |

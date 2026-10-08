@@ -16,3 +16,6 @@ Cada agente agrega aquí su carpeta con su plan, su informe o su revisión.
 - `modelo/`: el modelo 3D (tanda A, punto 2): `plan.md` e `informe.md` (qué se hizo, las
   decisiones, la API nueva, las medidas y los datos que deja para el renderizador), y
   `capturas/`.
+- `render/`: el renderizador 3D (tanda A, punto 3): `plan.md`, `informe.md` (qué se hizo, las
+  decisiones, las medidas de CPU y GPU, lo que queda) y `capturas/`. Los contratos para las
+  tandas siguientes, en `ARQUITECTURA-3D.md` en la raíz.

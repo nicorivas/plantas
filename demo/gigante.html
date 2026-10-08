@@ -102,7 +102,7 @@
     if (t) return t === "dark";
     return !matchMedia("(prefers-color-scheme: light)").matches;
   };
-  const g = new Garden({ palette: oscuro() ? mocha : latte, wind: { strength: 0.3 }, seed: 3 });
+  const g = new Garden({ renderer: new URLSearchParams(location.search).get("renderer") || undefined, palette: oscuro() ? mocha : latte, wind: { strength: 0.3 }, seed: 3 });
   window.garden = g;
 
   // el alto: casi toda la página, del suelo hasta cerca del titular

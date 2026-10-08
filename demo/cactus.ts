@@ -39,7 +39,7 @@ const EN_EL_SUELO: Muestra[] = [
 ];
 
 const alto = Math.floor((innerHeight - 20) / 2);
-const g = new P.Garden({ palette: tema, style: q.get("estilo") === "ink" ? "ink" : "flat", wind: { strength: +(q.get("viento") ?? 0.25) } });
+const g = new P.Garden({ renderer: (new URLSearchParams(location.search).get("renderer") || undefined) as "2d" | "3d" | undefined, palette: tema, style: q.get("estilo") === "ink" ? "ink" : "flat", wind: { strength: +(q.get("viento") ?? 0.25) } });
 const crecer = +(q.get("crecer") ?? 0);
 const fila = (id: string, lista: Muestra[], base: number) => {
   const caja = document.getElementById(id)!;

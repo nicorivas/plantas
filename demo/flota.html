@@ -46,7 +46,7 @@
     document.documentElement.className = tema;
     const g = new Garden({
       palette: tema, seed: +(q.get("seed") ?? 1), wind: { strength: +(q.get("viento") ?? 0.35) },
-      // el renderizador lo elige quien llega con ?renderer=2d|3d (cuando exista la opción)
+      // el renderizador lo elige quien llega con ?renderer=2d|3d (por omisión, 3D si hay WebGL2)
       ...(q.get("renderer") ? { renderer: q.get("renderer") } : {}),
     });
     const alto = Math.min(440, innerHeight * 0.55);
