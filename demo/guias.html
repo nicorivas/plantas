@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="es" class="mocha">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>plantas · enredaderas, pasto, flores y helechos</title>
+  <link rel="stylesheet" href="./style.css" />
+  <style>
+    body { margin: 0; min-height: 100vh; overflow-x: hidden; }
+    .escena { position: relative; height: 100vh; min-height: 760px; }
+    .titulo { position: absolute; top: 18px; left: 16px; right: 16px; font: 13px/1.5 ui-monospace, monospace; color: var(--tenue); max-width: 820px; }
+    .titulo b { color: var(--texto); font-weight: 600; }
+    .tarjeta {
+      position: absolute; padding: 14px 16px; background: var(--tarjeta);
+      border: 1px solid var(--linea); font: 14px/1.5 system-ui, sans-serif;
+    }
+    .tarjeta h2 { margin: 0 0 4px; font-size: 15px; }
+    .tarjeta p { margin: 0; color: var(--tenue); }
+    #hiedra { left: 80px; top: 150px; width: 340px; height: 160px; }
+    #estante { position: absolute; left: 600px; top: 250px; width: 280px; height: 10px; background: var(--linea); }
+    .piso { position: absolute; left: 0; right: 0; bottom: 0; height: 60px; background: var(--tarjeta); border-top: 1px solid var(--linea); }
+  </style>
+</head>
+<body>
+  <section class="escena">
+    <div class="titulo">
+      <b>Guías, pasto, flores y helechos.</b> La hiedra abraza su tarjeta; el pothos cuelga del estante; el pasto, las
+      flores y el helecho nacen del piso. <code>?renderer=2d|3d</code>, <code>?tema=latte</code>, <code>?viento=0.6</code>,
+      <code>?caen=0.2</code>, <code>?sombra=0.5</code>.
+      <span id="medida"></span>
+    </div>
+    <div class="tarjeta" id="hiedra" data-solid>
+      <h2>Hiedra</h2>
+      <p>Trepa por el borde, con las hojas hacia afuera; le cuelgan guías.</p>
+    </div>
+    <div id="estante" data-solid></div>
+    <div class="piso" id="piso" data-solid></div>
+  </section>
+  <script type="module">
+    import { Garden, vine, grass, flowers, fern } from "./plantas.js";
+    const q = new URLSearchParams(location.search);
+    const tema = q.get("tema") === "latte" ? "latte" : q.get("tema") === "mocha" ? "mocha" : matchMedia("(prefers-color-scheme: light)").matches ? "latte" : "mocha";
+    document.documentElement.className = tema;
+    const g = new Garden({
+      palette: tema, seed: +(q.get("seed") ?? 1), wind: { strength: +(q.get("viento") ?? 0.35) },
+      ...(q.get("renderer") ? { renderer: q.get("renderer") } : {}),
+      ...(q.get("sombra") ? { shadow: +q.get("sombra") } : {}),
+    });
+    const caen = +(q.get("caen") ?? 0.03), crecer = +(q.get("crecer") ?? 0);
+    g.plant(vine({ leaf: "ivy", leafSize: 13, length: 0.85, strands: 0.4, drape: 0.3, strandLength: 120, shed: caen, regrow: 6 }), { on: "#hiedra", at: 0.15, growTime: crecer });
+    g.plant(vine({ leaf: "pothos", leafSize: 20, length: 0.6, strands: 0.7, drape: 0.6, strandLength: 190, shed: caen, regrow: 6 }), { on: "#estante", edge: "bottom", at: 0.7, pot: { shape: "terracotta", width: 64, height: 52, saucer: false, hang: 30 }, growTime: crecer });
+    g.plant(grass({ height: 54, density: 0.35 }), { on: "#piso", span: [0.02, 0.36], growTime: crecer });
+    g.plant(flowers({ height: 120, size: 8, grass: true, density: 0.05 }), { on: "#piso", span: [0.37, 0.64], growTime: crecer });
+    g.plant(fern({ height: 180, fronds: 9 }), { on: "#piso", at: 0.76, growTime: crecer });
+    g.plant(fern({ height: 110, fronds: 7, shoots: 3, curl: 2.2, drape: true }), { on: "#estante", at: 0.15, pot: { shape: "cylinder", width: 64, height: 50 }, growTime: crecer });
+    window.garden = g;
+    const m = document.getElementById("medida");
+    setInterval(() => {
+      const p = g.penetration(), s = g.stats();
+      m.textContent = ` Penetración: ramas ${p.branches.toFixed(2)}, hojas ${p.leaves.toFixed(2)}, sueltas ${p.falling.toFixed(2)} px · ${s.frameMs.toFixed(1)} ms por cuadro.`;
+    }, 500);
+  </script>
+</body>
+</html>

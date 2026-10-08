@@ -4,15 +4,23 @@
  * proporción, así que si la tarjeta cambia de tamaño o se mueve, la enredadera la sigue
  * abrazando. Lo que sí se mueve es lo que cuelga: las guías que caen del borde de abajo,
  * los zarcillos que se enroscan arriba y todas las hojas.
+ *
+ * En 3D (referencias/arquitectura-3d.md §7): el tallo va pegado a lo que abraza y ondula
+ * apenas en z; las hojas de la hiedra hacen mosaico, con la cara hacia afuera y hacia la luz,
+ * levantadas por el pecíolo; las guías que cuelgan se separan de la pared (unas más adelante
+ * que otras: una cortina con fondo) y los zarcillos son hélices. Si la tarjeta flota
+ * (`data-depth`), la enredadera la teje: pasa por el hueco de atrás y reaparece en el borde
+ * de enfrente, como una hiedra que envuelve una repisa.
  */
 
-import { insideAny, segmentHitsAny } from "../core/geom";
+import { insideAny3, segmentHitsAny3 } from "../core/geom";
+import type { Vec3 } from "../core/quat";
 import { gauss, range } from "../core/rng";
 import { type BendParams, DEFAULT_BEND } from "../physics/bend";
 import { DEFAULT_LEAF, type LeafParams } from "../physics/leaves";
 import { SkeletonBuilder } from "../skeleton";
 import { type LeafName, type LeafSpec, resolveLeaf } from "../leaves/spec";
-import { type ColorOverride, type GrowContext, type Grown, type Palette, type Pin, type Side, type Species, edgePoint } from "./types";
+import { type ColorOverride, type GrowContext, type Grown, type Palette, type Pin, SIDE_NORMAL, type Side, type Species, edgePoint } from "./types";
 
 export interface VineOptions {
   /** Qué fracción del perímetro cubre, de 0 a 1. */
@@ -37,6 +45,13 @@ export interface VineOptions {
   tendrils?: number;
   /** Flores entre las hojas, de 0 a 1. */
   blossoms?: number;
+  /**
+   * Si la tarjeta flota (`data-depth`), cuántas veces la enredadera pasa por el hueco de atrás
+   * y reaparece en el borde de enfrente, por cada 300 px de tallo. Por omisión, 1. 0 no la teje.
+   */
+  weave?: number;
+  /** Cuánto se separan de la pared las guías que cuelgan, en fracción de su largo. Por omisión, 0,25. */
+  depth?: number;
   autumn?: boolean;
   shed?: number;
   regrow?: number;
@@ -73,6 +88,9 @@ export function vine(o: VineOptions = {}): Species {
       const W = A.w, H = A.h, P = 2 * (W + H);
       const total = (o.length ?? 0.6) * P;
       const gap = o.gap ?? 2;
+      // la profundidad: el tallo, pegado a lo que abraza (z0, delante de su cara de atrás);
+      // nada a menos de 1,6 px de esa cara, para que el tubo no la toque
+      const back = A.back ?? 0, z0 = ctx.z, zLo = back + 1.6;
       // los otros sólidos: la caja que la enredadera abraza no cuenta
       const same = (b: { x: number; y: number; w: number; h: number }) =>
         Math.abs(b.x - A.x) < 0.5 && Math.abs(b.y - A.y) < 0.5 && Math.abs(b.w - A.w) < 0.5 && Math.abs(b.h - A.h) < 0.5;
@@ -87,28 +105,49 @@ export function vine(o: VineOptions = {}): Species {
         if (s < 2 * W + H) return [2, 1 - (s - W - H) / W];
         return [3, 1 - (s - 2 * W - H) / H];
       };
+      const toS = (side: Side, t: number) => [t * W, W + t * H, W + H + (1 - t) * W, 2 * W + H + (1 - t) * H][side];
       const at = Math.min(1, Math.max(0, ctx.at));
-      const s0 = [at * W, W + at * H, W + H + (1 - at) * W, 2 * W + H + (1 - at) * H][ctx.side];
+      const s0 = toS(ctx.side, at);
 
       const [sd0, t0] = toPin(s0);
       const [x0, y0] = edgePoint(A, sd0, t0, gap);
-      const root = b.node(x0, y0, -1, 0, 1.2);
+      const root = b.node(x0, y0, -1, 0, 1.2, 0, z0);
       pins.push({ node: root, side: sd0, t: t0, off: gap });
 
-      const runner = (from: number, s: number, dir: number, length: number, off: number, birth0: number, width: number) => {
+      /**
+       * Una hoja de la enredadera, orientada: la punta a `angle` de la dirección del tallo en el
+       * plano de la página y levantada `lift` hacia quien mira (el pecíolo la separa de lo que
+       * abraza); la cara hacia quien mira, algo hacia la luz y con su desorden: el mosaico de la
+       * hiedra, que no es una lámina sino hojas en mil ángulos chicos.
+       */
+      const leaf = (node: number, angle: number, L: number, birth: number, lift: number, absolute = false) => {
+        const p = b.parentOf(node);
+        const dx = p >= 0 ? b.x(node) - b.x(p) : 0, dy = p >= 0 ? b.y(node) - b.y(p) : -1;
+        const a = (absolute ? 0 : Math.atan2(dy, dx)) + angle, cl = Math.cos(lift);
+        const tip: Vec3 = [Math.cos(a) * cl, Math.sin(a) * cl, Math.sin(lift)];
+        const normal: Vec3 = [gauss(r, 0.3) - 0.12, gauss(r, 0.3) - 0.3, 1];
+        const k = b.leaf(node, angle, L, range(r, 0.85, 1.15), Math.floor(r() * 4), Math.min(1, birth));
+        b.leafPose(k, tip, normal);
+        return k;
+      };
+
+      const runner = (from: number, s: number, dir: number, length: number, off: number, birth0: number, width: number, weaves = 0) => {
         const n = Math.max(1, Math.round(length / step));
         let parent = from;
+        const ph = r() * 6.28;
         for (let j = 1; j <= n; j++) {
           const u = j / n;
           const [side, t] = toPin(s + dir * j * step);
           const wob = off + Math.max(-off + 0.5, 1.4 * Math.sin(j * 0.37 + r() * 0.4) + gauss(r, 0.3));
           const [x, y] = edgePoint(A, side, t, wob);
+          // el tallo ondula apenas en z, pegado a lo que abraza
+          const z = Math.max(zLo, z0 + 1.6 * Math.sin(j * 0.29 + ph) + gauss(r, 0.35));
           // donde el borde se apoya en otra cosa (un macetero sobre una tarjeta, el plato
           // bajo la maceta, dos tarjetas pegadas) no hay por dónde pasar con hojas: la
           // guía se detiene si otro sólido queda a menos de media hoja
-          if (insideAny(x, y, others, Math.max(0.5, size * 0.5))) break;
+          if (insideAny3(x, y, z, others, Math.max(0.5, size * 0.5))) break;
           const birth = Math.min(1, birth0 + (1 - birth0) * 0.75 * u);
-          const node = b.node(x, y, parent, birth, width * (1 - 0.55 * u) + 0.25);
+          const node = b.node(x, y, parent, birth, width * (1 - 0.55 * u) + 0.25, 0, z);
           pins.push({ node, side, t, off: wob });
           parent = node;
 
@@ -117,25 +156,30 @@ export function vine(o: VineOptions = {}): Species {
           if (r() < 0.85) {
             const out = -dir * Math.PI / 2;
             const L = size * range(r, 0.7, 1.3) * (1 - 0.3 * u);
-            b.leaf(node, out + (r() - 0.5) * 1.5, L, range(r, 0.85, 1.15), Math.floor(r() * 4), Math.min(1, birth + 0.04));
+            leaf(node, out + (r() - 0.5) * 1.5, L, birth + 0.04, range(r, 0.12, 0.5));
             if (o.blossoms && r() < o.blossoms) b.flower(node, size * 0.45, 5, Math.floor(r() * 6), Math.min(1, birth + 0.1));
           }
-          if (side === 2 && r() < (o.strands ?? 0.22)) strand(node, x, y, birth);
-          if ((side === 1 || side === 3) && r() < (o.drape ?? 0)) strand(node, x, y, birth);
-          if (side === 0 && r() < (o.tendrils ?? 0.08)) tendril(node, x, y, birth, dir);
+          if (side === 2 && r() < (o.strands ?? 0.22)) strand(node, x, y, z, birth);
+          if ((side === 1 || side === 3) && r() < (o.drape ?? 0)) strand(node, x, y, z, birth);
+          if (side === 0 && r() < (o.tendrils ?? 0.08)) tendril(node, x, y, z, birth, dir);
+          // tejer: pasar por detrás de la tarjeta que flota, al borde de enfrente
+          if (weaves > 0 && j > 3 && j < n - 2 && r() < weaves * step / 300) weave(node, side, t, z, birth, dir, length * (1 - u));
         }
         return parent;
       };
 
       // una guía que cuelga: sale del borde hacia afuera, cae, y la punta se levanta hacia
-      // la luz (una S suave, como la guía de un pothos); se corta si topa con otro div
-      const strand = (from: number, x: number, y: number, birth0: number) => {
+      // la luz (una S suave, como la guía de un pothos); se corta si topa con otro div. En z se
+      // separa de lo que abraza al salir y después cuelga a plomo: unas guías quedan más
+      // adelante que otras, y una que cae detrás de una tarjeta que flota pasa por su hueco
+      const strand = (from: number, x: number, y: number, z: number, birth0: number) => {
         const len = (o.strandLength ?? 70) * range(r, 0.35, 1.3);
         const n = Math.max(2, Math.round(len / step));
         // hacia afuera del div en los costados; en el borde de abajo, a cualquier lado
         const cx = A.x + A.w / 2;
         const sgn = Math.abs(x - cx) > A.w / 2 - 1 ? Math.sign(x - cx) : r() < 0.5 ? -1 : 1;
         const kick = range(r, 0.25, 0.7), tip = range(r, 0.15, 0.55) * Math.min(1, len / 60);
+        const zs = z, dz = (o.depth ?? 0.25) * len * range(r, -0.35, 1);
         let parent = from, wob = 0;
         for (let j = 1; j <= n; j++) {
           const u = j / n;
@@ -143,37 +187,87 @@ export function vine(o: VineOptions = {}): Species {
           const t = Math.max(0, (u - 0.65) / 0.35);
           wob += gauss(r, 0.03);
           const ang = Math.PI / 2 - sgn * (kick * Math.exp(-u / 0.18) + tip * t * t * (3 - 2 * t)) + wob;
-          const nx = x + Math.cos(ang) * step, ny = y + Math.sin(ang) * step;
-          if (segmentHitsAny(x, y, nx, ny, ctx.solids, 1.5)) break;
+          // el paso en z sale del largo del tramo: la guía no se estira
+          const nz = Math.max(zLo, zs + dz * (1 - Math.exp(-u / 0.3)));
+          const ez = nz - z, h = Math.sqrt(Math.max(0, step * step - ez * ez));
+          const nx = x + Math.cos(ang) * h, ny = y + Math.sin(ang) * h;
+          if (segmentHitsAny3(x, y, z, nx, ny, nz, ctx.solids, 1.5)) break;
           const birth = Math.min(1, birth0 + 0.25 * u);
-          parent = b.node(nx, ny, parent, birth, 0.75 * (1 - 0.6 * u) + 0.2);
-          x = nx; y = ny;
+          parent = b.node(nx, ny, parent, birth, 0.75 * (1 - 0.6 * u) + 0.2, 0, nz);
+          x = nx; y = ny; z = nz;
           if (r() < 0.7) {
+            // las hojas de la guía, alternas, con la cara hacia afuera y la punta hacia abajo
             const L = size * range(r, 0.55, 1) * (1 - 0.35 * u);
-            b.leaf(parent, (j % 2 ? 1 : -1) * range(r, 0.6, 1.3), L, range(r, 0.85, 1.15), Math.floor(r() * 4), Math.min(1, birth + 0.04));
+            leaf(parent, (j % 2 ? 1 : -1) * range(r, 0.6, 1.3), L, birth + 0.04, range(r, 0.25, 0.7));
           }
         }
       };
 
-      // un zarcillo: una espiral corta que se enrosca hacia arriba
-      const tendril = (from: number, x: number, y: number, birth0: number, dir: number) => {
-        let ang = -Math.PI / 2 + dir * 0.4;
+      // un zarcillo: una hélice corta que se enrosca hacia arriba, a la derecha (la mano del
+      // 92 % de las volubles, Edwards y otros 2007)
+      const tendril = (from: number, x: number, y: number, z: number, birth0: number, dir: number) => {
+        // con y hacia arriba, c + (R·sin a, P·a/2π, R·cos a): en a = 0 pasa por delante
+        const R = range(r, 1.6, 2.6), pitch = range(r, 2.2, 3.2), lean = dir * 0.35;
+        const cx = x, cy = y, cz = z + 1.2 - R;
         let parent = from;
-        const turn = -dir * range(r, 0.45, 0.75);
-        for (let j = 1; j <= 6; j++) {
-          const L = 4.5 - j * 0.4;
-          const nx = x + Math.cos(ang) * L, ny = y + Math.sin(ang) * L;
-          if (segmentHitsAny(x, y, nx, ny, ctx.solids, 1)) break;
-          parent = b.node(nx, ny, parent, Math.min(1, birth0 + 0.05 * j), 0.35);
-          x = nx; y = ny;
-          ang += turn * (1 + j * 0.15);
+        for (let j = 1; j <= 8; j++) {
+          const a = j * 0.85;
+          const nx = cx + R * Math.sin(a) + lean * j, ny = cy - (pitch * a) / (2 * Math.PI) - j * 0.6;
+          const nz = Math.max(zLo, cz + R * Math.cos(a));
+          if (segmentHitsAny3(x, y, z, nx, ny, nz, ctx.solids, 1)) break;
+          parent = b.node(nx, ny, parent, Math.min(1, birth0 + 0.05 * j), 0.35, 0, nz);
+          x = nx; y = ny; z = nz;
         }
       };
 
-      if (o.direction) runner(root, s0, o.direction, total, gap, 0, 1.2);
+      /**
+       * Tejer una tarjeta que flota: desde el nodo `from` del borde `side`, el tallo da la vuelta
+       * al canto (baja en z por fuera), cruza por el hueco de atrás hasta el borde de enfrente
+       * (oculto: ahí lo tapa la tarjeta), vuelve a dar la vuelta y sigue por ese borde. Todo
+       * clavado en proporción, como el resto del tallo; lo de atrás va sin hojas (la tarjeta le
+       * quita la luz), y en los cantos asoman algunas.
+       */
+      const weave = (from: number, side: Side, t: number, z: number, birth: number, _dir: number, left: number) => {
+        const opp = ((side + 2) % 4) as Side;
+        const span = side % 2 === 0 ? H : W;
+        const zc = Math.max(1.6, Math.min(back - 4, back * range(r, 0.35, 0.6)));
+        if (zc >= back - 2) return;
+        const out = Math.atan2(SIDE_NORMAL[side][1], SIDE_NORMAL[side][0]);
+        let parent = from, bb = birth;
+        // la vuelta al canto: de z hasta el hueco, por fuera del borde
+        const turn = (sd: Side, tt: number, za: number, zb: number, dirOut: number) => {
+          const m = Math.max(1, Math.ceil(Math.abs(zb - za) / 6));
+          const [x, y] = edgePoint(A, sd, tt, gap + 0.5);
+          for (let q = 1; q <= m; q++) {
+            bb = Math.min(1, bb + 0.01);
+            parent = b.node(x, y, parent, bb, 0.85, 0, za + ((zb - za) * q) / m);
+            pins.push({ node: parent, side: sd, t: tt, off: gap + 0.5 });
+            if (r() < 0.6) leaf(parent, dirOut + gauss(r, 0.5), size * range(r, 0.7, 1.1), bb + 0.04, range(r, 0.1, 0.6), true);
+          }
+        };
+        turn(side, t, z, zc, out);
+        // el cruce, por detrás: un poco en diagonal
+        const m = Math.max(2, Math.round(span / step));
+        const drift = Math.max(-0.12, Math.min(0.12, gauss(r, 0.06)));
+        let tq = t;
+        for (let q = 1; q < m; q++) {
+          tq = Math.min(0.98, Math.max(0.02, t + (drift * q) / m));
+          const [x, y] = edgePoint(A, side, tq, -(span * q) / m);
+          bb = Math.min(1, bb + 0.01);
+          parent = b.node(x, y, parent, bb, 0.85, 0, Math.max(1.6, zc + 1.2 * Math.sin(q * 0.6)));
+          pins.push({ node: parent, side, t: tq, off: -(span * q) / m });
+        }
+        turn(opp, tq, zc, Math.max(zLo, z0), out + Math.PI);
+        // y sigue por el borde de enfrente, hacia cualquier lado
+        const len = Math.min(left, total * range(r, 0.15, 0.3));
+        if (len > step * 2) runner(parent, toS(opp, tq), r() < 0.5 ? 1 : -1, len, gap, bb, 0.9);
+      };
+
+      const weaves = back >= 12 ? (o.weave ?? 1) : 0;
+      if (o.direction) runner(root, s0, o.direction, total, gap, 0, 1.2, weaves);
       else {
-        runner(root, s0, 1, total * 0.6, gap, 0, 1.2);
-        runner(root, s0, -1, total * 0.4, gap, 0.1, 1.1);
+        runner(root, s0, 1, total * 0.6, gap, 0, 1.2, weaves);
+        runner(root, s0, -1, total * 0.4, gap, 0.1, 1.1, weaves);
       }
       // guías secundarias, un poco más afuera: le dan cuerpo
       const extra = Math.round(total / 220);
@@ -181,7 +275,7 @@ export function vine(o: VineOptions = {}): Species {
         const s = s0 + (r() - 0.3) * total * 0.6;
         const [sd, t] = toPin(s);
         const [x, y] = edgePoint(A, sd, t, gap + 4);
-        const start = b.node(x, y, -1, 0.3, 0.8);
+        const start = b.node(x, y, -1, 0.3, 0.8, 0, Math.max(zLo, z0 + range(r, -1, 2.5)));
         pins.push({ node: start, side: sd, t, off: gap + 4 });
         runner(start, s, r() < 0.5 ? 1 : -1, total * range(r, 0.12, 0.25), gap + 4 + r() * 3, 0.3, 0.8);
       }
