@@ -199,3 +199,102 @@ Lo que se diagnosticó como la distancia de realismo, y lo que hay que cerrar:
 rosetas, follaje y la calidad de las hojas; enredaderas, pasto, flores y helechos (con el paso
 por detrás de las tarjetas); maceteros, cactus y suculentas. Después una fusión, la integración
 de las páginas y una revisión final. Su detalle se escribe cuando la base esté revisada.
+
+## Tanda B (las especies)
+
+La base está en `main` (commits hasta `a455bd4`). Antes de tocar nada, lee `ARQUITECTURA-3D.md`
+(sobre todo §3 «Portar una especie, paso a paso», §5 y §6) y
+`informes/2026-10-08-3d/revision-base/revision.md`, sección «Lo que tiene que saber la tanda B».
+Las herramientas de medida de la revisión están en `informes/2026-10-08-3d/revision-base/medir/`.
+
+**Lo que vi yo al revisar la base** (el orquestador, con mis propios ojos): funciona (luz, sombra
+en la pared, el hueco de la tarjeta que flota, penetración 0, rendimiento), pero **todavía no es
+más real de forma evidente**. El follaje se ve como confeti: hojas sueltas y chicas repartidas
+en una copa rala, con las ramas finas a la vista como un alambre. El arce de la portada parece
+una bola hueca de hojas (las hojas sobre una cáscara). En el roble de `comparar.html` el 3D gana
+por la sombra y algo de luz, no por la copa. Eso es lo primero que hay que resolver, y es del
+modelo de la planta, no del renderizador.
+
+Cada pista trabaja en su rama y su worktree (`T/<rama>`), con su puerto y su sesión de
+navegador del mismo nombre. Cada una deja su página de prueba funcionando, mira en los dos temas,
+compara con el 2D (`?renderer=2d`) y con las referencias, y escribe su informe en
+`informes/2026-10-08-3d/<rama>/`.
+
+| Pista (rama, puerto) | Es dueña de | Con cuidado (ediciones mínimas) |
+|---|---|---|
+| `b1-arboles` (5361) | `species/tree.ts`, `trees.ts`, `architecture.ts`, `colonize.ts`, `light.ts`, la función `conifer` de `conifer.ts`, `render3d/tubes.ts`, `render3d/bark3d.ts`, `render3d/clusters.ts` (nuevo), `demo/gigante.html`, `demo/comparar.html` | `render3d/leaves3d.ts` (solo el gancho para los racimos) |
+| `b2-hojas` (5362) | `species/rosette.ts`, `species/foliage.ts`, `species/elastica.ts`, `leaves/*` salvo `fleshy.ts`, `render3d/leaves3d.ts`, `render3d/atlas.ts`, lo de hojas en `render3d/materials.ts`, `demo/hojas.html`, `demo/lab.*` | `render3d/renderer3d.ts`, `light.ts` |
+| `b3-guias` (5363) | `species/vine.ts`, `species/meadow.ts`, el helecho (sácalo de `conifer.ts` a `species/fern.ts`), `physics/leaves.ts` (las que caen), `physics/wind.ts`, `render3d/grass3d.ts` (nuevo si hace falta), `demo/flota.html` | `garden.ts` (opción de sombras), `render3d/renderer3d.ts`, `light.ts` |
+| `b4-volumenes` (5364) | `pot.ts`, `render3d/pots3d.ts`, `species/cactus.ts`, `species/succulent.ts`, `leaves/fleshy.ts`, `render3d/body3d.ts` y `render3d/succulent3d.ts` (nuevos), `demo/cactus.*`, `demo/suculentas.*`, `demo/macetas.*` | `render3d/registry.ts`, `builtin.ts` |
+
+Todas pueden agregar exportaciones a `src/index.ts` (una línea por cosa) y pruebas nuevas en
+archivos propios. `demo/index.html` y `demo/tienda.html` son de la integración. Lo que una pista
+necesite de un archivo ajeno, lo hace con la edición más chica posible y lo dice en su informe.
+
+### b1-arboles: copas que pesan
+
+1. **Follaje contundente, antes que nada.** Una copa real es una masa: las hojas se agrupan en
+   racimos al final de las ramitas, la periferia está llena y el interior en sombra, y desde
+   lejos la copa se lee como volúmenes con luz, no como puntos. Camino sugerido por la revisión:
+   **racimos de hojas por instancia** (una ramita con 5 a 15 hojas dibujada como un solo objeto,
+   como en SpeedTree), con sondas de colisión por racimo. Metas medibles: la cobertura de la
+   elipse de la copa (`copa.py`) cerca de la de una foto de esa especie (un roble o un arce en
+   verano cubren mucho más que el 48 % de hoy), contraste de luz por cuadrante claro en los dos
+   temas, y la cáscara hueca del arce resuelta. Las ramas finas no se ven a través de una copa
+   llena.
+2. **Arquitectura 3D por especie**, con `referencias/arquitectura-3d.md`: las laterales del haya
+   en planos horizontales, la araucaria en verticilos de cinco con ramitas en peine, el piñonero
+   en sombrilla, el ciprés columnar, el sauce que llora en 3D, el abedul de ramitas colgantes.
+   Los 12 árboles con nombre, el arbusto y la conífera, todos en 3D.
+3. **El gigante** en 3D, lleno y dentro del presupuesto con scroll. Los tubos gruesos no entran
+   en los sólidos (la revisión vio 6 px en el gigante).
+4. `comparar.html` con varios árboles (roble, arce, abedul, piñonero) en 2D y 3D, lado a lado.
+
+### b2-hojas: rosetas, follaje de interior y la calidad de cada hoja
+
+1. **Rosetas en 3D de verdad**: Monstera, alocasia, calathea, banano, pilea, ficus lira y los
+   presets de hoja de color, con los pecíolos repartidos alrededor de la mata en 3D, hojas que
+   miran hacia la luz y hacia quien mira, escorzo, hojas de canto, el envés a la vista cuando
+   toca. Que una Monstera en 3D se vea claramente más real que en 2D.
+2. **Las especies de `foliage.ts`** (Sansevieria, cinta, palmeras, Strelitzia, gomero,
+   Zamioculcas, Spathiphyllum, orquídea, helecho de Boston) y las curvas elásticas en 3D.
+3. **El aspecto de cada genoma en 3D** (`LeafLook3D`, pendiente de la base): brillo del gomero y
+   la Monstera, terciopelo del anthurium, translucidez del caladio, cera del envés; el doblez por
+   el nervio y la curva de la lámina; las venas de contraste que se sigan leyendo.
+
+### b3-guias: enredaderas, pasto, flores, helechos y lo que cae
+
+1. **Enredaderas en 3D** que abrazan los bordes y **pasan por detrás de una tarjeta que flota**
+   y reaparecen: es la pieza que mejor muestra la decisión de Nico, y `flota.html` la tiene que
+   lucir (hoy solo lo muestra un árbol). Las guías que cuelgan, en 3D.
+2. **Pasto y flores** como matas con profundidad (las hojas de pasto en 3D, flores con cabezas
+   en volumen), y el helecho.
+3. **Lo que cae**: hojas que aletean y dan tumbos (Andersen 2005, en las referencias), que no se
+   vean como papel plano.
+4. **Sombras**: una opción del jardín para su intensidad (`shadow`), y que la sombra de una
+   planta no caiga en la pared por debajo del sólido en que está apoyada (en la demo se ven
+   manchas bajo la franja del suelo). El viento en 3D con algo de profundidad.
+
+### b4-volumenes: maceteros, cactus y suculentas
+
+1. **Maceteros**: las 15 formas y las 16 terminaciones en 3D (esmalte con chorreado, moteado,
+   terrazo, cobre con pátina, tablas, mimbre, concreto…), la esfera de vidrio transparente con la
+   tierra adentro, la kokedama, los colgantes con sus cuerdas.
+2. **Cactus** con cuerpo 3D: sección en estrella con sus costillas, areolas y espinas en
+   instancias, brazos, paletas de tuna en distintos ángulos, flores. Hoy se dibujan en 2D sobre
+   el lienzo: que pasen a 3D con `registerPlantDrawer`.
+3. **Suculentas** con hojas carnosas en malla 3D: rosetas de ángulo áureo (echeveria, agave,
+   aloe, haworthia), el jade, los colgantes (cola de burro, collar de perlas) y los Lithops.
+
+### Fusión, integración y revisión final
+
+- **Fusión**: las cuatro ramas en `main`, una a la vez, resolviendo conflictos con las dos
+  intenciones a la vista; pruebas y check después de cada una; mirar y medir al final.
+- **Integración**, en `main`: la demo, el vivero (las 65 plantas en 3D), la landing, el gigante,
+  `flota.html` y `comparar.html` pulidos y en presupuesto; el `README.md` del proyecto al día con
+  el 3D (y lo que queda del 2D); `ARQUITECTURA-3D.md` al día; `npm run sitio` y `npm run tienda`
+  compilando con three.js adentro. No publica nada.
+- **Revisión final**, con ojos nuevos: ¿cerró el 3D la distancia de realismo que Nico vio en el
+  2D? Las tres causas del diagnóstico (ramas en un plano, hojas de frente, follaje sin masa),
+  una por una, con capturas lado a lado; lo que se rompió; lo que queda.
+
