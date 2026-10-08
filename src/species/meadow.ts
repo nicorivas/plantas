@@ -46,7 +46,7 @@ export function grass(o: GrassOptions = {}): Species {
     }),
     grow(ctx: GrowContext): Grown {
       const r = ctx.rng;
-      const b = new SkeletonBuilder();
+      const b = new SkeletonBuilder(ctx.z);
       const pins: Pin[] = [];
       const tones = 4;
       eachAlongEdge(ctx, o.density ?? 0.4, (t, x, y) => {
@@ -103,7 +103,7 @@ export function flowers(o: FlowersOptions = {}): Species {
     }),
     grow(ctx: GrowContext): Grown {
       const r = ctx.rng;
-      const b = new SkeletonBuilder();
+      const b = new SkeletonBuilder(ctx.z);
       const pins: Pin[] = [];
       eachAlongEdge(ctx, o.density ?? 0.05, (t, x, y) => {
         const root = b.node(x, y, -1, 0, 0);

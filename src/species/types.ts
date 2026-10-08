@@ -32,6 +32,11 @@ export interface GrowContext {
   /** Punto de nacimiento, en píxeles de página. */
   x: number;
   y: number;
+  /**
+   * Su profundidad: px desde la pared hacia quien mira. Lo que la especie no piense en 3D
+   * crece en este plano (`new SkeletonBuilder(ctx.z)`).
+   */
+  z: number;
   /** Hacia dónde crece (unitario). Para un ancla por arriba, (0, -1). */
   ux: number;
   uy: number;
@@ -42,7 +47,7 @@ export interface GrowContext {
   span: [number, number];
   /** La caja del ancla, si hay. */
   anchor: Box | null;
-  /** Lo que hay que esquivar. */
+  /** Lo que hay que esquivar: prismas hacia quien mira (`back` es su cara de atrás). */
   solids: readonly Box[];
   /** Hasta dónde puede crecer: la página. */
   bounds: Box;
@@ -89,6 +94,11 @@ export interface Species {
   look(p: Palette): Look;
   /** Cuánto se aleja como máximo del punto de nacimiento: para saber qué cajas importan. */
   reach: number;
+  /**
+   * A qué profundidad prefiere nacer, en px desde la pared, si la ubicación no lo dice y no va
+   * en un macetero: un árbol, cerca de la pared para apartar su copa; una enredadera, pegada.
+   */
+  depth?: number;
 }
 
 export interface Palette {

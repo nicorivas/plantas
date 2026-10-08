@@ -8,7 +8,7 @@
  * física de cada planta y la dibuja.
  */
 
-import { type Circle, penetration } from "./core/geom";
+import { type Circle, penetration3 } from "./core/geom";
 import { hashSeed } from "./core/rng";
 import { DomWorld, type ElementQuery, resolve } from "./dom";
 import { DEFAULT_FALL, type FallParams, FallingLeaves } from "./physics/leaves";
@@ -19,8 +19,14 @@ import { latte, mocha } from "./render/palette";
 import type { Palette, Species } from "./species/types";
 
 export interface GardenOptions {
-  /** Lo que las plantas esquivan y contra lo que chocan las hojas. Por omisión, `[data-solid]`. */
+  /**
+   * Lo que las plantas esquivan y contra lo que chocan las hojas. Por omisión, `[data-solid]`.
+   * Un sólido con `data-depth="60"` flota 60 px delante de la pared: las plantas pueden pasar
+   * por detrás.
+   */
   solids?: ElementQuery;
+  /** Grosor de una tarjeta que flota y no dice el suyo (`data-thickness`), en px. Por omisión, 4. */
+  cardThickness?: number;
   /** Elementos cuyo texto choca letra por letra. Por omisión, `[data-letters]`. */
   letters?: ElementQuery;
   wind?: WindOptions;
@@ -60,10 +66,11 @@ export interface GardenStats {
   frameMs: number;
 }
 
+/** Cuánto se mete cada cosa en los sólidos, medido en 3D: en el prisma de cada uno. */
 export interface Penetration {
   /** La mayor penetración de un nodo de rama en un sólido, en px. */
   branches: number;
-  /** La mayor penetración de una hoja colgada (punta, medio y lo más ancho de cada lado). */
+  /** La mayor penetración de una hoja colgada (punta, medio, lo más ancho de cada lado y, en las grandes, el contorno). */
   leaves: number;
   /** La mayor penetración del centro de una hoja suelta. */
   falling: number;
@@ -96,7 +103,7 @@ export class Garden {
 
   constructor(opts: GardenOptions = {}) {
     this.opts = opts;
-    this.world = new DomWorld({ solids: opts.solids ?? "[data-solid]", letters: opts.letters ?? "[data-letters]" });
+    this.world = new DomWorld({ solids: opts.solids ?? "[data-solid]", letters: opts.letters ?? "[data-letters]", thickness: opts.cardThickness });
     const seed = opts.seed ?? 1;
     this.wind = new Wind(hashSeed(seed, 99), opts.wind);
     this.falling = new FallingLeaves({ ...DEFAULT_FALL, ...opts.fall });
@@ -222,26 +229,19 @@ export class Garden {
         let d = 0, k = i;
         while (k >= 0 && !bend.pinned[k] && d < 3) { k = bend.parent[k]; d++; }
         if (d < 3) continue;
-        for (const s of S) out.branches = Math.max(out.branches, penetration(bend.x[i], bend.y[i], s, 0));
+        for (const s of S) out.branches = Math.max(out.branches, penetration3(bend.x[i], bend.y[i], bend.z[i], s, 0));
       }
       const L = v.leaves.set;
-      for (let i = 0; i < L.count; i++) {
-        const g = v.leaves.geoms[i];
-        if (!v.leaves.attached[i] || !g) continue;
-        // las sondas de la hoja: punta, medio y lo más ancho de cada lado
-        const k = L.node[i], a = v.leaves.angle[i], len = L.length[i], ws = v.leaves.ws[i];
-        const c = Math.cos(a), sn = Math.sin(a);
-        for (let q = 0; q < g.probes.length; q += 2) {
-          const px = g.probes[q] * len, py = g.probes[q + 1] * len * ws;
-          const tx = bend.x[k] + px * c - py * sn, ty = bend.y[k] + px * sn + py * c;
-          for (const s of S) out.leaves = Math.max(out.leaves, penetration(tx, ty, s, 0));
-        }
-      }
+      // las sondas de la hoja, en 3D: punta, medio, lo más ancho de cada lado y el contorno
+      const probe = (x: number, y: number, z: number) => {
+        for (const s of S) out.leaves = Math.max(out.leaves, penetration3(x, y, z, s, 0));
+      };
+      for (let i = 0; i < L.count; i++) if (v.leaves.attached[i]) v.leaves.probes(i, bend, probe);
     }
     const f = this.falling;
     for (let i = 0; i < f.count; i++) {
       if (f.isDead(i)) continue;
-      for (const s of S) out.falling = Math.max(out.falling, penetration(f.x[i], f.y[i], s, 0));
+      for (const s of S) out.falling = Math.max(out.falling, penetration3(f.x[i], f.y[i], f.z[i], s, 0));
     }
     return out;
   }
@@ -266,7 +266,7 @@ export class Garden {
     for (const p of this.plants) {
       const pv = p.potView(), A = p.anchor;
       if (!pv || !A || !A.alive || !A.visible) continue;
-      W.solids.push({ ...pv.box, ref: A, glyph: -2, span: [pv.box.x - A.x, pv.box.w] });
+      W.solids.push({ ...pv.box, back: A.back ?? 0, ref: A, glyph: -2, span: [pv.box.x - A.x, pv.box.w] });
     }
     this.wind.advance(dt);
     this.updatePointer(dt);
@@ -289,16 +289,22 @@ export class Garden {
   private draw() {
     const W = this.world, R = this.renderer;
     R.resize(W.viewW, W.viewH);
-    R.begin(W.scrollX, W.scrollY);
+    R.begin(W.scrollX, W.scrollY, W.solids);
+    // de atrás hacia adelante: cada planta por la profundidad de su base
+    const order: Plant[] = [];
     for (const p of this.plants) {
       const A = p.anchor;
       if (!p.view || !A || !A.alive || !A.visible) continue;
       const b = p.bounds;
       if (b.x > W.scrollX + W.viewW || b.x + b.w < W.scrollX || b.y > W.scrollY + W.viewH || b.y + b.h < W.scrollY) continue;
+      order.push(p);
+    }
+    order.sort((a, b) => a.baseZ() - b.baseZ());
+    for (const p of order) {
       const pv = p.potView();
-      if (pv) R.pot(pv, p.view.palette, this.style);
+      if (pv) R.pot(pv, p.view!.palette, this.style);
       if (p.ghost) R.plant(p.ghost, this.time, this.style);
-      R.plant(p.view, this.time, this.style);
+      R.plant(p.view!, this.time, this.style);
     }
     R.falling(this.falling, this.palette, this.style);
   }

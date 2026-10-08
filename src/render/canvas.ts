@@ -5,6 +5,12 @@
  * Todo se agrupa por color y por grosor para que una planta de miles de segmentos se
  * dibuje con unas decenas de trazos. Color plano, sin degradados: el estilo está en el
  * dibujo, no en el modelo (la lección de nico/proyectos/shaders).
+ *
+ * El modelo es 3D y esto dibuja su proyección: (x, y, z) se ve en (x, y). De atrás hacia
+ * adelante: las plantas por la profundidad de su base y, dentro de una planta con volumen,
+ * por capas de z (cada capa con sus ramas y sus hojas, agrupadas como siempre). Lo que pasa
+ * detrás de una tarjeta que flota se recorta donde la tarjeta lo tapa. Las hojas se escorzan:
+ * una que apunta hacia quien mira se ve corta.
  */
 
 import { mix } from "../core/color";
@@ -14,6 +20,7 @@ import type { LeafSpec } from "../leaves/spec";
 import type { FallingLeaves } from "../physics/leaves";
 import type { PlantView, PotView } from "../plant";
 import { paintPot, potColors, potExtent } from "../pot";
+import type { Box } from "../core/geom";
 import type { Palette } from "../species/types";
 import { buildBark } from "./bark";
 import { drawBodies } from "./body";
@@ -31,6 +38,11 @@ export class Renderer {
   private view = new DOMMatrix();
   /** Lo que se ve, en coordenadas de página: x0, y0, x1, y1. */
   private port: [number, number, number, number] = [-1e9, -1e9, 1e9, 1e9];
+  /** Las tarjetas que flotan (sólidos con `back`), que tapan lo que pasa detrás de ellas. */
+  private floating: Box[] = [];
+  /** La capa de z de cada nodo de la planta que se está dibujando, o null si es una sola. */
+  private layer: Uint8Array | null = null;
+  private current = 0;
 
   constructor(zIndex: number, parent: HTMLElement = document.body) {
     const c = (this.canvas = document.createElement("canvas"));
@@ -57,7 +69,8 @@ export class Renderer {
     this.canvas.style.height = h + "px";
   }
 
-  begin(scrollX: number, scrollY: number) {
+  begin(scrollX: number, scrollY: number, solids: readonly Box[] = []) {
+    this.floating = solids.filter((s) => (s.back ?? 0) > 0);
     const c = this.ctx;
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, this.canvas.width, this.canvas.height);
@@ -72,12 +85,78 @@ export class Renderer {
     if (v.alpha <= 0) return;
     const c = this.ctx;
     c.globalAlpha = v.alpha;
-    // un cactus es un volumen, no ramas: sus partes se estampan desde imágenes
-    if (v.look.body && v.sk.body) drawBodies(c, v, this.view, this.dpr, this.port, style === "ink");
-    else this.branches(v, style);
-    this.leaves(v, time, style);
-    this.flowers(v, time, style);
+    const layers = this.layers(v);
+    for (let k = 0; k < layers.length; k++) {
+      const clip = layers[k];
+      this.current = k;
+      if (clip.length) {
+        // lo de esta capa queda detrás de estas tarjetas: no se ve donde ellas están
+        c.save();
+        const P = new Path2D();
+        const [x0, y0, x1, y1] = this.port;
+        P.rect(x0 - 10, y0 - 10, x1 - x0 + 20, y1 - y0 + 20);
+        for (const b of clip) P.rect(b.x, b.y, b.w, b.h);
+        c.clip(P, "evenodd");
+      }
+      // un cactus es un volumen, no ramas: sus partes se estampan desde imágenes
+      if (v.look.body && v.sk.body) { if (k === 0) drawBodies(c, v, this.view, this.dpr, this.port, style === "ink"); }
+      else this.branches(v, style);
+      this.leaves(v, time, style);
+      this.flowers(v, time, style);
+      if (clip.length) c.restore();
+    }
+    this.layer = null;
     c.globalAlpha = 1;
+  }
+
+  /**
+   * Las capas de z de una planta, de atrás hacia adelante, con las tarjetas que tapan a cada
+   * una. Una planta en un plano y sin tarjetas que floten cerca es una sola capa, sin recorte:
+   * lo de siempre. Una con volumen se parte en dos (la mitad de atrás y la de adelante), y
+   * cada tarjeta que flota a una profundidad intermedia agrega un corte en su cara de atrás.
+   * Deja en `layer` la capa de cada nodo.
+   */
+  private layers(v: PlantView): Box[][] {
+    const [z0, z1] = v.zRange;
+    const b = v.bend;
+    const cuts: number[] = [];
+    if (z1 - z0 > 8) cuts.push((z0 + z1) / 2);
+    const near: Box[] = [];
+    if (this.floating.length) {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (let i = 0; i < b.n; i++) {
+        if (b.x[i] < x0) x0 = b.x[i]; if (b.x[i] > x1) x1 = b.x[i];
+        if (b.y[i] < y0) y0 = b.y[i]; if (b.y[i] > y1) y1 = b.y[i];
+      }
+      const m = 80;
+      for (const f of this.floating) {
+        if (f.x > x1 + m || f.x + f.w < x0 - m || f.y > y1 + m || f.y + f.h < y0 - m) continue;
+        near.push(f);
+        if (f.back! > z0 && f.back! <= z1) cuts.push(f.back!);
+      }
+    }
+    if (!cuts.length && !near.some((f) => f.back! > z1)) { this.layer = null; return [[]]; }
+    cuts.sort((a, c) => a - c);
+    const n = cuts.length + 1;
+    const L = (this.layer = new Uint8Array(b.n));
+    for (let i = 0; i < b.n; i++) {
+      // un tramo va en la capa de su punto medio
+      const p = b.parent[i], z = p >= 0 ? (b.z[i] + b.z[p]) / 2 : b.z[i];
+      let k = 0;
+      while (k < cuts.length && z >= cuts[k]) k++;
+      L[i] = k;
+    }
+    const out: Box[][] = [];
+    for (let k = 0; k < n; k++) {
+      const top = k < cuts.length ? cuts[k] : Infinity;
+      out.push(near.filter((f) => f.back! >= top || (top === Infinity && f.back! > z1)));
+    }
+    return out;
+  }
+
+  /** ¿El nodo i se dibuja en la capa de ahora? */
+  private here(i: number) {
+    return !this.layer || this.layer[i] === this.current;
   }
 
   private branches(v: PlantView, style: Style) {
@@ -92,7 +171,7 @@ export class Renderer {
     const [vx0, vy0, vx1, vy1] = this.port;
     for (let i = 0; i < sk.count; i++) {
       const p = parent[i];
-      if (p < 0 || birth[p] > g) continue;
+      if (p < 0 || birth[p] > g || !this.here(i)) continue;
       // lo que no se ve no se traza: un árbol gigante es casi todo fuera de la ventana
       const m = radius[i] * 2 + 2;
       if ((x[i] < vx0 - m && x[p] < vx0 - m) || (x[i] > vx1 + m && x[p] > vx1 + m) ||
@@ -180,7 +259,7 @@ export class Renderer {
    * la transformación de su segmento (posición, giro y lo que engordó al crecer).
    */
   private barks = new WeakMap<object, {
-    key: string; sig: number; fills: Path2D[];
+    key: string; sig: number[]; fills: Path2D[][];
     layers: { color: string; segs: number[]; ends: number[]; paths: Path2D[] }[];
   }>();
   private bark(v: PlantView) {
@@ -194,7 +273,7 @@ export class Renderer {
         seed: sk.seed ?? skeletonSeed(sk), shade: L.shade, shine: L.shine,
       });
       cached = {
-        key, sig: NaN, fills: [],
+        key, sig: [], fills: [],
         layers: data.layers.map((l) => ({
           color: l.color, segs: l.segs, ends: l.ends,
           paths: l.polys.map((flat) => {
@@ -218,18 +297,21 @@ export class Renderer {
     const [vx0, vy0, vx1, vy1] = this.port;
     // si nada grueso se movió más de un cuarto de px, ni la ventana ni el crecimiento, se
     // vuelve a pintar lo mismo del cuadro anterior
-    let sig = g * 7919 + vx0 * 0.37 + vy0 * 0.61;
-    for (const l of cached.layers) for (const i of l.segs) sig += Math.round(x[i] * 4) * 1.3 + Math.round(y[i] * 4) * 0.7 + i;
+    // cada capa de z tiene su propia corteza: la de los tramos que van en ella
+    const cur = this.current;
+    let sig = g * 7919 + vx0 * 0.37 + vy0 * 0.61 + cur * 0.123;
+    for (const l of cached.layers) for (const i of l.segs) if (this.here(i)) sig += Math.round(x[i] * 4) * 1.3 + Math.round(y[i] * 4) * 0.7 + i;
     const c = this.ctx;
-    if (sig === cached.sig) {
+    const fills = (cached.fills[cur] ??= []);
+    if (sig === cached.sig[cur]) {
       for (let k = 0; k < cached.layers.length; k++) {
-        if (!cached.fills[k]) continue;
+        if (!fills[k]) continue;
         c.fillStyle = cached.layers[k].color;
-        c.fill(cached.fills[k]);
+        c.fill(fills[k]);
       }
       return;
     }
-    cached.sig = sig;
+    cached.sig[cur] = sig;
     const mats = new Map<number, DOMMatrix2DInit | null>();
     const mat = (i: number, e: number) => {
       let M = mats.get(i);
@@ -252,12 +334,13 @@ export class Renderer {
       const P = new Path2D();
       let any = false;
       for (let k = 0; k < l.segs.length; k++) {
+        if (!this.here(l.segs[k])) continue;
         const M = mat(l.segs[k], l.ends[k]);
         if (!M) continue;
         P.addPath(l.paths[k], M);
         any = true;
       }
-      cached.fills[q] = any ? P : (null as unknown as Path2D);
+      fills[q] = any ? P : (null as unknown as Path2D);
       if (!any) continue;
       c.fillStyle = l.color;
       c.fill(P);
@@ -267,6 +350,7 @@ export class Renderer {
   private leaves(v: PlantView, time: number, style: Style) {
     const c = this.ctx;
     const { leaves: M, look, bend } = v;
+    M.project2D();
     const S = M.set, spec = look.leaf;
     const g = v.progress;
     const fills = new Map<string, Path2D>();
@@ -277,7 +361,7 @@ export class Renderer {
     const path = (m: Map<string, Path2D>, k: string) => { let p = m.get(k); if (!p) m.set(k, (p = new Path2D())); return p; };
     const [vx0, vy0, vx1, vy1] = this.port;
     for (let i = 0; i < S.count; i++) {
-      if (!M.attached[i]) continue;
+      if (!M.attached[i] || !this.here(S.node[i])) continue;
       const kn = S.node[i], reach = S.length[i] * 1.2 + 2;
       if (bend.x[kn] < vx0 - reach || bend.x[kn] > vx1 + reach || bend.y[kn] < vy0 - reach || bend.y[kn] > vy1 + reach) continue;
       let s = Math.min(1, Math.max(0, (g - S.birth[i]) / 0.12));
@@ -286,7 +370,8 @@ export class Renderer {
       if (s <= 0) continue;
       const geom = M.geoms[i];
       if (!geom) continue;
-      const L = S.length[i] * s;
+      // escorzada: una hoja que apunta hacia quien mira (o hacia la pared) se ve más corta
+      const L = S.length[i] * s * M.fore[i];
       // t5: las carnosas van siempre de a una (orden de pintura de la roseta)
       if (geom.detailed && L >= (geom.flesh ? 2 : DETAIL_PX * 0.7)) { big.push(i); continue; }
       const k = S.node[i], a = M.angle[i], ws = M.ws[i];
@@ -324,7 +409,7 @@ export class Renderer {
         if (regrown < 1) s *= Math.max(0, regrown);
         const k = S.node[i];
         drawDetailed(c, this.view, M.geoms[i], shades(M.colors[i], spec, v.palette), stem,
-          bend.x[k], bend.y[k], M.angle[i], S.length[i], s, M.ws[i], M.under[i] === 1, style === "ink", this.dpr);
+          bend.x[k], bend.y[k], M.angle[i], S.length[i] * M.fore[i], s, M.ws[i], M.under[i] === 1, style === "ink", this.dpr);
       }
       c.setTransform(this.view);
     }
@@ -342,7 +427,7 @@ export class Renderer {
     const pollen = new Path2D();
     for (let i = 0; i < F.count; i++) {
       const s = Math.min(1, Math.max(0, (g - F.birth[i]) / 0.15));
-      if (s <= 0) continue;
+      if (s <= 0 || !this.here(F.node[i])) continue;
       const k = F.node[i];
       const p = sk.parent[k];
       const rot = p >= 0 ? Math.atan2(bend.y[k] - bend.y[p], bend.x[k] - bend.x[p]) : 0;
@@ -417,7 +502,7 @@ export class Renderer {
       // una hoja apoyada se va secando: su color va hacia el café
       const d = Math.round(f.dry[i] * 4) / 4;
       const col = d > 0 ? dried(f.color[i], palette.dry, d * 0.8) : f.color[i];
-      const a = f.angle[i], L = f.len[i], ws = f.ws[i];
+      const a = f.angle[i], L = f.len[i] * f.fore[i], ws = f.ws[i];
       const ca = Math.cos(a), sa = Math.sin(a);
       // la hoja suelta se describe por su centro; el trazo empieza en su base
       const bx = f.x[i] - ca * L * 0.5, by = f.y[i] - sa * L * 0.5;

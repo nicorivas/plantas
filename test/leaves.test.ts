@@ -2,7 +2,7 @@
  * caen aterrizan encima, viajan con el div si se mueve, y vuelven a caer si desaparece. */
 
 import { describe, expect, it } from "vitest";
-import { penetration } from "../src/core/geom";
+import { penetration, penetration3 } from "../src/core/geom";
 import { rng } from "../src/core/rng";
 import { DEFAULT_FALL, DEFAULT_LEAF, FallingLeaves, LeafModel } from "../src/physics/leaves";
 import { dressLeaves } from "../src/plant";
@@ -81,14 +81,8 @@ describe("hojas colgadas", () => {
       for (let i = 0; i < S.count; i++) {
         const n = S.node[i];
         if (penetration(model.x[n], model.y[n], card, 0) > 0) continue; // la rama misma fue empujada: lo mide otra prueba
-        // las sondas: punta, medio y lo más ancho de cada lado
-        const P = leaves.geoms[i].probes, a = leaves.angle[i], L = S.length[i], ws = leaves.ws[i];
-        for (let q = 0; q < P.length; q += 2) {
-          const px = P[q] * L, py = P[q + 1] * L * ws;
-          const tx = model.x[n] + px * Math.cos(a) - py * Math.sin(a);
-          const ty = model.y[n] + px * Math.sin(a) + py * Math.cos(a);
-          worst = Math.max(worst, penetration(tx, ty, card, 0));
-        }
+        // las sondas, en 3D: punta, medio, lo más ancho de cada lado y el contorno
+        leaves.probes(i, model, (x, y, z) => { worst = Math.max(worst, penetration3(x, y, z, card, 0)); });
       }
     }
     expect(worst).toBe(0);

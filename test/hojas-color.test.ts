@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 import { toHsl } from "../src/core/color";
-import { penetration } from "../src/core/geom";
+import { penetration, penetration3 } from "../src/core/geom";
 import { rng } from "../src/core/rng";
 import { buildLeaf } from "../src/leaves/build";
 import { shades } from "../src/leaves/draw";
@@ -183,11 +183,8 @@ describe("especies de hoja de color", () => {
       for (let i = 0; i < S.count; i++) {
         const n = S.node[i];
         if (penetration(model.x[n], model.y[n], card, 0) > 0) continue;
-        const P = leaves.geoms[i].probes, a = leaves.angle[i], L = S.length[i], ws = leaves.ws[i];
-        for (let q = 0; q < P.length; q += 2) {
-          const px = P[q] * L, py = P[q + 1] * L * ws;
-          worst = Math.max(worst, penetration(model.x[n] + px * Math.cos(a) - py * Math.sin(a), model.y[n] + px * Math.sin(a) + py * Math.cos(a), card, 0));
-        }
+        // las sondas de la hoja, en 3D (las mismas que mide el jardín)
+        leaves.probes(i, model, (x, y, z) => { worst = Math.max(worst, penetration3(x, y, z, card, 0)); });
       }
     }
     expect(worst).toBe(0);

@@ -2,7 +2,7 @@
  * aletean pero siguen sin entrar en los divs, y todo lo que muestra el vivero se exporta. */
 
 import { describe, expect, it } from "vitest";
-import { penetration } from "../src/core/geom";
+import { penetration, penetration3 } from "../src/core/geom";
 import { rng } from "../src/core/rng";
 import * as P from "../src";
 import { DEFAULT_LEAF, LeafModel } from "../src/physics/leaves";
@@ -59,11 +59,8 @@ describe("hojas fuera de la ventana", () => {
       for (let i = 0; i < S.count; i++) {
         const n = S.node[i];
         if (penetration(model.x[n], model.y[n], card, 0) > 0) continue;
-        const Pr = leaves.geoms[i].probes, a = leaves.angle[i], L = S.length[i], ws = leaves.ws[i] || leaves.flip[i];
-        for (let q = 0; q < Pr.length; q += 2) {
-          const px = Pr[q] * L, py = Pr[q + 1] * L * ws;
-          worst = Math.max(worst, penetration(model.x[n] + px * Math.cos(a) - py * Math.sin(a), model.y[n] + px * Math.sin(a) + py * Math.cos(a), card, 0));
-        }
+        // las sondas de la hoja, en 3D (las mismas que mide el jardín)
+        leaves.probes(i, model, (x, y, z) => { worst = Math.max(worst, penetration3(x, y, z, card, 0)); });
       }
     }
     expect(worst).toBe(0);

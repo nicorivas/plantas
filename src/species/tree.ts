@@ -1,6 +1,14 @@
-/* Árboles y arbustos: los que crecen por colonización del espacio. */
+/* Árboles y arbustos: los que crecen por colonización del espacio, en 3D.
+ *
+ * El pie nace cerca de la pared y la copa se aparta de ella (referencias/arquitectura-3d.md
+ * §4: la pared es un vecino, y una copa crece lejos de sus vecinos); el tronco se inclina
+ * hacia afuera mientras sube. La copa es un volumen de profundidad `depth` veces su ancho, y
+ * las hojas salen alrededor de cada ramita (filotaxis) mirando hacia la luz de arriba y de
+ * adelante, cada una con la inclinación de su especie.
+ */
 
-import { segmentHitsAny, wrapAngle } from "../core/geom";
+import { insideAny3, segmentHitsAny3, wrapAngle } from "../core/geom";
+import { type Vec3, norm } from "../core/quat";
 import { type Rng, gauss, range } from "../core/rng";
 import { type BendParams, DEFAULT_BEND } from "../physics/bend";
 import { DEFAULT_LEAF, type LeafParams } from "../physics/leaves";
@@ -10,6 +18,7 @@ import { type BarkName, type BarkSpec, barkLook, resolveBark } from "../render/b
 import { type Architecture, type CrownShape, type Frame, growScaffolds, sag, sowCrown, stemTones } from "./architecture";
 import { colonize, smooth, sowEllipse } from "./colonize";
 import { freeDistance, lightAt } from "./light";
+import { DIVERGENCE, LEAF_ANGLES, type LeafAim, aimLeaf, branchDir } from "./phyllotaxis";
 import { type LeafName, type LeafSpec, resolveLeaf } from "../leaves/spec";
 import { type BarkLook, type ColorOverride, type GrowContext, type Grown, type Palette, type Pin, type Species, edgePoint } from "./types";
 
@@ -77,6 +86,19 @@ export interface TreeOptions {
   bend?: Partial<BendParams>;
   /** Cómo se mueven las hojas. */
   leafMotion?: Partial<LeafParams>;
+  /**
+   * Profundidad de la copa, en fracción de su ancho (kz, de 0,5 a 0,7): la pared la aplasta.
+   * Con un tope de 180 px de medio fondo (`MAX_HALF_DEPTH`): en un gigante, el fondo
+   * proporcional pasaba de 700 px, y la sombra de la copa caería lejos sobre la página.
+   */
+  depth?: number;
+  /**
+   * Inclinación de las hojas: (μ, ν) de la beta de De Wit para el ángulo de la lámina con la
+   * horizontal (`LEAF_ANGLES`: `beech` 18°, `oak` 27°, `birch` 56°, `hanging` el eucalipto).
+   */
+  leafAngles?: readonly [number, number];
+  /** Divergencia entre hojas seguidas de una ramita, en grados: 137,5 en espiral, 180 en dos filas (haya). */
+  phyllotaxis?: number;
 }
 
 /** La arquitectura por omisión de cada copa (referencias/arboles-y-tallos.md, §4). */
@@ -91,6 +113,13 @@ const CROWNS: Record<CrownShape, Omit<Architecture, "shape"> & { w: number }> = 
 };
 
 const DEG = Math.PI / 180;
+/** El medio fondo de una copa no pasa de esto, en px. */
+export const MAX_HALF_DEPTH = 180;
+/** Cuántos atractores más pide la copa por su fondo (× kz), y a cuántos pasos se consumen en 3D. */
+export let DEPTH_ATTRACTORS = 0;
+export let KILL_3D = 3.0;
+/** Solo para afinar desde las pruebas. */
+export function tuneCrown(attractors: number, kill: number) { DEPTH_ATTRACTORS = attractors; KILL_3D = kill; }
 
 export function tree(o: TreeOptions = {}): Species {
   const H = o.height ?? 320;
@@ -109,9 +138,14 @@ export function tree(o: TreeOptions = {}): Species {
   };
   const barkSpec = resolveBark(o.bark, "oak");
   const slender = o.slender ?? 30;
+  // la copa en profundidad: kz de su ancho, con el pie cerca de la pared (0,3·kz·R)
+  const kz = Math.max(0.2, Math.min(1, o.depth ?? 0.6));
+  const ra0 = W / 2;
+  const rTrunk0 = (H / slender / 2) * (o.trunk ?? 1);
   return {
     kind: "tree",
     reach: Math.max(H, W) + 60,
+    depth: Math.max(rTrunk0 + 3, 0.3 * Math.min(kz * ra0, MAX_HALF_DEPTH)),
     bend: { ...DEFAULT_BEND, bend: 0.26, sway: 5.5, swayTrunk: 1.6, damping: 0.25, ...o.bend },
     leaf: { ...DEFAULT_LEAF, shed: o.shed ?? 0, regrow: o.regrow ?? 0, ...o.leafMotion },
     look: (p: Palette) => {
@@ -132,34 +166,50 @@ export function tree(o: TreeOptions = {}): Species {
       const rTrunk = (H / slender / 2) * (o.trunk ?? 1);
 
       // primero el tronco, hacia la luz; la copa va donde él llegue, no encima de la base
-      const b = new SkeletonBuilder();
+      const wall = ctx.anchor?.back ?? 0;
+      const rz = Math.min(kz * ra, MAX_HALF_DEPTH);
+      // el centro de la copa, apartado de la pared lo que mide su fondo; si la base ya está
+      // más adelante (un macetero, una tarjeta que flota), encima de ella
+      const cz = Math.max(ctx.z, wall + rz + step);
+      const b = new SkeletonBuilder(ctx.z);
       b.node(ctx.x, ctx.y, -1, 0);
       const crownBase = arch.crownBase * H;
       const top = arch.excurrent ? H * 0.96 : crownBase + (H - crownBase) * 0.32;
-      const tr = growTrunk(b, r, ctx, step, top, reach, rTrunk, o.gnarl ?? 0);
+      const tr = growTrunk(b, r, ctx, step, top, reach, rTrunk, o.gnarl ?? 0, cz, crownBase);
       const T = b.count;
       const lateral = (tr.x - ctx.x) * -ctx.uy + (tr.y - ctx.y) * ctx.ux;
-      const frame: Frame = { trunk: T, H, ra, step, lateral, scaffoldR: rTrunk * 0.55 };
+      const frame: Frame = { trunk: T, H, ra, step, lateral, scaffoldR: rTrunk * 0.55, cz, kz: rz / ra, wall };
       // después las ramas madre, y la colonización llena la copa desde ellas
       const b0 = growScaffolds(b, r, ctx, arch, frame);
+      // en volumen hacen falta más atractores que en el plano, pero no tantos como pide el
+      // mismo espaciado en 3D (decenas de veces más): la copa se vería igual de llena en la
+      // página y costaría varias veces los nodos. Por lo mismo una rama consume la luz desde
+      // más lejos (`kill`): en 3D barre un tubo y no una franja
       const area = H * (1 - arch.crownBase) * ra * 1.6;
-      const count = Math.round(((o.density ?? 1) * area * 0.75) / (step * step * 0.9));
-      const [ax, ay] = sowCrown(r, ctx, arch, frame, count, reach);
+      const count = Math.round((((o.density ?? 1) * area * 0.75) / (step * step * 0.9)) * (1 + DEPTH_ATTRACTORS * kz));
+      const [ax, ay, az] = sowCrown(r, ctx, arch, frame, count, reach);
       const hBole = arch.bole * H;
       const iters = colonize(b, ax, ay, {
-        step, influence: step * (o.influence ?? 6.5), kill: step * (o.kill ?? 1.4), tropism: 0.16, ux: ctx.ux, uy: ctx.uy, jitter: 0.25,
-        maxIter: 260, maxNodes: 6000, solids: ctx.solids, margin: 2, bounds: ctx.bounds, rng: r, birth0: b0 + 1, spaced: true,
+        step, influence: step * (o.influence ?? 6.5), kill: step * (o.kill ?? KILL_3D), tropism: 0.16, ux: ctx.ux, uy: ctx.uy, uz: 0.04, jitter: 0.25, inertia: 0.6,
+        maxIter: 260, maxNodes: 7000, solids: ctx.solids, margin: 2, bounds: ctx.bounds, rng: r, birth0: b0 + 1, spaced: true, wall: wall + 2,
         skip: (i) => i < T && (b.x(i) - ctx.x) * ctx.ux + (b.y(i) - ctx.y) * ctx.uy < hBole,
-      });
+      }, az);
       smooth(b, T, 2, ctx.solids, 2);
       sag(b, r, ctx, arch, frame);
       if (crown === "weeping") weep(b, r, ctx, step, b0 + iters);
       else if (o.pendulous) weep(b, r, ctx, step, b0 + iters, o.pendulous.fraction, o.pendulous.length[0], o.pendulous.length[1]);
       normalizeBirth(b, b0 + iters + (crown === "weeping" || o.pendulous ? 14 : 0));
+      const spec = resolveLeaf(o.leaf, "elliptic");
+      const center: Vec3 = [ctx.x - ctx.uy * lateral + ctx.ux * (crownBase + H) / 2, ctx.y + ctx.ux * lateral + ctx.uy * (crownBase + H) / 2, cz];
       foliate(b, r, {
         size: o.leafSize ?? Math.min(14, Math.max(7, H / 34)), foliage: o.foliage ?? 0.9, tones: 4,
-        spec: resolveLeaf(o.leaf, "elliptic"), blossoms: o.blossoms ?? 0, nearTip: o.clothed === true ? 60 : typeof o.clothed === "number" ? o.clothed : 24,
-        tuft: resolveLeaf(o.leaf, "elliptic").form === "needle" ? (o.tuft ?? 4) : 0,
+        spec, blossoms: o.blossoms ?? 0, nearTip: o.clothed === true ? 60 : typeof o.clothed === "number" ? o.clothed : 32,
+        tuft: spec.form === "needle" ? (o.tuft ?? 4) : 0,
+        aim: {
+          up: [ctx.ux, ctx.uy, 0], front: 1, outWeight: 0.45, bend: 0.8,
+          angles: o.leafAngles ?? (spec.form === "needle" ? LEAF_ANGLES.spherical : LEAF_ANGLES.woody),
+        },
+        center, divergence: ((o.phyllotaxis ?? 137.5) * Math.PI) / 180, height: H, base: [ctx.x, ctx.y], maxLeaves: 11000,
       });
 
       const skeleton = b.build({ radius: "leonardo", tipRadius: 1, leonardo: o.leonardo ?? 2.3 });
@@ -171,6 +221,7 @@ export function tree(o: TreeOptions = {}): Species {
       for (let i = 0; i < skeleton.count; i++) hn[i] = ((skeleton.x[i] - ctx.x) * ctx.ux + (skeleton.y[i] - ctx.y) * ctx.uy) / H;
       stemTones(skeleton.parent, skeleton.radius, skeleton.birth, skeleton.tone, hn, T, barkSpec.foot ?? 0, barkSpec.top ?? 0);
       skeleton.seed = Math.floor(r() * 4294967296);
+      skeleton.crown = { x: center[0], y: center[1], z: cz, rx: ra, ry: (H - crownBase) / 2, rz };
       return { skeleton, pins: [{ node: 0, side: ctx.side, t: ctx.at, off: 0 }] };
     },
   };
@@ -202,15 +253,21 @@ export interface BushOptions {
   bend?: Partial<BendParams>;
   /** Cómo se mueven las hojas. */
   leafMotion?: Partial<LeafParams>;
+  /** Profundidad de la mata, en fracción de su ancho. */
+  depth?: number;
+  /** Inclinación de las hojas: (μ, ν) de la beta de De Wit (ver `tree`). */
+  leafAngles?: readonly [number, number];
 }
 
 export function bush(o: BushOptions = {}): Species {
   const H = o.height ?? 100;
   const W = o.width ?? H * 1.8;
   const step = o.step ?? 6;
+  const kz = Math.max(0.2, Math.min(1, o.depth ?? 0.65));
   return {
     kind: "bush",
     reach: Math.max(H, W) + 40,
+    depth: 0.5 * kz * (W / 2),
     bend: { ...DEFAULT_BEND, bend: 0.32, sway: 6, swayTrunk: 2.5, ...o.bend },
     leaf: { ...DEFAULT_LEAF, shed: o.shed ?? 0, regrow: o.regrow ?? 0, ...o.leafMotion },
     look: (p: Palette) => ({
@@ -222,29 +279,39 @@ export function bush(o: BushOptions = {}): Species {
     }),
     grow(ctx: GrowContext): Grown {
       const r = ctx.rng;
-      const b = new SkeletonBuilder();
+      const b = new SkeletonBuilder(ctx.z);
       const pins: Pin[] = [];
       const stems = Math.max(1, o.stems ?? 4);
       const edgeLen = ctx.anchor ? (ctx.side % 2 === 0 ? ctx.anchor.w : ctx.anchor.h) : 0;
+      const wall = ctx.anchor?.back ?? 0;
+      const rb = H * 0.6, ra = W / 2, rc = kz * ra;
       for (let k = 0; k < stems; k++) {
         const off = (k - (stems - 1) / 2) * W * 0.06 + gauss(r, W * 0.01);
         const t = edgeLen > 0 ? ctx.at + off / edgeLen : ctx.at;
         const [x, y] = ctx.anchor ? edgePoint(ctx.anchor, ctx.side, t, 0) : [ctx.x - ctx.uy * off, ctx.y + ctx.ux * off];
-        pins.push({ node: b.node(x, y, -1, 0), side: ctx.side, t, off: 0 });
+        // los tallos de una mata salen repartidos también en profundidad
+        const z = Math.max(wall + 2, ctx.z + gauss(r, rc * 0.25));
+        pins.push({ node: b.node(x, y, -1, 0, 0, 0, z), side: ctx.side, t, off: 0 });
       }
-      const rb = H * 0.6, ra = W / 2;
       const cx = ctx.x + ctx.ux * H * 0.42, cy = ctx.y + ctx.uy * H * 0.42;
-      const count = Math.round(((o.density ?? 1) * Math.PI * ra * rb) / (step * step * 0.8));
-      // media elipse: un arbusto no crece bajo tierra
-      const [ax, ay] = sowEllipse(r, cx, cy, ctx.ux, ctx.uy, ra, rb, count, ctx.solids, step, ctx.bounds, undefined, (u) => u > -0.62);
+      const cz = Math.max(ctx.z, wall + rc * 0.85 + step);
+      const count = Math.round((((o.density ?? 1) * Math.PI * ra * rb) / (step * step * 0.8)) * (1 + DEPTH_ATTRACTORS * kz));
+      // medio elipsoide: un arbusto no crece bajo tierra, ni detrás de la pared
+      const [ax, ay, az] = sowEllipse(r, cx, cy, ctx.ux, ctx.uy, ra, rb, count, ctx.solids, step, ctx.bounds, undefined, (u) => u > -0.62, cz, rc, wall + step);
       const iters = colonize(b, ax, ay, {
-        step, influence: step * 7, kill: step * 1.3, tropism: 0.06, ux: ctx.ux, uy: ctx.uy, jitter: 0.35,
-        maxIter: 200, maxNodes: 4000, solids: ctx.solids, margin: 2, bounds: ctx.bounds, rng: r, birth0: 0,
-      });
+        step, influence: step * 7, kill: step * 1.3 * (KILL_3D / 1.4), tropism: 0.06, ux: ctx.ux, uy: ctx.uy, uz: 0.04, jitter: 0.35,
+        maxIter: 200, maxNodes: 5000, solids: ctx.solids, margin: 2, bounds: ctx.bounds, rng: r, birth0: 0, wall: wall + 2,
+      }, az);
       smooth(b, stems, 2, ctx.solids, 2);
       normalizeBirth(b, iters);
-      foliate(b, r, { size: o.leafSize ?? 7, foliage: o.foliage ?? 0.95, tones: 4, spec: resolveLeaf(o.leaf, "orbicular"), blossoms: o.berries ?? 0, nearTip: 14 });
+      const center: Vec3 = [cx, cy, cz];
+      foliate(b, r, {
+        size: o.leafSize ?? 7, foliage: o.foliage ?? 0.95, tones: 4, spec: resolveLeaf(o.leaf, "orbicular"), blossoms: o.berries ?? 0, nearTip: 14,
+        aim: { up: [ctx.ux, ctx.uy, 0], front: 1, outWeight: 0.5, bend: 0.8, angles: o.leafAngles ?? LEAF_ANGLES.woody },
+        center, divergence: DIVERGENCE.golden, height: H, base: [ctx.x, ctx.y],
+      });
       const skeleton = b.build({ radius: "leonardo", tipRadius: 0.45, leonardo: 2.4 });
+      skeleton.crown = { x: cx, y: cy, z: cz, rx: ra, ry: rb, rz: rc };
       return { skeleton, pins };
     },
   };
@@ -260,12 +327,23 @@ export function bush(o: BushOptions = {}): Species {
  * abierto, sale de la sombra y sigue hacia arriba desde ahí: no la bordea pegado ni vuelve
  * a ponerse encima de su base, porque no sabe dónde estaba su base, solo dónde hay luz.
  */
-function growTrunk(b: SkeletonBuilder, r: Rng, ctx: GrowContext, step: number, top: number, reach: number, rTrunk = 0, gnarl = 0) {
+function growTrunk(
+  b: SkeletonBuilder, r: Rng, ctx: GrowContext, step: number, top: number, reach: number, rTrunk = 0, gnarl = 0,
+  cz = ctx.z, crownBase = top,
+) {
   const { ux, uy, solids } = ctx;
   const up = Math.atan2(uy, ux);
   const px = -uy, py = ux;
+  // en profundidad, el tronco se aparta de la pared mientras sube, más abajo que arriba (el
+  // pie se inclina hacia afuera y la copa ya está derecha), y nunca más de ~12°: si el
+  // centro de la copa queda más lejos, la copa se reparte desde donde él llegue
+  const lean = Math.min(cz - ctx.z, 0.2 * Math.max(crownBase, top * 0.6));
+  const zAt = (X: number, Y: number) => {
+    const t = Math.max(0, Math.min(1, ((X - ctx.x) * ux + (Y - ctx.y) * uy) / Math.max(step, crownBase)));
+    return ctx.z + lean * (1 - (1 - t) * (1 - t));
+  };
   // adónde ir: el punto con luz a la altura de la copa que menos se aparta de la vertical
-  const [tx, ty] = lightTarget(ctx, top, reach);
+  const [tx, ty] = lightTarget(ctx, top, reach, zAt);
   let ang = up + gauss(r, 0.05);
   const ph = r() * 6;
   // un tronco grueso necesita más aire: lo que se aparta de un div es su radio, no su eje
@@ -281,8 +359,10 @@ function growTrunk(b: SkeletonBuilder, r: Rng, ctx: GrowContext, step: number, t
     let bestA = ang, bestS = -Infinity;
     for (const d of LOOKS) {
       const a = ang + d, cx = Math.cos(a), cy = Math.sin(a);
-      const free = freeDistance(x, y, cx, cy, solids, CLEAR, LOOK) / LOOK;
-      const lit = lightAt(x + cx * step * 6, y + cy * step * 6, ux, uy, solids, reach);
+      // a la profundidad del tronco: una tarjeta que flota más adelante no le tapa la luz
+      const z = zAt(x, y);
+      const free = freeDistance(x, y, cx, cy, solids, CLEAR, LOOK, z) / LOOK;
+      const lit = lightAt(x + cx * step * 6, y + cy * step * 6, ux, uy, solids, reach, z);
       const score = 1.6 * Math.cos(a - goal) + 0.8 * lit + 0.4 * Math.cos(d) - 3 * (1 - free) ** 2;
       if (score > bestS) { bestS = score; bestA = a; }
     }
@@ -290,18 +370,19 @@ function growTrunk(b: SkeletonBuilder, r: Rng, ctx: GrowContext, step: number, t
     // un vaivén leve, el de un tronco que no es una regla; el de un olivo, una torsión
     let a = ang + Math.sin(k * 0.45 + ph) * 0.012 + gnarl * (Math.sin(k * 0.21 + ph) * 0.09 + Math.sin(k * 0.53 + ph * 2) * 0.05);
     let nx = x + Math.cos(a) * step, ny = y + Math.sin(a) * step;
-    if (segmentHitsAny(x, y, nx, ny, solids, k > 3 ? hit : 2)) {
+    const z0 = zAt(x, y), m = k > 3 ? hit : 2;
+    if (segmentHitsAny3(x, y, z0, nx, ny, zAt(nx, ny), solids, m)) {
       // no lo vio venir: un giro más fuerte, o se detiene ahí
       let ok = false;
       for (const d of [0.25, -0.25, 0.5, -0.5, 0.8, -0.8]) {
         a = ang + d; nx = x + Math.cos(a) * step; ny = y + Math.sin(a) * step;
-        if (!segmentHitsAny(x, y, nx, ny, solids, k > 3 ? hit : 2)) { ang = a; ok = true; break; }
+        if (!segmentHitsAny3(x, y, z0, nx, ny, zAt(nx, ny), solids, m)) { ang = a; ok = true; break; }
       }
       if (!ok) break;
     }
-    i = b.node(nx, ny, i, k);
+    const h = (nx - ctx.x) * ux + (ny - ctx.y) * uy;
+    i = b.node(nx, ny, i, k, 0, 0, zAt(nx, ny));
     x = nx; y = ny; path += step;
-    const h = (x - ctx.x) * ux + (y - ctx.y) * uy;
     if (arrived && h >= top) break;
   }
   void px; void py;
@@ -313,7 +394,7 @@ function growTrunk(b: SkeletonBuilder, r: Rng, ctx: GrowContext, step: number, t
  * tiene más luz y menos se aparta de la vertical. Al aire libre es el punto de arriba;
  * bajo una tarjeta ancha, el borde más cercano por el que se sale a la luz.
  */
-function lightTarget(ctx: GrowContext, top: number, reach: number): [number, number] {
+function lightTarget(ctx: GrowContext, top: number, reach: number, zAt: (x: number, y: number) => number): [number, number] {
   const { ux, uy, solids } = ctx;
   const px = -uy, py = ux;
   let best: [number, number] = [ctx.x + ux * top, ctx.y + uy * top], bestS = -Infinity;
@@ -322,10 +403,9 @@ function lightTarget(ctx: GrowContext, top: number, reach: number): [number, num
     const x = ctx.x + ux * h + px * sd, y = ctx.y + uy * h + py * sd;
     const B = ctx.bounds;
     if (x < B.x || x > B.x + B.w || y < B.y || y > B.y + B.h) continue;
-    let inside = false;
-    for (const s of solids) if (x > s.x - 24 && x < s.x + s.w + 24 && y > s.y - 24 && y < s.y + s.h + 24) { inside = true; break; }
-    if (inside) continue;
-    const score = lightAt(x, y, ux, uy, solids, reach) - (0.6 * Math.abs(sd)) / reach - (0.15 * Math.abs(hf - 1));
+    const z = zAt(x, y);
+    if (insideAny3(x, y, z, solids, 24)) continue;
+    const score = lightAt(x, y, ux, uy, solids, reach, z) - (0.6 * Math.abs(sd)) / reach - (0.15 * Math.abs(hf - 1));
     if (score > bestS) { bestS = score; best = [x, y]; }
   }
   return best;
@@ -343,23 +423,25 @@ function weep(b: SkeletonBuilder, r: Rng, ctx: GrowContext, step: number, birth0
   const kids = new Int32Array(n);
   for (let i = 1; i < n; i++) if (b.parentOf(i) >= 0) kids[b.parentOf(i)]++;
   const gx = -ctx.ux, gy = -ctx.uy;
+  const wall = (ctx.anchor?.back ?? 0) + 2;
   for (let i = 1; i < n; i++) {
     if (kids[i] !== 0 || r() > frac) continue;
     const p = b.parentOf(i);
-    let dx = b.x(i) - b.x(p), dy = b.y(i) - b.y(p);
-    let x = b.x(i), y = b.y(i), parent = i;
+    let dx = b.x(i) - b.x(p), dy = b.y(i) - b.y(p), dz = b.z(i) - b.z(p);
+    let x = b.x(i), y = b.y(i), z = b.z(i), parent = i;
     const segs = segsMin + Math.floor(r() * (segsMax - segsMin));
     for (let s = 0; s < segs; s++) {
       dx = dx * 0.55 + gx * 0.45 * step + (r() - 0.5) * 1.2;
       dy = dy * 0.55 + gy * 0.45 * step + (r() - 0.5) * 1.2;
-      const L = Math.hypot(dx, dy) || 1;
-      dx = (dx / L) * step; dy = (dy / L) * step;
-      const nx = x + dx, ny = y + dy;
-      // no bajo el suelo, ni a través de un div
-      if ((nx - ctx.x) * ctx.ux + (ny - ctx.y) * ctx.uy < 10) break;
-      if (segmentHitsAny(x, y, nx, ny, ctx.solids, 2)) break;
-      parent = b.node(nx, ny, parent, birth0 + s);
-      x = nx; y = ny;
+      dz = dz * 0.55 + (r() - 0.5) * 1.2;
+      const L = Math.hypot(dx, dy, dz) || 1;
+      dx = (dx / L) * step; dy = (dy / L) * step; dz = (dz / L) * step;
+      const nx = x + dx, ny = y + dy, nz = z + dz;
+      // no bajo el suelo, ni detrás de la pared, ni a través de un sólido
+      if ((nx - ctx.x) * ctx.ux + (ny - ctx.y) * ctx.uy < 10 || nz < wall) break;
+      if (segmentHitsAny3(x, y, z, nx, ny, nz, ctx.solids, 2)) break;
+      parent = b.node(nx, ny, parent, birth0 + s, 0, 0, nz);
+      x = nx; y = ny; z = nz;
     }
   }
 }
@@ -379,44 +461,98 @@ interface FoliateOptions {
   nearTip?: number;
   /** Agujas por nodo, en abanico (pinos). Sin esto, hojas sueltas. */
   tuft?: number;
+  /** Hacia dónde mira cada hoja (phyllotaxis.ts). */
+  aim: LeafAim;
+  /** El centro de la copa: las hojas miran también hacia afuera de él. */
+  center: Vec3;
+  /** Divergencia entre hojas seguidas a lo largo de una ramita, en radianes. */
+  divergence: number;
+  /** Alto de la planta y su base, para que las hojas de arriba sean más empinadas. */
+  height: number;
+  base: [number, number];
+  /**
+   * Tope de hojas: una copa en volumen tiene unas dos veces los nodos de la de 2D, y un
+   * gigante de agujas pasaba de 19.000. Pasado el tope, cada hoja sale con la probabilidad
+   * que lo respeta (la primera de cada nodo, siempre).
+   */
+  maxLeaves?: number;
 }
 
-/** Viste las ramas: hojas cerca de las puntas, un racimo en cada punta, flores si hay. */
+/**
+ * Viste las ramas, en 3D: hojas cerca de las puntas, un racimo en cada punta, flores si hay.
+ * Cada hoja sale de su ramita con un pecíolo a 30–60° del eje y en el azimut que le toca por
+ * la filotaxis (el n-ésimo nodo, n·δ), y se orienta hacia la luz con la inclinación de su
+ * especie (`aimLeaf`). Las agujas salen en abanico alrededor del eje.
+ */
 export function foliate(b: SkeletonBuilder, r: Rng, o: FoliateOptions) {
   const n = b.count;
-  const sub = new Int32Array(n).fill(1), kids = new Int32Array(n);
+  const sub = new Int32Array(n).fill(1), kids = new Int32Array(n), depth = new Int32Array(n);
   for (let i = n - 1; i > 0; i--) {
     const p = b.parentOf(i);
     if (p >= 0) { sub[p] += sub[i]; kids[p]++; }
   }
+  for (let i = 1; i < n; i++) { const p = b.parentOf(i); depth[i] = p >= 0 ? depth[p] + 1 : 0; }
   const near = o.nearTip ?? 6;
   const narrow = o.spec.form === "needle" || o.spec.aspect < 0.2;
+  const phase = r() * Math.PI * 2;
+  const up = o.aim.up;
+  // cuántas saldrían, para el tope
+  let expected = 0;
   for (let i = 1; i < n; i++) {
     if (b.parentOf(i) < 0 || sub[i] > near) continue;
+    expected += o.tuft && o.tuft > 1 ? (kids[i] === 0 ? o.tuft + 2 : o.tuft * o.foliage) : kids[i] === 0 ? 3 : o.foliage * (narrow ? 1 : o.size >= 12 ? 1.75 : 2.5);
+  }
+  const keep = Math.min(1, (o.maxLeaves ?? Infinity) / Math.max(1, expected));
+  for (let i = 1; i < n; i++) {
+    const p = b.parentOf(i);
+    if (p < 0 || sub[i] > near) continue;
     const birth = Math.min(1, b.birthOf(i) + 0.05);
     // las de la punta son las más nuevas y las más chicas
     const young = Math.min(1, sub[i] / near);
-    const add = (ang: number, scale: number) => {
+    const X = b.x(i), Y = b.y(i), Z = b.z(i);
+    const H = norm([X - b.x(p), Y - b.y(p), Z - b.z(p)]);
+    // hacia afuera de la copa, y cuán arriba está (las de arriba, al sol, más empinadas)
+    const out = norm([X - o.center[0], Y - o.center[1], Z - o.center[2]]);
+    const hn = ((X - o.base[0]) * up[0] + (Y - o.base[1]) * up[1]) / Math.max(1, o.height);
+    const aim: LeafAim = { ...o.aim, out, lean: (hn - 0.6) * 0.18 };
+    const phi0 = phase + depth[i] * o.divergence;
+    let added = 0;
+    const add = (beta: number, phi: number, scale: number, needle = false) => {
+      // pasado el tope, cada hoja con su probabilidad, salvo la primera de cada nodo
+      if (keep < 1 && added++ > 0 && r() > keep) return;
       const L = o.size * scale * range(r, 0.7, 1.25) * (0.7 + 0.3 * young);
-      b.leaf(i, ang, L, range(r, 0.85, 1.15), Math.floor(r() * o.tones), birth);
+      const pet = branchDir(H, beta, phi);
+      // el ángulo en la página respecto de la rama: lo que usa quien todavía piensa en 2D
+      const ang = wrapAngle(Math.atan2(pet[1], pet[0]) - Math.atan2(H[1], H[0]));
+      const k = b.leaf(i, ang, L, range(r, 0.85, 1.15), Math.floor(r() * o.tones), birth);
+      if (needle) {
+        // una aguja es una línea: su normal no importa, solo que sea perpendicular
+        b.leafPose(k, pet, [-pet[1], pet[0], 0.3]);
+        return;
+      }
+      const [t, nrm] = aimLeaf(r, H, pet, aim);
+      b.leafPose(k, t, nrm);
     };
     if (o.tuft && o.tuft > 1) {
-      // agujas en fascículos: un abanico en cada nodo, más lleno en las puntas
+      // agujas en fascículos: un abanico alrededor del eje en cada nodo, más lleno en las puntas
       const m = kids[i] === 0 ? o.tuft + 2 : r() < o.foliage ? o.tuft : 0;
-      for (let q = 0; q < m; q++) add(((q + 0.5) / m - 0.5) * 2.2 + gauss(r, 0.08), kids[i] === 0 ? 1 : 0.9);
+      for (let q = 0; q < m; q++) add(range(r, 0.45, 1.1), phi0 + (q * Math.PI * 2) / m + gauss(r, 0.2), kids[i] === 0 ? 1 : 0.9, true);
       continue;
     }
     if (kids[i] === 0) {
-      add(-0.65 + gauss(r, 0.1), 0.9);
-      add(gauss(r, 0.12), 1);
-      add(0.65 + gauss(r, 0.1), 0.9);
+      // el racimo de la punta: una que sigue al eje y dos a los lados, alrededor
+      add(range(r, 0.05, 0.25), phi0, 1);
+      add(0.65 + gauss(r, 0.1), phi0 + 1.2 + gauss(r, 0.2), 0.9);
+      add(0.65 + gauss(r, 0.1), phi0 + 3.3 + gauss(r, 0.2), 0.9);
       if (o.blossoms > 0 && r() < o.blossoms) b.flower(i, o.size * range(r, 0.45, 0.65), 5, Math.floor(r() * 4), Math.min(1, birth + 0.08));
       continue;
     }
     if (r() > o.foliage) continue;
-    const side = r() < 0.5 ? -1 : 1;
-    add(side * range(r, 0.5, 1.05), 1);
-    if (!narrow && r() < 0.75) add(-side * range(r, 0.5, 1.05), 0.9);
+    // en volumen una hoja se ve, en promedio, con la mitad de su cara (de canto, inclinada,
+    // escorzada): para la misma masa de follaje que en 2D, un nodo de hojas chicas lleva una
+    // más, repartidas por la filotaxis alrededor de la ramita. Las grandes (un arce) ya llenan
+    // la copa con las de antes, y cada una cuesta más de dibujar
+    const m = narrow ? 1 : o.size >= 12 ? 1 + (r() < 0.75 ? 1 : 0) : 2 + (r() < 0.5 ? 1 : 0);
+    for (let q = 0; q < m; q++) add(range(r, 0.5, 1.05), phi0 + q * o.divergence + gauss(r, 0.2), q ? 0.9 : 1);
   }
 }
-

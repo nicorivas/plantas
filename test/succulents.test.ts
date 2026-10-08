@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 import { toHsl } from "../src/core/color";
-import { penetration } from "../src/core/geom";
+import { penetration, penetration3 } from "../src/core/geom";
 import { rng } from "../src/core/rng";
 import type { DomWorld, Solid } from "../src/dom";
 import { FLESH_PX, buildLeaf, inPoly } from "../src/leaves/build";
@@ -39,13 +39,10 @@ function worst(p: Plant, solids: Solid[], skipInside = false) {
   for (let i = 0; i < b.n; i++) if (!b.pinned[i]) for (const s of solids) w = Math.max(w, penetration(b.x[i], b.y[i], s, 0));
   const S = L.set;
   for (let i = 0; i < S.count; i++) {
-    const g = L.geoms[i], k = S.node[i], a = L.angle[i], len = S.length[i], ws = L.ws[i];
+    const k = S.node[i];
     if (skipInside && solids.some((s) => penetration(b.x[k], b.y[k], s, 0) > 0)) continue;
-    for (let q = 0; q < g.probes.length; q += 2) {
-      const px = g.probes[q] * len, py = g.probes[q + 1] * len * ws;
-      const x = b.x[k] + px * Math.cos(a) - py * Math.sin(a), y = b.y[k] + px * Math.sin(a) + py * Math.cos(a);
-      for (const s of solids) w = Math.max(w, penetration(x, y, s, 0));
-    }
+    // las sondas, en 3D (las mismas que mide el jardín)
+    L.probes(i, b, (x, y, z) => { for (const s of solids) w = Math.max(w, penetration3(x, y, z, s, 0)); });
   }
   return w;
 }

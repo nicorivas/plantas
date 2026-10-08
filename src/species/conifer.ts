@@ -53,7 +53,7 @@ export function conifer(o: ConiferOptions = {}): Species {
     }),
     grow(ctx: GrowContext): Grown {
       const r = ctx.rng;
-      const b = new SkeletonBuilder();
+      const b = new SkeletonBuilder(ctx.z);
       const { ux, uy } = ctx;
       const px = -uy, py = ux;
       const r0 = Math.max(1.6, H / 70);
@@ -187,7 +187,7 @@ export function fern(o: FernOptions = {}): Species {
     }),
     grow(ctx: GrowContext): Grown {
       const r = ctx.rng;
-      const b = new SkeletonBuilder();
+      const b = new SkeletonBuilder(ctx.z);
       const up = Math.atan2(ctx.uy, ctx.ux);
       // las coronas, repartidas en la tierra (con una sola, no se consume azar: el helecho de
       // siempre queda igual)

@@ -11,9 +11,14 @@
  *
  * Todo pasa por la misma regla que el resto de la librería: una rama que topa con un div
  * se desvía poco o se detiene, y el peso no mete a nadie en una caja.
+ *
+ * En 3D (referencias/arquitectura-3d.md §2 y §4): las ramas madre salen con su azimut real
+ * alrededor del tronco, la copa es un volumen aplastado contra la pared (`kz`, de 0,5 a 0,7
+ * del ancho, como las hayas que apartan su copa de los vecinos) y la pared es un límite más.
  */
 
-import { insideAny, segmentHitsAny, wrapAngle } from "../core/geom";
+import { insideAny3, segmentHitsAny3 } from "../core/geom";
+import { type Vec3, cross, dot, norm, perpFrame, quatFromRotVec, quatMul, quatRotate, rotateAxis } from "../core/quat";
 import { type Rng, gauss, range } from "../core/rng";
 import type { SkeletonBuilder } from "../skeleton";
 import { lightAt } from "./light";
@@ -73,30 +78,34 @@ export interface Frame {
   /** El tronco son los nodos 0..trunk-1, cada uno hijo del anterior. */
   trunk: number;
   H: number;
-  /** Radio de la copa. */
+  /** Radio de la copa (de costado). */
   ra: number;
   step: number;
   /** Desplazamiento lateral de la copa respecto de la base: donde llegó el tronco. */
   lateral: number;
   /** Medio grosor de las ramas madre al salir, para separarlas de los divs. */
   scaffoldR: number;
+  /** La copa en profundidad: su centro en z y cuánto mide en z respecto de `ra` (kz). */
+  cz: number;
+  kz: number;
+  /** Lo más cerca de la pared que llega una rama (la pared, o la cara de atrás de lo que flota). */
+  wall: number;
 }
 
 /** Alto de un punto sobre la base, a lo largo de `up`. */
 const heightOf = (ctx: GrowContext, x: number, y: number) => (x - ctx.x) * ctx.ux + (y - ctx.y) * ctx.uy;
-/** Desplazamiento lateral de un punto respecto de la base. */
-const sideOf = (ctx: GrowContext, x: number, y: number) => (x - ctx.x) * -ctx.uy + (y - ctx.y) * ctx.ux;
 
 /**
- * Las ramas madre, a lo largo del tronco desde el fuste limpio. Cada una tiene un ángulo
- * con el tronco y un azimut alrededor de él; se ve de perfil, así que la que apunta hacia
- * quien mira se ve corta y empinada, y la que va de lado se ve entera. Devuelve el mayor
- * `birth` que dejó.
+ * Las ramas madre, a lo largo del tronco desde el fuste limpio. Cada una sale con un ángulo
+ * con el tronco y un azimut alrededor de él, en 3D: unas vienen hacia quien mira (y en la
+ * página se ven cortas y empinadas), otras van hacia la pared, otras de costado. La copa es
+ * más angosta en profundidad (`kz`): una rama que va hacia quien mira o hacia la pared llega
+ * menos lejos. Devuelve el mayor `birth` que dejó.
  */
 export function growScaffolds(b: SkeletonBuilder, r: Rng, ctx: GrowContext, a: Architecture, f: Frame): number {
   const { ux, uy, solids, bounds: B } = ctx;
   const px = -uy, py = ux;
-  const up = Math.atan2(uy, ux);
+  const up: Vec3 = [ux, uy, 0];
   const { H, ra, step } = f;
   const top = H;
   const hs = new Float32Array(f.trunk);
@@ -107,28 +116,36 @@ export function growScaffolds(b: SkeletonBuilder, r: Rng, ctx: GrowContext, a: A
   let maxBirth = b.birthOf(f.trunk - 1);
   const margin = (s: number) => Math.max(2, Math.min(f.scaffoldR * (1 - s * 0.08), 12));
 
-  const grow = (from: number, ang: number, length: number) => {
-    let i = from, x = b.x(i), y = b.y(i), dir = ang;
+  const grow = (from: number, dir0: Vec3, length: number) => {
+    let i = from, x = b.x(i), y = b.y(i), z = b.z(i), d = norm(dir0);
     const n = Math.max(2, Math.round(length / step));
     let birth = b.birthOf(i);
     for (let s = 0; s < n; s++) {
       // las ramas suben hacia la luz mientras crecen; las más horizontales, más
-      dir += Math.max(-0.12, Math.min(0.12, a.rise * step * Math.sin(wrapAngle(up - dir)))) + gauss(r, 0.03);
-      let nx = x + Math.cos(dir) * step, ny = y + Math.sin(dir) * step;
+      const c = dot(d, up), sn = Math.sqrt(Math.max(0, 1 - c * c));
+      if (sn > 1e-4) d = rotateAxis(d, norm(cross(d, up)), Math.min(0.12, a.rise * step * sn));
+      d = norm([d[0] + gauss(r, 0.03), d[1] + gauss(r, 0.03), d[2] + gauss(r, 0.03)]);
       const m = margin(s);
-      const bad = (X: number, Y: number) =>
-        X < B.x || X > B.x + B.w || Y < B.y || Y > B.y + B.h || heightOf(ctx, X, Y) < 6 || segmentHitsAny(x, y, X, Y, solids, m);
-      if (bad(nx, ny)) {
-        // topa: se desvía un poco, o se detiene (no bordea la pared)
+      const bad = (X: number, Y: number, Z: number) =>
+        X < B.x || X > B.x + B.w || Y < B.y || Y > B.y + B.h || heightOf(ctx, X, Y) < 6 || Z < f.wall + m ||
+        segmentHitsAny3(x, y, z, X, Y, Z, solids, m);
+      let nx = x + d[0] * step, ny = y + d[1] * step, nz = z + d[2] * step;
+      if (bad(nx, ny, nz)) {
+        // topa: se desvía un poco (en la página, o alejándose de la pared), o se detiene
+        // (no bordea la pared)
         let ok = false;
-        for (const d of [0.3, -0.3, 0.55, -0.55]) {
-          const t = dir + d, tx = x + Math.cos(t) * step, ty = y + Math.sin(t) * step;
-          if (!bad(tx, ty)) { dir = t; nx = tx; ny = ty; ok = true; break; }
+        for (const t of [0.3, -0.3, 0.55, -0.55]) {
+          const e = rotateAxis(d, [0, 0, 1], t);
+          if (!bad(x + e[0] * step, y + e[1] * step, z + e[2] * step)) { d = e; ok = true; break; }
+          const h = Math.hypot(d[0], d[1]) || 1;
+          const g = norm([d[0] * Math.cos(t), d[1] * Math.cos(t), d[2] * Math.cos(t) + h * Math.abs(Math.sin(t))]);
+          if (!bad(x + g[0] * step, y + g[1] * step, z + g[2] * step)) { d = g; ok = true; break; }
         }
         if (!ok) break;
+        nx = x + d[0] * step; ny = y + d[1] * step; nz = z + d[2] * step;
       }
-      i = b.node(nx, ny, i, ++birth);
-      x = nx; y = ny;
+      i = b.node(nx, ny, i, ++birth, 0, 0, nz);
+      x = nx; y = ny; z = nz;
     }
     if (birth > maxBirth) maxBirth = birth;
   };
@@ -145,61 +162,68 @@ export function growScaffolds(b: SkeletonBuilder, r: Rng, ctx: GrowContext, a: A
     const hf = (hs[k] - a.crownBase * H) / Math.max(1, top - a.crownBase * H);
     phi += a.divergence + gauss(r, 0.15);
     for (let w = 0; w < a.whorl; w++) {
+      // un verticilo: las ramas del nudo repartidas parejo, con su azar (ninguno es perfecto)
       const az = phi + (w * Math.PI * 2) / a.whorl + gauss(r, 0.1);
       const alpha = a.angleLow + (a.angleHigh - a.angleLow) * tt + gauss(r, 0.07);
-      let cphi = Math.cos(az);
-      // una rama que apunta justo hacia quien mira quedaría escondida en el tronco
-      if (Math.abs(cphi) < 0.3) cphi = cphi < 0 ? -0.3 : 0.3;
-      const hx = Math.sin(alpha) * cphi, vz = Math.cos(alpha);
-      const pl = Math.hypot(hx, vz);
+      const ca = Math.cos(az), sa = Math.sin(az), sA = Math.sin(alpha), vz = Math.cos(alpha);
+      // la copa en ese azimut: un elipsoide, más corto hacia la pared y hacia quien mira
+      const e = 1 / Math.sqrt(ca * ca + (sa / f.kz) ** 2);
       // el largo: lo que la copa mide a esa altura, y no más arriba que la copa
-      let L3 = (ra * a.reach * Math.max(0.15, crownWidth(a.shape, hf)) * range(r, 0.8, 1.15)) / Math.max(0.35, Math.sin(alpha));
+      let L3 = (ra * a.reach * Math.max(0.15, crownWidth(a.shape, hf)) * range(r, 0.8, 1.15)) / Math.max(0.35, sA);
       if (vz > 0.15) L3 = Math.min(L3, ((top - hs[k]) / vz) * 1.02);
-      const dx = px * hx + ux * vz, dy = py * hx + uy * vz;
-      grow(k, Math.atan2(dy, dx), L3 * pl);
+      const hx = sA * e * ca, hz = sA * e * sa;
+      const dir: Vec3 = [px * hx + ux * vz, py * hx + uy * vz, hz];
+      grow(k, dir, L3 * Math.hypot(sA * e, vz));
     }
   }
 
-  // decurrente: la punta del tronco se abre en dos o tres ramas casi iguales
+  // decurrente: la punta del tronco se abre en dos o tres ramas casi iguales, alrededor
   if (!a.excurrent && a.forks > 0) {
     const tip = f.trunk - 1;
     const rest = Math.max(step * 3, top - trunkTop);
+    const az0 = r() * Math.PI * 2;
     for (let k = 0; k < a.forks; k++) {
-      const s = a.forks === 1 ? 0 : (k / (a.forks - 1)) * 2 - 1;
-      const ang = up + s * range(r, 0.3, 0.55) + gauss(r, 0.08);
-      grow(tip, ang, rest * range(r, 0.7, 0.95) / Math.max(0.5, Math.cos(ang - up)));
+      const beta = range(r, 0.3, 0.55) + gauss(r, 0.08);
+      const az = az0 + (k * Math.PI * 2) / a.forks + gauss(r, 0.3);
+      const e = 1 / Math.sqrt(Math.cos(az) ** 2 + (Math.sin(az) / f.kz) ** 2);
+      const hx = Math.sin(beta) * Math.cos(az) * e, hz = Math.sin(beta) * Math.sin(az) * e;
+      grow(tip, [px * hx + ux * Math.cos(beta), py * hx + uy * Math.cos(beta), hz], (rest * range(r, 0.7, 0.95)) / Math.max(0.5, Math.cos(beta)));
     }
   }
   return maxBirth;
 }
 
 /**
- * Atractores en la copa: más densos en la cáscara que adentro (Runions 2007: así salen
- * ramas madre claras y follaje afuera), fuera de los divs y de la sombra.
+ * Atractores en la copa, en volumen: un sólido de revolución (`crownWidth`) aplastado en z por
+ * `kz` y centrado en `cz`, recortado por la pared. Más densos en la cáscara que adentro
+ * (Runions 2007: así salen ramas madre claras y follaje afuera), fuera de los sólidos y de la
+ * sombra.
  */
-export function sowCrown(r: Rng, ctx: GrowContext, a: Architecture, f: Frame, count: number, reach: number): [number[], number[]] {
+export function sowCrown(r: Rng, ctx: GrowContext, a: Architecture, f: Frame, count: number, reach: number): [number[], number[], number[]] {
   const { ux, uy, solids, bounds: B } = ctx;
   const px = -uy, py = ux;
   const hb = a.crownBase * f.H, ht = f.H;
-  const ax: number[] = [], ay: number[] = [];
+  const ax: number[] = [], ay: number[] = [], az: number[] = [];
   let tries = 0;
   while (ax.length < count && tries < count * 30) {
     tries++;
     const h = hb + r() * (ht - hb);
     const hf = (h - hb) / Math.max(1, ht - hb);
     const w = f.ra * crownWidth(a.shape, hf);
-    const s = (r() * 2 - 1) * f.ra;
-    if (Math.abs(s) > w) continue;
+    const s = (r() * 2 - 1) * f.ra, u = (r() * 2 - 1) * f.ra * f.kz;
+    const sw = s / Math.max(1, w), uw = u / Math.max(1, w * f.kz);
+    if (sw * sw + uw * uw > 1) continue;
     // adentro de la copa hay menos luz y menos ramitas
-    const rho = Math.hypot(s / Math.max(1, w), (hf - 0.5) * 1.4);
+    const rho = Math.hypot(sw, uw, (hf - 0.5) * 1.4);
     if (rho < 0.5 && r() > 0.55) continue;
-    const x = ctx.x + px * (s + f.lateral) + ux * h, y = ctx.y + py * (s + f.lateral) + uy * h;
+    const x = ctx.x + px * (s + f.lateral) + ux * h, y = ctx.y + py * (s + f.lateral) + uy * h, z = f.cz + u;
+    if (z < f.wall + f.step) continue;
     if (x < B.x || x > B.x + B.w || y < B.y || y > B.y + B.h) continue;
-    if (insideAny(x, y, solids, f.step * 2)) continue;
-    if (lightAt(x, y, ux, uy, solids, reach) < 0.3) continue;
-    ax.push(x); ay.push(y);
+    if (insideAny3(x, y, z, solids, f.step * 2)) continue;
+    if (lightAt(x, y, ux, uy, solids, reach, z) < 0.3) continue;
+    ax.push(x); ay.push(y); az.push(z);
   }
-  return [ax, ay];
+  return [ax, ay, az];
 }
 
 /**
@@ -208,22 +232,26 @@ export function sowCrown(r: Rng, ctx: GrowContext, a: Architecture, f: Frame, co
  * S de las ramas de un roble. Las bajas, más viejas, caen más (la rama memoriza la forma
  * cargada). Las ramitas, además, en zigzag: la yema de la punta muere y sigue una lateral.
  *
- * Lo que el peso metería en un div, o bajo el suelo, no se dobla: se deshace el giro del
- * camino hasta el tronco y se vuelve a probar, así que en el peor caso queda la forma
- * con que creció, que ya estaba libre.
+ * En 3D cada segmento gira alrededor del eje horizontal perpendicular a él (h × arriba), así
+ * que una rama que viene hacia quien mira también se dobla hacia abajo. Los giros se acumulan
+ * de raíz a puntas con cuaterniones, como en el doblado.
+ *
+ * Lo que el peso metería en un sólido, bajo el suelo o detrás de la pared, no se dobla: se
+ * deshace el giro del camino hasta el tronco y se vuelve a probar, así que en el peor caso
+ * queda la forma con que creció, que ya estaba libre.
  */
 export function sag(b: SkeletonBuilder, r: Rng, ctx: GrowContext, a: Architecture, f: Frame) {
   const n = b.count;
   if (n <= f.trunk) return;
-  const up = Math.atan2(ctx.uy, ctx.ux);
+  const up: Vec3 = [ctx.ux, ctx.uy, 0];
   const parent = new Int32Array(n), kids = new Int32Array(n), sub = new Int32Array(n).fill(1);
   for (let i = 0; i < n; i++) parent[i] = b.parentOf(i);
   for (let i = n - 1; i > 0; i--) { const p = parent[i]; if (p >= 0) { kids[p]++; sub[p] += sub[i]; } }
-  const rx = new Float32Array(n), ry = new Float32Array(n), ox = new Float32Array(n), oy = new Float32Array(n);
+  const rv = new Float64Array(n * 3), ox = new Float32Array(n), oy = new Float32Array(n), oz = new Float32Array(n);
   for (let i = 0; i < n; i++) {
-    ox[i] = b.x(i); oy[i] = b.y(i);
+    ox[i] = b.x(i); oy[i] = b.y(i); oz[i] = b.z(i);
     const p = parent[i];
-    if (p >= 0) { rx[i] = ox[i] - ox[p]; ry[i] = oy[i] - oy[p]; }
+    if (p >= 0) { rv[i * 3] = ox[i] - ox[p]; rv[i * 3 + 1] = oy[i] - oy[p]; rv[i * 3 + 2] = oz[i] - oz[p]; }
   }
   // profundidad dentro de cada tramo sin ramificar, para el zigzag; y el azar de cada rama:
   // unas caen más y otras menos (±50 %), y dejan de ser paralelas
@@ -235,34 +263,43 @@ export function sag(b: SkeletonBuilder, r: Rng, ctx: GrowContext, a: Architectur
     own[i] = kids[p] > 1 || p < f.trunk ? range(r, 0.5, 1.5) : own[p];
   }
 
-  const delta = new Float32Array(n), turn = new Float32Array(n);
+  const delta = new Float64Array(n * 3);
   const k = 1 / Math.max(20, f.ra);
   for (let i = f.trunk; i < n; i++) {
     const p = parent[i];
     if (p < 0) continue;
-    const len = Math.hypot(rx[i], ry[i]);
+    const i3 = i * 3;
+    const len = Math.hypot(rv[i3], rv[i3 + 1], rv[i3 + 2]);
+    if (len < 1e-6) continue;
     const hn = Math.max(0, Math.min(1, heightOf(ctx, ox[i], oy[i]) / f.H));
     const light = Math.sqrt(Math.min(1, sub[i] / 6));
     const tip = 1 - Math.min(1, sub[i] / 14);
     const down = a.droop * k * len * (1.35 - 0.7 * hn) * light * own[i];
     const lift = a.upturn * k * len * tip * 1.6 * (2 - own[i]);
     // el giro se mide contra el rumbo con que creció: la rama no sabe adónde la llevó su madre
-    const heading = Math.atan2(ry[i], rx[i]);
-    let d = (lift - down) * Math.sin(wrapAngle(up - heading));
-    if (a.zigzag > 0 && sub[i] < 10 && chain[i] > 0 && chain[i] % 2 === 0) d += a.zigzag * ((chain[i] / 2) % 2 ? 1 : -1) * (chain[i] === 2 ? 1 : 2);
-    delta[i] = d;
+    const h: Vec3 = [rv[i3] / len, rv[i3 + 1] / len, rv[i3 + 2] / len];
+    const ax = cross(h, up);
+    const d = lift - down;
+    delta[i3] = d * ax[0]; delta[i3 + 1] = d * ax[1]; delta[i3 + 2] = d * ax[2];
+    if (a.zigzag > 0 && sub[i] < 10 && chain[i] > 0 && chain[i] % 2 === 0) {
+      const zz = a.zigzag * ((chain[i] / 2) % 2 ? 1 : -1) * (chain[i] === 2 ? 1 : 2);
+      const [u] = perpFrame(h);
+      delta[i3] += zz * u[0]; delta[i3 + 1] += zz * u[1]; delta[i3 + 2] += zz * u[2];
+    }
   }
 
-  const x = new Float32Array(n), y = new Float32Array(n);
+  const x = new Float32Array(n), y = new Float32Array(n), z = new Float32Array(n);
+  const Q = new Float64Array(n * 4), R = [0, 0, 0, 1], v = [0, 0, 0];
+  const moved = new Uint8Array(n);
   const place = () => {
-    x[0] = ox[0]; y[0] = oy[0];
-    for (let i = 1; i < n; i++) {
-      const p = parent[i];
-      if (p < 0) { x[i] = ox[i]; y[i] = oy[i]; turn[i] = 0; continue; }
-      const t = (turn[i] = turn[p] + delta[i]);
-      const c = Math.cos(t), s = Math.sin(t);
-      x[i] = x[p] + rx[i] * c - ry[i] * s;
-      y[i] = y[p] + rx[i] * s + ry[i] * c;
+    for (let i = 0; i < n; i++) {
+      const p = parent[i], i3 = i * 3, i4 = i * 4;
+      if (p < 0) { x[i] = ox[i]; y[i] = oy[i]; z[i] = oz[i]; Q[i4] = 0; Q[i4 + 1] = 0; Q[i4 + 2] = 0; Q[i4 + 3] = 1; moved[i] = 0; continue; }
+      quatFromRotVec(delta[i3], delta[i3 + 1], delta[i3 + 2], R);
+      quatMul(Q, p * 4, R, 0, Q, i4);
+      quatRotate(Q, i4, rv[i3], rv[i3 + 1], rv[i3 + 2], v);
+      x[i] = x[p] + v[0]; y[i] = y[p] + v[1]; z[i] = z[p] + v[2];
+      moved[i] = moved[p] || delta[i3] !== 0 || delta[i3 + 1] !== 0 || delta[i3 + 2] !== 0 ? 1 : 0;
     }
   };
   const B = ctx.bounds;
@@ -271,19 +308,20 @@ export function sag(b: SkeletonBuilder, r: Rng, ctx: GrowContext, a: Architectur
     let bad = 0;
     for (let i = f.trunk; i < n; i++) {
       const p = parent[i];
-      if (p < 0 || turn[i] === 0) continue;
+      if (p < 0 || !moved[i]) continue;
       const out = x[i] < B.x || x[i] > B.x + B.w || y[i] < B.y || y[i] > B.y + B.h || heightOf(ctx, x[i], y[i]) < 6 ||
-        insideAny(x[i], y[i], ctx.solids, 2) || segmentHitsAny(x[p], y[p], x[i], y[i], ctx.solids, 1.5);
+        z[i] < f.wall + 1 || insideAny3(x[i], y[i], z[i], ctx.solids, 2) ||
+        segmentHitsAny3(x[p], y[p], z[p], x[i], y[i], z[i], ctx.solids, 1.5);
       if (!out) continue;
       bad++;
       // se deshace el giro del camino hasta el tronco: ese nodo vuelve a donde creció
-      for (let j = i; j >= f.trunk && parent[j] >= 0; j = parent[j]) delta[j] = 0;
+      for (let j = i; j >= f.trunk && parent[j] >= 0; j = parent[j]) { delta[j * 3] = 0; delta[j * 3 + 1] = 0; delta[j * 3 + 2] = 0; }
     }
     if (!bad) break;
     if (pass === 5) delta.fill(0);
   }
   place();
-  for (let i = f.trunk; i < n; i++) b.move(i, x[i], y[i]);
+  for (let i = f.trunk; i < n; i++) b.move(i, x[i], y[i], z[i]);
 }
 
 /** El tronco: sus nodos son los primeros, cada uno hijo del anterior. */

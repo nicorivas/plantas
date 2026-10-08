@@ -53,6 +53,8 @@ export function vine(o: VineOptions = {}): Species {
   return {
     kind: "vine",
     reach: (o.strandLength ?? 70) * 1.6 + 40,
+    // pegada a lo que abraza: entre la pared y el borde, apenas delante
+    depth: 4,
     bend: { ...DEFAULT_BEND, bend: 0.9, sway: 3.2, swayTrunk: 2.2, damping: 0.18, stiffness: 1, ...o.bend },
     leaf: { ...DEFAULT_LEAF, flutter: 0.35, frequency: 8, shed: o.shed ?? 0, regrow: o.regrow ?? 0, ...o.leafMotion },
     look: (p: Palette) => ({
@@ -66,7 +68,7 @@ export function vine(o: VineOptions = {}): Species {
       const A = ctx.anchor;
       if (!A) throw new Error("una enredadera necesita un elemento al que trepar");
       const r = ctx.rng;
-      const b = new SkeletonBuilder();
+      const b = new SkeletonBuilder(ctx.z);
       const pins: Pin[] = [];
       const W = A.w, H = A.h, P = 2 * (W + H);
       const total = (o.length ?? 0.6) * P;

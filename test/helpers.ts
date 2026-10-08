@@ -2,6 +2,7 @@ import type { Box } from "../src/core/geom";
 import { rng } from "../src/core/rng";
 import type { Solid, Tracked } from "../src/dom";
 import { BendModel } from "../src/physics/bend";
+import { DEFAULT_Z } from "../src/plant";
 import type { GrowContext, Grown, Side, Species } from "../src/species/types";
 import { edgePoint, SIDE_NORMAL } from "../src/species/types";
 
@@ -20,11 +21,12 @@ export const BOUNDS: Box = { x: 0, y: 0, w: 1340, h: 900 };
 export function context(anchor: Box, side: Side, at: number, solids: Box[] = SCENE, seed = 7): GrowContext {
   const [x, y] = edgePoint(anchor, side, at, 0);
   const [ux, uy] = SIDE_NORMAL[side];
-  return { rng: rng(seed), x, y, ux, uy, side, at, span: [0, 1], anchor, solids, bounds: BOUNDS };
+  return { rng: rng(seed), x, y, z: DEFAULT_Z, ux, uy, side, at, span: [0, 1], anchor, solids, bounds: BOUNDS };
 }
 
 export function growIn(sp: Species, ctx: GrowContext): { grown: Grown; model: BendModel; pinned: Uint8Array } {
-  const grown = sp.grow(ctx);
+  // como en el jardín: sin macetero, la especie elige a qué profundidad nace
+  const grown = sp.grow(sp.depth !== undefined && ctx.z === DEFAULT_Z ? { ...ctx, z: sp.depth } : ctx);
   const pinned = new Uint8Array(grown.skeleton.count);
   for (const p of grown.pins) pinned[p.node] = 1;
   const model = new BendModel(grown.skeleton, pinned, { ...sp.bend });

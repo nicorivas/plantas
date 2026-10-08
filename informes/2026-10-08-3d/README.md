@@ -8,3 +8,11 @@ en el tag `2d-final`.
   ve, cómo crece, dónde se trabaja y las tandas.
 
 Cada agente agrega aquí su carpeta con su plan, su informe o su revisión.
+
+- `investigacion-render/notas.md`: cómo se verificó `referencias/render-3d.md` (tanda A, punto 1)
+  y lo que queda por medir.
+- `investigacion-arquitectura/notas.md`: de dónde salió `referencias/arquitectura-3d.md` (tanda
+  A, punto 1), qué se leyó en la fuente y qué no se pudo verificar.
+- `modelo/`: el modelo 3D (tanda A, punto 2): `plan.md` e `informe.md` (qué se hizo, las
+  decisiones, la API nueva, las medidas y los datos que deja para el renderizador), y
+  `capturas/`.

@@ -9,6 +9,7 @@
 
 import { leafSpec } from "../leaves/spec";
 import { DEFAULT_BEND } from "../physics/bend";
+import { LEAF_ANGLES } from "./phyllotaxis";
 import { type TreeOptions, tree } from "./tree";
 import type { Species } from "./types";
 
@@ -30,18 +31,21 @@ const CYPRESS = leafSpec("elliptic", { name: "cypress", aspect: 0.5, curl: 0.1, 
 
 /** Roble (Quercus robur): copa ancha decurrente, ramas en S, corteza de surcos hondos. H/D 28. */
 export const oak = preset({
+  leafAngles: LEAF_ANGLES.oak,
   height: 360, crown: "spreading", width: 400, slender: 28, bole: 0.16, angles: [66, 24], scaffolds: 7,
   droop: 0.75, upturn: 0.65, zigzag: 0.12, bark: "oak", leaf: "oak", leafSize: 10,
 });
 
 /** Abedul (Betula pendula): esbelto, con líder casi hasta arriba, ramitas colgantes y corteza blanca. H/D 38. */
 export const birch = preset({
+  leafAngles: LEAF_ANGLES.birch,
   height: 400, crown: "flame", width: 210, slender: 38, bole: 0.2, excurrent: true, angles: [55, 30], scaffolds: 10,
   droop: 0.5, upturn: 0.2, pendulous: { fraction: 0.35, length: [3, 9] }, bark: "birch", leaf: "birch", leafSize: 8,
 });
 
 /** Olivo (Olea europaea): bajo, de tronco grueso y torcido, copa redonda gris verdosa. H/D 9 (viejo; la referencia da 15–20 de joven). */
 export const olive = preset({
+  leafAngles: LEAF_ANGLES.olive,
   height: 240, crown: "spreading", width: 290, slender: 9, leonardo: 1.8, gnarl: 0.9, bole: 0.3, angles: [58, 34], scaffolds: 5,
   droop: 0.35, upturn: 0.5, zigzag: 0.14, bark: "olive", leaf: OLIVE, leafSize: 12, density: 2.4, foliage: 1, clothed: 40,
   bend: { bend: 0.2 },
@@ -74,6 +78,7 @@ export const araucaria = preset({
 
 /** Quillay (Quillaja saponaria): copa ancha y densa, ramitas terminales colgantes, corteza gris oscura rasgada. H/D 22. */
 export const quillay = preset({
+  leafAngles: LEAF_ANGLES.laurel,
   height: 300, crown: "round", width: 300, slender: 22, bole: 0.15, angles: [62, 36], scaffolds: 6,
   droop: 0.5, upturn: 0.1, pendulous: { fraction: 0.25, length: [2, 6] }, bark: "quillay", leaf: QUILLAY,
   leafSize: 8, density: 1.4, foliage: 1,
@@ -81,18 +86,21 @@ export const quillay = preset({
 
 /** Peumo (Cryptocarya alba): tronco recto, copa densa y redonda, hojas oscuras brillantes. H/D 26. */
 export const peumo = preset({
+  leafAngles: LEAF_ANGLES.laurel,
   height: 340, crown: "round", width: 300, slender: 26, bole: 0.22, angles: [56, 30], scaffolds: 7,
   droop: 0.4, upturn: 0.5, bark: "peumo", leaf: PEUMO, leafSize: 9, density: 1.4, foliage: 1,
 });
 
 /** Plátano oriental (Platanus orientalis): copa grande redonda, corteza que se descascara en parches. H/D 30. */
 export const planeTree = preset({
+  leafAngles: LEAF_ANGLES.plane,
   height: 420, crown: "round", width: 400, slender: 30, bole: 0.24, angles: [64, 30], scaffolds: 7,
   droop: 0.55, upturn: 0.5, bark: "plane", leaf: PLANE, leafSize: 12,
 });
 
 /** Haya (Fagus sylvatica): corteza lisa y gris, copa ovalada con líder. H/D 32. */
 export const beech = preset({
+  leafAngles: LEAF_ANGLES.beech, phyllotaxis: 180,
   height: 380, crown: "round", width: 300, slender: 32, bole: 0.2, excurrent: true, angles: [70, 40], scaffolds: 9,
   droop: 0.55, upturn: 0.4, zigzag: 0.1, bark: "beech", leaf: "serrate", leafSize: 9,
 });
@@ -114,6 +122,7 @@ export const sequoia = preset({
  * abierta y chica para su tamaño, corteza lisa con una «media» áspera abajo. H/D 35.
  */
 export const mountainAsh = preset({
+  leafAngles: LEAF_ANGLES.hanging,
   height: 2400, crown: "round", width: 900, slender: 35, leonardo: 2.1, bole: 0.62, angles: [48, 28], scaffolds: 6,
   droop: 0.5, upturn: 0.5, zigzag: 0.08, bark: "eucalyptus", leaf: leafSpec("lanceolate", { name: "eucalyptus", aspect: 0.2, curl: 0.45, tone: { ds: -0.18, dh: 18 } }),
   leafSize: 15, density: 2,

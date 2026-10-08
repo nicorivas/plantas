@@ -28,3 +28,39 @@ lab.querySelectorAll("div").forEach((el, k) =>
     pot: (q.get("macetas")?.split(",")[k] ?? q.get("maceta") ?? undefined) as never,
   }));
 (window as unknown as { garden: P.Garden }).garden = g;
+
+// &lado=1: la planta vista de costado, para mirar su profundidad (z hacia la derecha, la
+// pared a la izquierda), en un recuadro arriba a la derecha. Ramas por grosor; hojas, puntos.
+if (q.get("lado")) {
+  const cv = document.createElement("canvas");
+  const W = 520, H = 420;
+  cv.width = W * 2; cv.height = H * 2;
+  Object.assign(cv.style, { position: "fixed", right: "8px", top: "8px", width: W + "px", height: H + "px", zIndex: "9", border: "1px solid var(--linea)", background: "var(--fondo, transparent)" });
+  document.body.appendChild(cv);
+  const c = cv.getContext("2d")!;
+  const draw = () => {
+    c.setTransform(2, 0, 0, 2, 0, 0);
+    c.clearRect(0, 0, W, H);
+    const ps = g.plants.filter((p) => p.view);
+    let y0 = Infinity, y1 = -Infinity, z1 = 1;
+    for (const p of ps) { const b = p.view!.bend; for (let i = 0; i < b.n; i++) { y0 = Math.min(y0, b.y[i]); y1 = Math.max(y1, b.y[i]); z1 = Math.max(z1, b.z[i]); } }
+    const s = Math.min((H - 20) / Math.max(1, y1 - y0), (W / ps.length - 20) / z1);
+    ps.forEach((p, k) => {
+      const v = p.view!, b = v.bend, ox = 10 + k * (W / ps.length);
+      c.strokeStyle = "#888"; c.lineWidth = 1;
+      c.beginPath(); c.moveTo(ox, 0); c.lineTo(ox, H); c.stroke();
+      c.strokeStyle = getComputedStyle(document.documentElement).color || "#ccc";
+      for (let i = 0; i < b.n; i++) {
+        const pp = b.parent[i];
+        if (pp < 0) continue;
+        c.lineWidth = Math.max(0.5, v.sk.radius[i] * s * 2);
+        c.beginPath(); c.moveTo(ox + b.z[pp] * s, 10 + (b.y[pp] - y0) * s); c.lineTo(ox + b.z[i] * s, 10 + (b.y[i] - y0) * s); c.stroke();
+      }
+      c.fillStyle = "#7fbf7f";
+      const L = v.leaves;
+      for (let i = 0; i < L.set.count; i++) { const n = L.set.node[i]; c.fillRect(ox + b.z[n] * s - 0.7, 10 + (b.y[n] - y0) * s - 0.7, 1.4, 1.4); }
+    });
+    requestAnimationFrame(draw);
+  };
+  requestAnimationFrame(draw);
+}

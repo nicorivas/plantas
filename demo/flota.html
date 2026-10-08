@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="es" class="mocha">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>plantas · tarjeta que flota</title>
+  <link rel="stylesheet" href="./style.css" />
+  <style>
+    body { margin: 0; min-height: 100vh; overflow-x: hidden; }
+    .escena { position: relative; height: 100vh; min-height: 720px; }
+    .titulo { position: absolute; top: 18px; left: 16px; right: 16px; font: 13px/1.5 ui-monospace, monospace; color: var(--tenue); max-width: 760px; }
+    .titulo b { color: var(--texto); font-weight: 600; }
+    .suelo { position: absolute; left: 0; right: 0; bottom: 0; height: 56px; background: var(--tarjeta); border-top: 1px solid var(--linea); }
+    .tarjeta {
+      position: absolute; width: min(300px, 40vw); padding: 16px 18px; background: var(--tarjeta);
+      border: 1px solid var(--linea); font: 14px/1.5 system-ui, sans-serif;
+    }
+    .tarjeta h2 { margin: 0 0 6px; font-size: 15px; }
+    .tarjeta p { margin: 0; color: var(--tenue); }
+    #flota { left: calc(25% - 30px); bottom: 300px; }
+    #pegada { left: calc(75% - 30px); bottom: 300px; }
+  </style>
+</head>
+<body>
+  <section class="escena">
+    <div class="titulo">
+      <b>Una tarjeta que flota.</b> La de la izquierda tiene <code>data-depth="90"</code>: flota 90 px delante de la
+      pared, y las ramas, las hojas y las hojas que caen pueden pasar por el hueco de atrás (donde la tarjeta las tapa,
+      no se ven). La de la derecha es un sólido de siempre: el árbol la rodea.
+      <span id="medida"></span>
+    </div>
+    <div class="tarjeta" id="flota" data-solid data-depth="90">
+      <h2>Flota a 90 px</h2>
+      <p>Detrás de esta tarjeta hay un hueco. El árbol crece también por ahí.</p>
+    </div>
+    <div class="tarjeta" id="pegada" data-solid>
+      <h2>Pegada a la pared</h2>
+      <p>Nada pasa por detrás: el árbol la esquiva.</p>
+    </div>
+    <div class="suelo" id="suelo" data-solid></div>
+  </section>
+  <script type="module">
+    import { Garden, tree } from "./plantas.js";
+    const q = new URLSearchParams(location.search);
+    const tema = q.get("tema") === "latte" ? "latte" : matchMedia("(prefers-color-scheme: light)").matches && !q.get("tema") ? "latte" : "mocha";
+    document.documentElement.className = tema;
+    const g = new Garden({
+      palette: tema, seed: +(q.get("seed") ?? 1), wind: { strength: +(q.get("viento") ?? 0.35) },
+      // el renderizador lo elige quien llega con ?renderer=2d|3d (cuando exista la opción)
+      ...(q.get("renderer") ? { renderer: q.get("renderer") } : {}),
+    });
+    const alto = Math.min(440, innerHeight * 0.55);
+    const op = { height: alto, width: alto * 1.1, shed: +(q.get("caen") ?? 0.04), regrow: 6 };
+    // las tarjetas, a media copa y corridas a la derecha del tronco
+    for (const id of ["flota", "pegada"]) document.getElementById(id).style.bottom = 56 + alto * 0.42 + "px";
+    g.plant(tree(op), { on: "#suelo", at: 0.25, growTime: +(q.get("crecer") ?? 0) });
+    g.plant(tree(op), { on: "#suelo", at: 0.75, growTime: +(q.get("crecer") ?? 0) });
+    window.garden = g;
+    // la penetración y el costo, en vivo
+    const m = document.getElementById("medida");
+    setInterval(() => {
+      const p = g.penetration(), s = g.stats();
+      m.textContent = ` Penetración: ramas ${p.branches.toFixed(2)}, hojas ${p.leaves.toFixed(2)}, sueltas ${p.falling.toFixed(2)} px · ${s.frameMs.toFixed(1)} ms por cuadro.`;
+    }, 500);
+  </script>
+</body>
+</html>

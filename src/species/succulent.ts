@@ -212,7 +212,7 @@ function rosetteSpecies(K: RosetteKind, o: SucculentOptions): Species {
       leaf: spec,
     }),
     grow(ctx: GrowContext): Grown {
-      const r = ctx.rng, f = frame(ctx), b = new SkeletonBuilder();
+      const r = ctx.rng, f = frame(ctx), b = new SkeletonBuilder(ctx.z);
       const pins: Pin[] = [];
       const leaves: Pending[] = [];
       const thick = spec.fleshy?.thick ?? 0.4;
@@ -357,7 +357,7 @@ export function jade(o: JadeOptions = {}): Species {
       };
     },
     grow(ctx: GrowContext): Grown {
-      const r = ctx.rng, f = frame(ctx), b = new SkeletonBuilder();
+      const r = ctx.rng, f = frame(ctx), b = new SkeletonBuilder(ctx.z);
       const base = soil(ctx, f, 0);
       const root = b.node(base.x, base.y, -1, 0, R0, 0);
       const leaves: Pending[] = [];
@@ -471,7 +471,7 @@ function trailing(K: TrailKind, o: TrailOptions): Species {
       leaf: spec,
     }),
     grow(ctx: GrowContext): Grown {
-      const r = ctx.rng, f = frame(ctx), b = new SkeletonBuilder();
+      const r = ctx.rng, f = frame(ctx), b = new SkeletonBuilder(ctx.z);
       const pins: Pin[] = [];
       const leaves: Pending[] = [];
       // los bordes del elemento, medidos a lo largo de él desde el punto de nacimiento
@@ -581,7 +581,7 @@ export function lithops(o: LithopsOptions = {}): Species {
       leaf: spec,
     }),
     grow(ctx: GrowContext): Grown {
-      const r = ctx.rng, f = frame(ctx), b = new SkeletonBuilder();
+      const r = ctx.rng, f = frame(ctx), b = new SkeletonBuilder(ctx.z);
       const pins: Pin[] = [];
       const leaves: Pending[] = [];
       const clump = f.edge > 0 ? f.edge * 0.62 : S * 2 * n;

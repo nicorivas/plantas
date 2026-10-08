@@ -87,7 +87,7 @@ export function rosette(o: RosetteOptions): Species {
       leaf: spec,
     }),
     grow(ctx: GrowContext): Grown {
-      const b = new SkeletonBuilder();
+      const b = new SkeletonBuilder(ctx.z);
       const pins: Pin[] = [];
       growRosette(o, ctx, b, pins);
       return { skeleton: b.build({ radius: "given" }), pins };

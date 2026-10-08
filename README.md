@@ -43,16 +43,42 @@ borde de un elemento (`on`): en qué borde (`edge`, por omisión arriba), en qu�
 borde (`at`, de 0 a 1) y hacia dónde crece (`grow`, por omisión hacia afuera del borde).
 
 El jardín pone un solo `<canvas>` fijo sobre la ventana, con `pointer-events: none`: la
-página sigue funcionando debajo y el texto sigue siendo texto.
+página sigue funcionando debajo y el texto sigue siendo texto. Un sólido con `data-depth`
+flota delante de la pared y deja pasar las plantas por detrás (ver «En 3D: el modelo»).
+
+## En 3D: el modelo
+
+Desde el 8 de octubre de 2026 el modelo es 3D (el estado 2D quedó en el tag `2d-final`; el
+detalle, en `informes/2026-10-08-3d/modelo/informe.md`). Lo que sigue vale para cualquier
+renderizador; el 3D (three.js) se escribe aparte.
+
+| Qué | Cómo |
+|---|---|
+| Ejes | Las coordenadas de página de siempre (1 unidad = 1 px CSS, x a la derecha, y hacia abajo) más z hacia quien mira. La pared es z = 0 y nada vive detrás de ella. La cámara es ortográfica y de frente: (x, y, z) se ve en (x, y). El renderizador 3D da vuelta la y (y_three = −y) |
+| Sólidos | Un sólido es un prisma: su caja en (x, y) y, en z, desde su cara de atrás hasta quien mira. Ninguna parte de una planta puede quedar delante del contenido: eso es penetración, y `penetration()` la mide en 3D |
+| Tarjetas que flotan | `data-depth="60"` en un sólido: flota 60 px delante de la pared y por el hueco de atrás pueden pasar ramas, hojas y hojas que caen (donde la tarjeta las tapa, no se ven). Su cara de adelante, la que recibe sombras, está en `depth + grosor` (`data-thickness`, o `cardThickness` del jardín; 4 px). `demo/flota.html` lo muestra |
+| Dónde nace | Cada planta nace a una profundidad (`z` en la ubicación): un macetero se apoya con su fondo contra la pared (su eje queda a medio ancho); un árbol, cerca de la pared y con la copa apartada; una enredadera, pegada (4 px); lo demás, a 16 px (`DEFAULT_Z`). En una tarjeta que flota, todo se cuenta desde su cara de atrás |
+| Árbol y arbusto | Crecen en volumen: el tronco se inclina hacia afuera (como mucho ~12°), las ramas madre salen con su azimut real alrededor de él, los atractores llenan una copa aplastada contra la pared (`depth`: 0,6 de su ancho, con tope de 180 px de medio fondo), la colonización y el peso trabajan en 3D, y una rama puede pasar por el hueco de una tarjeta que flota. La luz, la arquitectura, la alometría y las cortezas son las de antes |
+| Hojas | Cada hoja tiene orientación: hacia dónde apunta la punta y hacia dónde mira el haz. Salen alrededor de su ramita por la filotaxis (137,5°, o 180° en el haya) y se giran hacia la luz de una página, que viene de arriba y de adelante (la pared tapa la mitad del cielo), con la inclinación de su especie (`leafAngles`: la beta de De Wit con los datos de Chianucci 2018; `LEAF_ANGLES`) |
+| El resto | Las demás especies crecen en el plano de su base, como en 2D (`new SkeletonBuilder(ctx.z)`), y se doblan en él al costo de 2D. Les toca su profundidad propia en la tanda B |
+| Doblado | Dos grados de libertad por segmento, alrededor de dos ejes perpendiculares a él; la misma flexibilidad normalizada, así que `bend` se sigue leyendo en radianes. El viento sopla sobre todo en x, con algo de z. La pose de cada nodo es su posición y un cuaternión desde el reposo |
+| Hojas que caen | Aletean de lado a lado o dan tumbos sobre su eje largo, en un plano vertical que gira lento (Andersen y otros 2005), pasan por detrás de una tarjeta que flota y se apoyan en la cara de arriba de un sólido, algo inclinadas hacia quien mira |
+| Dibujo 2D | Dibuja la proyección, de atrás hacia adelante: las plantas por la profundidad de su base y, dentro de una con volumen, en dos capas; lo que pasa detrás de una tarjeta que flota se recorta donde ella está. Las hojas se escorzan |
+
+```ts
+new Garden({ cardThickness: 4 });
+g.plant(tree({ depth: 0.5, leafAngles: LEAF_ANGLES.birch }), { on: "footer", at: 0.3 });
+g.plant(calathea(), { on: ".card", pot: "terracotta", z: 40 });   // el macetero, 40 px más adelante
+```
 
 ## Especies
 
 | Función | Qué hace | Opciones principales |
 |---|---|---|
-| `tree()` | Árbol: fuste limpio, ramas madre y colonización que llena la copa; corteza por especie. Copa `round`, `spreading`, `weeping` (sauce), `columnar`, `conical`, `flame` o `umbrella` (ver «Árboles») | `height`, `width`, `crown`, `bark`, `slender`, `bole`, `angles`, `droop`, `upturn`, `leafSize`, `blossoms`, `autumn`, `shed`, `regrow` |
+| `tree()` | Árbol: fuste limpio, ramas madre y colonización que llena la copa, en volumen; corteza por especie. Copa `round`, `spreading`, `weeping` (sauce), `columnar`, `conical`, `flame` o `umbrella` (ver «Árboles») | `height`, `width`, `crown`, `bark`, `slender`, `bole`, `angles`, `droop`, `upturn`, `leafSize`, `blossoms`, `autumn`, `shed`, `regrow`, `depth`, `leafAngles`, `phyllotaxis` |
 | `oak()`, `birch()`, `olive()`, `stonePine()`, `cypress()`, `araucaria()`, `quillay()`, `peumo()`, `planeTree()`, `beech()` | Árboles con nombre: `tree()` con la arquitectura, la esbeltez, la corteza y la hoja de cada especie | las de `tree()` |
 | `sequoia()`, `mountainAsh()` | Gigantes de 2.400 px: secuoya costera y fresno de montaña (eucalipto) | las de `tree()` |
-| `bush()` | Arbusto de varios tallos, media elipse | `height`, `width`, `stems`, `berries` |
+| `bush()` | Arbusto de varios tallos, medio elipsoide | `height`, `width`, `stems`, `berries`, `depth`, `leafAngles` |
 | `conifer()` | Abeto: verticilos más cortos hacia la punta, agujas | `height`, `width`, `droop`, `needleLength` |
 | `fern()` | Helecho: frondas que se arquean, con pinnas | `height`, `fronds`, `spread`, `curl` |
 | `grass()` | Pasto a lo largo de un borde | `height`, `density`, `lean` |
@@ -426,7 +452,7 @@ new Garden({
   palette: "mocha" | "latte" | paleta propia,
   style: "flat" | "ink",        // relleno plano o solo contorno
   wind: { strength, direction, gust, travel, scale },
-  zIndex: 5, pointer: 1, shake: true, scrollWind: 0.0012, floor: false,
+  zIndex: 5, pointer: 1, shake: true, scrollWind: 0.0012, floor: false, cardThickness: 4,
   seed: 1, respectReducedMotion: true, autostart: true,
 });
 ```
@@ -442,7 +468,7 @@ new Garden({
 | `gust(fuerza)` | Una ráfaga que dura un momento |
 | `advance(pasos)` | Avanza el mundo sin esperar al navegador. Sirve para probar: Chrome suspende `requestAnimationFrame` en una pestaña de fondo |
 | `stats()` | Plantas, nodos, hojas, hojas cayendo y apoyadas, y milisegundos por cuadro |
-| `penetration()` | Cuánto se mete cada cosa en los sólidos, ahora. Debería dar cero |
+| `penetration()` | Cuánto se mete cada cosa en los sólidos (en 3D, en el prisma de cada uno), ahora. Debería dar cero |
 | `destroy()` | Quita el lienzo y los oyentes |
 
 Con `prefers-reduced-motion` el viento baja a un tercio, nada cae y las plantas aparecen
@@ -507,15 +533,19 @@ medida en vivo abajo a la derecha.
 
 ## Decisiones
 
+- **3D con las coordenadas de página.** El modelo no da vuelta la y: suma z hacia quien mira,
+  y lo sólido es un prisma desde su cara de atrás hasta la cámara. Así todo lo que ya calzaba
+  con el DOM sigue calzando, y en un sólido pegado a la pared la colisión es la de 2D.
 - **Un lienzo fijo, coordenadas de página.** El mundo está en píxeles CSS de página
   (`getBoundingClientRect` más el scroll). El scroll no mueve nada en el mundo: el lienzo solo
   se traslada al dibujar. La colisión no rasteriza nada, así que el calce con un div es
   exacto por construcción. Es la familia de «partículas» del hallazgo de shaders, no la de
   «campo». Lo único que se rasteriza es el dibujo de las hojas grandes, para no repintarlas
   en cada cuadro; la colisión sigue usando su geometría.
-- **El doblado integra ángulos, no posiciones.** Cada segmento tiene un grado de libertad, y
-  las posiciones se reconstruyen de raíz a puntas: el largo es exacto, el reposo es θ = 0 y un
-  oscilador de un grado de libertad no bombea energía.
+- **El doblado integra ángulos, no posiciones.** Cada segmento tiene dos grados de libertad
+  (uno en una planta que está en un plano), y las posiciones se reconstruyen de raíz a puntas
+  con cuaterniones: el largo es exacto, el reposo es θ = 0 y un oscilador lineal no bombea
+  energía.
 - **`bend` se lee en radianes.** La flexibilidad de cada segmento sale de su grosor y se
   normaliza para que la suma por el camino más largo valga `bend`. Una planta de cien
   segmentos no puede enrollarse.
@@ -563,7 +593,8 @@ npm run tienda   # compila y prepara dist-tienda/ para publicar la landing
   desarrollo importa `./plantas.js`, que es `demo/plantas.js` y reexporta la fuente; al
   publicar, ese nombre es el paquete compilado.
 - `demo/lab.html?especie=tree&n=3&opts={"crown":"weeping"}` muestra una especie con varias
-  semillas lado a lado, para afinar parámetros mirando. Con `?especies=monstera,banana,alocasia`
+  semillas lado a lado, para afinar parámetros mirando (`&lado=1` agrega cada planta vista de
+  costado: su profundidad, con la pared a la izquierda). Con `?especies=monstera,banana,alocasia`
   pone especies distintas lado a lado, y con `?macetas=cone,bowl` las pone en maceteros.
   `&tema=latte` lo muestra en la paleta clara.
 - `demo/hojas.html` es el herbario (`?solo=monstera,maple&size=140&tema=latte`).
@@ -643,7 +674,9 @@ en el mismo enlace con `dist-tienda/plantas.js` adjunto.
 | `src/physics/wind.ts` | El viento: ráfagas que viajan por la página |
 | `src/species/` | Una especie por archivo: `tree.ts` (árbol, arbusto, sauce, y el tronco que busca la luz), `architecture.ts` (fuste, ramas madre, peso y tonos de un árbol), `trees.ts` (los árboles con nombre), `conifer.ts` (conífera, helecho), `meadow.ts` (pasto, flores), `vine.ts`, `rosette.ts` (Monstera, alocasia, calathea, banano, pilea, ficus lira, y al final las de nervadura de contraste: fitonia, maranta, anthurium, caladio, begonia, Birkin, peperomia, coleus, syngonium, Tradescantia), `foliage.ts` (Sansevieria, cinta, palmeras, zamioculca, Strelitzia, gomero, espatifilo, orquídea, helecho de Boston), `elastica.ts` (la curva de tallos y pecíolos), `succulent.ts` (la roseta proyectada, el jade, las colgantes y los Lithops), `colonize.ts` (la colonización) y `light.ts` (la luz y el espacio libre) |
 | `src/render/` | El dibujo en canvas, agrupado por color y grosor (ramas curvas de mitad a mitad de segmento), las paletas (con los tonos de hoja por nombre, `leafTone`) y `bark.ts` (la corteza) |
-| `src/core/` | Geometría y colisión, azar con semilla, ruido, rejilla espacial, color |
+| `src/core/` | Geometría y colisión (en 2D y contra prismas en 3D), cuaterniones (`quat.ts`), azar con semilla, ruido, rejilla espacial, color |
+| `src/species/phyllotaxis.ts` | Filotaxis, la inclinación de las hojas por especie y cómo se orienta cada una hacia la luz |
+| `demo/flota.html` | Una tarjeta que flota (`data-depth`) con un árbol que pasa por detrás, junto a una pegada a la pared |
 | `test/` | Las pruebas (vitest) |
 | `demo/` | La página (demo y vivero), la landing de ejemplo (`tienda.html`), el laboratorio, el herbario y el uso mínimo |
 | `demo/gigante.html` | Un artículo largo con un árbol gigante (secuoya o fresno de montaña) que crece a su lado |

@@ -217,7 +217,7 @@ function armPath(x: number, y: number, ux: number, uy: number, side: number, run
 
 /** Lo que se va armando al crecer: el esqueleto, el cuerpo de cada nodo y las partes. */
 class BodyBuilder {
-  readonly b = new SkeletonBuilder();
+  readonly b: SkeletonBuilder;
   readonly w: number[] = [];
   readonly clear: number[] = [];
   readonly parts: BodyPart[] = [];
@@ -225,6 +225,8 @@ class BodyBuilder {
   /** Lo que hay que esquivar, sin el borde donde nace (la tierra del macetero o el div). */
   private others: Box[];
   constructor(readonly ctx: GrowContext, readonly r: Rng) {
+    // en el plano de su base: los brazos todavía no vienen hacia quien mira (tanda B)
+    this.b = new SkeletonBuilder(ctx.z);
     const A = ctx.anchor;
     const same = (s: Box) => !!A && Math.abs(s.x - A.x) < 0.5 && Math.abs(s.y - A.y) < 0.5 && Math.abs(s.w - A.w) < 0.5 && Math.abs(s.h - A.h) < 0.5;
     this.others = ctx.solids.filter((s) => !same(s));

@@ -152,7 +152,7 @@ export function sansevieria(o: SansevieriaOptions = {}): Species {
     leaf: { ...DEFAULT_LEAF, flutter: 0.035, frequency: 3.5, ...o.leafMotion },
     look: looks(o, spec, (p) => [p.stem]),
     grow(ctx: GrowContext): Grown {
-      const r = ctx.rng, b = new SkeletonBuilder(), pins: Pin[] = [];
+      const r = ctx.rng, b = new SkeletonBuilder(ctx.z), pins: Pin[] = [];
       const up = Math.atan2(ctx.uy, ctx.ux);
       const R = Math.max(1, Math.round(o.rosettes ?? 4));
       const cs = crowns(ctx, b, pins, R, H * 0.45, 2);
@@ -210,7 +210,7 @@ export function spiderPlant(o: SpiderPlantOptions = {}): Species {
     // 0 la corona, 1 el estolón (claro en 'Vittatum'), 2 las raicillas
     look: looks(o, spec, (p) => [p.stem, vari ? p.stem : mix(p.cream, p.stem, 0.35), mix(p.cream, p.bark, 0.25)]),
     grow(ctx: GrowContext): Grown {
-      const r = ctx.rng, b = new SkeletonBuilder(), pins: Pin[] = [];
+      const r = ctx.rng, b = new SkeletonBuilder(ctx.z), pins: Pin[] = [];
       const up = Math.atan2(ctx.uy, ctx.ux);
       const n = Math.max(1, Math.round(o.count ?? 26));
       const cs = crowns(ctx, b, pins, n > 18 ? 2 : 1, S * 0.3, 1.6);
@@ -305,7 +305,7 @@ export function palm(o: PalmOptions = {}): Species {
       return [cane, mix(cane, p.bark, 0.5), kentia ? mix(p.stem, leafTone(p, "dark"), 0.5) : mix(leafTone(p, "flame"), p.stem, 0.45)];
     }),
     grow(ctx: GrowContext): Grown {
-      const r = ctx.rng, b = new SkeletonBuilder(), pins: Pin[] = [];
+      const r = ctx.rng, b = new SkeletonBuilder(ctx.z), pins: Pin[] = [];
       const up = Math.atan2(ctx.uy, ctx.ux);
       const nStems = Math.max(1, Math.round(o.stems ?? (kentia ? 3 : 4)));
       const nFronds = Math.max(1, Math.round(o.fronds ?? (kentia ? 4 : 3)));
@@ -411,7 +411,7 @@ export function zamioculcas(o: ZamioculcasOptions = {}): Species {
     // 0 el pecíolo verde, 1 sus manchas transversales oscuras
     look: looks(o, spec, (p) => [mix(p.stem, leafTone(p, "dark"), 0.35), mix(leafTone(p, "deep"), p.purple, 0.25)]),
     grow(ctx: GrowContext): Grown {
-      const r = ctx.rng, b = new SkeletonBuilder(), pins: Pin[] = [];
+      const r = ctx.rng, b = new SkeletonBuilder(ctx.z), pins: Pin[] = [];
       const n = Math.max(1, Math.round(o.count ?? 8));
       const pairs = Math.max(2, Math.round(o.pairs ?? 7));
       const cs = crowns(ctx, b, pins, n, H * 0.4, 2.4);
@@ -472,7 +472,7 @@ function rosettePlus(
     leaf: { ...DEFAULT_LEAF, flutter: 0.25, frequency: 6, ...ro.leafMotion },
     look: looks(ro, spec, stems, flowers, pollen),
     grow(ctx: GrowContext): Grown {
-      const b = new SkeletonBuilder(), pins: Pin[] = [];
+      const b = new SkeletonBuilder(ctx.z), pins: Pin[] = [];
       const shoots = growRosette(ro, ctx, b, pins);
       extra(ctx, b, shoots);
       return { skeleton: b.build({ radius: "given" }), pins };
@@ -646,7 +646,7 @@ export function orchid(o: OrchidOptions = {}): Species {
       (p) => [mix(leafTone(p, "white"), p.flowers[0], p.name === "latte" ? 0.4 : 0.12), mix(p.flowers[0], p.cream, 0.3), mix(p.flowers[1], p.flowers[0], 0.35)],
       (p) => mix(p.pollen, p.flowers[5] ?? p.pollen, 0.25)),
     grow(ctx: GrowContext): Grown {
-      const r = ctx.rng, b = new SkeletonBuilder(), pins: Pin[] = [];
+      const r = ctx.rng, b = new SkeletonBuilder(ctx.z), pins: Pin[] = [];
       const up = Math.atan2(ctx.uy, ctx.ux);
       const [c] = crowns(ctx, b, pins, 1, 0, 2.6);
       const stem = stalk(b, ctx, c.node, { phi: [gauss(r, 0.05), gauss(r, 0.05)], sgn: 1, len: 8, radius: () => 2.6, tone: 0, birth: [0, 0.1] });

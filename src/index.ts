@@ -1,7 +1,11 @@
 /* plantas: plantas procedurales que crecen alrededor del DOM y chocan con él. */
 
 export { Garden, type GardenOptions, type GardenStats, type Penetration } from "./garden";
-export { Plant, type Placement } from "./plant";
+export { Plant, type Placement, type PlantView, type PotView, DEFAULT_Z } from "./plant";
+export { type Skeleton, type LeafSet, type Crown, crownShell } from "./skeleton";
+export { DEPTH_ATTR, THICKNESS_ATTR, type Tracked, type Solid } from "./dom";
+export { type Box } from "./core/geom";
+export { LEAF_ANGLES, DIVERGENCE } from "./species/phyllotaxis";
 export { type PotOptions, type PotShape, type PotFinish } from "./pot";
 export { POT_SHAPES, POT_FINISHES } from "./pot";
 export { tree, bush, type TreeOptions, type BushOptions } from "./species/tree";
@@ -22,6 +26,7 @@ export { buildLeaf, type LeafGeom } from "./leaves/build";
 export { mocha, latte, monochrome, mix } from "./render/palette";
 export type { Species, Palette, Look, GrowContext, Grown, Pin, SideName } from "./species/types";
 export type { BendParams } from "./physics/bend";
-export type { LeafParams, FallParams } from "./physics/leaves";
+export type { LeafParams, FallParams, LeafModel, FallingLeaves } from "./physics/leaves";
+export type { BendModel } from "./physics/bend";
 export type { WindOptions } from "./physics/wind";
 export type { Style } from "./render/canvas";

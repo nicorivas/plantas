@@ -7,9 +7,20 @@
  * Las cajas se releen en cada cuadro. Es barato con decenas de elementos y es lo único
  * que atrapa todo: un hover que levanta una tarjeta, una transición de CSS, un acordeón
  * que se abre. Ningún observador avisa de un transform.
+ *
+ * En 3D un sólido es un prisma hacia quien mira: su caja en (x, y) y, en z, desde su cara de
+ * atrás hasta la cámara. Lo normal es que esa cara esté en la pared (z = 0). Una tarjeta que
+ * flota la declara con `data-depth="60"`: deja 60 px de hueco entre ella y la pared, por donde
+ * pueden pasar ramas y hojas (ver DEPTH_ATTR). Su cara de adelante, la que recibe sombras, está
+ * en `depth + grosor` (`data-thickness`, o `cardThickness` del jardín: 4 px).
  */
 
 import type { Box } from "./core/geom";
+
+/** El atributo de una tarjeta que flota: px de hueco entre ella y la pared. */
+export const DEPTH_ATTR = "data-depth";
+/** Su grosor, en px: dónde queda su cara de adelante. */
+export const THICKNESS_ATTR = "data-thickness";
 
 export interface Tracked {
   el: Element;
@@ -33,6 +44,10 @@ export interface Tracked {
   glyphKey: string;
   /** Cuántas plantas lo usan de ancla. */
   anchors: number;
+  /** Cara de atrás del prisma, en z (px desde la pared): `data-depth`, 0 si no flota. */
+  back?: number;
+  /** Cara de adelante: `back` más su grosor. Sin flotar, el grosor por omisión. */
+  front?: number;
 }
 
 /** Una caja sólida y de dónde viene: las hojas que aterrizan necesitan saber sobre qué. */
@@ -51,6 +66,8 @@ export interface WorldOptions {
   solids?: ElementQuery;
   /** Elementos cuyo texto choca letra por letra (un titular). */
   letters?: ElementQuery;
+  /** Grosor de una tarjeta que no dice el suyo, en px. */
+  thickness?: number;
 }
 
 export class DomWorld {
@@ -85,7 +102,7 @@ export class DomWorld {
       });
       this.mo.observe(document.documentElement, {
         childList: true, subtree: true, characterData: true,
-        attributes: true, attributeFilter: ["class", "data-solid", "data-letters", "style", "hidden"],
+        attributes: true, attributeFilter: ["class", "data-solid", "data-letters", "style", "hidden", DEPTH_ATTR, THICKNESS_ATTR],
       });
     }
     document.fonts?.addEventListener?.("loadingdone", this.onFonts);
@@ -131,13 +148,14 @@ export class DomWorld {
     for (const t of this.tracked.values()) {
       this.read(t, false);
       if (!t.solid || !t.alive || !t.visible) continue;
+      const back = t.back ?? 0;
       if (t.letters && t.glyphs) {
         const g = t.glyphs;
-        for (let k = 0; k < g.length; k += 4) solids.push({ x: t.x + g[k], y: t.y + g[k + 1], w: g[k + 2], h: g[k + 3], ref: t, glyph: k / 4 });
+        for (let k = 0; k < g.length; k += 4) solids.push({ x: t.x + g[k], y: t.y + g[k + 1], w: g[k + 2], h: g[k + 3], back, ref: t, glyph: k / 4 });
       } else {
-        solids.push({ x: t.x, y: t.y, w: t.w, h: t.h, ref: t, glyph: -1 });
+        solids.push({ x: t.x, y: t.y, w: t.w, h: t.h, back, ref: t, glyph: -1 });
       }
-      sig += `${Math.round(t.x)},${Math.round(t.y)},${Math.round(t.w)},${Math.round(t.h)};`;
+      sig += `${Math.round(t.x)},${Math.round(t.y)},${Math.round(t.w)},${Math.round(t.h)},${back};`;
     }
     this.solids = solids;
     if (sig !== this.lastSignature) { this.lastSignature = sig; this.layoutVersion++; }
@@ -152,6 +170,11 @@ export class DomWorld {
     t.dy = first ? 0 : y - t.y;
     t.x = x; t.y = y; t.w = r.width; t.h = r.height;
     t.visible = r.width > 0 && r.height > 0;
+    // el hueco detrás y el grosor: se leen en cada cuadro porque cambiarlos no mueve la caja
+    const depth = parseFloat(el.getAttribute(DEPTH_ATTR) ?? "");
+    const thick = parseFloat(el.getAttribute(THICKNESS_ATTR) ?? "");
+    t.back = depth > 0 ? depth : 0;
+    t.front = t.back + (thick >= 0 ? thick : this.opts.thickness ?? 4);
     if (t.letters) {
       const key = `${Math.round(r.width * 4)}x${Math.round(r.height * 4)}`;
       if (key !== t.glyphKey) this.measureGlyphs(t, key);

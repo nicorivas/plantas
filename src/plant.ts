@@ -33,6 +33,12 @@ export interface Placement {
    */
   pot?: PotOptions | PotShape | true;
   seed?: number;
+  /**
+   * Profundidad de la base: px desde la pared (o desde la cara de atrás de una tarjeta que
+   * flota) hacia quien mira. Por omisión la elige la especie (un árbol aparta su copa de la
+   * pared); en un macetero es su centro.
+   */
+  z?: number;
   /** Si vuelve a crecer cuando cambia el layout a su alrededor. Por omisión, sí. */
   adaptive?: boolean;
   /** Segundos que dura la animación de crecer. 0 = aparece crecida. */
@@ -52,6 +58,8 @@ export interface PlantView {
   progress: number;
   alpha: number;
   upAngle: number;
+  /** Lo más atrás y lo más adelante de la planta en este cuadro (z de sus nodos). */
+  zRange: [number, number];
 }
 
 /** El macetero de una planta, para dibujarlo y para que choque. */
@@ -60,7 +68,12 @@ export interface PotView {
   box: Box;
   /** Del borde del elemento al macetero, si cuelga: donde nacen las cuerdas. */
   hangFrom: [number, number] | null;
+  /** Profundidad del eje del macetero (un cuerpo de revolución): px desde la pared. */
+  z: number;
 }
+
+/** Profundidad de la base de una planta que no dice la suya ni la trae su especie. */
+export const DEFAULT_Z = 16;
 
 /** Cuánto más empuja el puntero a las ramas que a las hojas. */
 const BRANCH_POINTER = 6;
@@ -126,7 +139,18 @@ export class Plant {
   potView(): PotView | null {
     const A = this.anchor, box = this.frame();
     if (!this.pot || !this.potGeom || !A || !box) return null;
-    return { geom: this.potGeom, box, hangFrom: this.potSide === 2 ? [box.x + box.w / 2, A.y + A.h] : null };
+    return { geom: this.potGeom, box, hangFrom: this.potSide === 2 ? [box.x + box.w / 2, A.y + A.h] : null, z: this.baseZ() };
+  }
+
+  /**
+   * La profundidad de la base. Un macetero se apoya con su fondo contra la pared (o contra la
+   * cara de atrás de la tarjeta que flota): su eje queda a medio ancho. Sin macetero, la de la
+   * ubicación, la de la especie o `DEFAULT_Z`, delante de la cara de atrás del ancla.
+   */
+  baseZ(): number {
+    const back = this.anchor?.back ?? 0;
+    if (this.pot) return back + (this.placement.z ?? this.pot.width / 2 + 1);
+    return back + (this.placement.z ?? this.species.depth ?? DEFAULT_Z);
   }
 
   get grown() {
@@ -146,9 +170,9 @@ export class Plant {
     const solids = world.solids.filter((s) => boxesOverlap(s, zone));
     const ctx: GrowContext = {
       rng: rng(hashSeed(this.seed, 0)),
-      x, y, ux: this.up[0], uy: this.up[1],
+      x, y, z: this.baseZ(), ux: this.up[0], uy: this.up[1],
       side: this.side, at, span: this.placement.span ?? [0, 1],
-      anchor: { x: A.x, y: A.y, w: A.w, h: A.h },
+      anchor: { x: A.x, y: A.y, w: A.w, h: A.h, back: A0.back ?? 0 },
       solids,
       bounds: { x: 0, y: 0, w: world.docW, h: world.docH },
     };
@@ -188,6 +212,7 @@ export class Plant {
       progress: instant ? 1 : 0,
       alpha: this.ghost ? 0 : 1,
       upAngle: Math.atan2(this.up[1], this.up[0]),
+      zRange: [0, 0],
     };
     this.startAt = time + (instant ? 0 : this.placement.delay ?? 0);
     if (instant) this.growTime = 0;
@@ -322,12 +347,14 @@ export class Plant {
 
   private measureBounds() {
     const v = this.view!;
-    const { x, y, n } = v.bend;
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    const { x, y, z, n } = v.bend;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let i = 0; i < n; i++) {
       if (x[i] < x0) x0 = x[i]; if (x[i] > x1) x1 = x[i];
       if (y[i] < y0) y0 = y[i]; if (y[i] > y1) y1 = y[i];
+      if (z[i] < z0) z0 = z[i]; if (z[i] > z1) z1 = z[i];
     }
+    v.zRange[0] = z0; v.zRange[1] = z1;
     let m = 4;
     const L = v.leaves.set.length;
     for (let i = 0; i < L.length; i++) if (L[i] > m) m = L[i];
