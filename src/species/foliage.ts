@@ -19,7 +19,7 @@ import { leafTone, mix } from "../render/palette";
 import { SkeletonBuilder } from "../skeleton";
 import { clearTurn, elastica, varied } from "./elastica";
 import { type FernOptions, fern } from "./conifer";
-import { type RosetteOptions, growRosette } from "./rosette";
+import { type RosetteOptions, growRosette, rosetteDepth } from "./rosette";
 import { type ColorOverride, type GrowContext, type Grown, type Palette, type Pin, type Species, edgePoint } from "./types";
 
 /** Lo que aceptan todas las especies de este archivo. */
@@ -468,6 +468,7 @@ function rosettePlus(
   return {
     kind,
     reach: (ro.stem ?? 0) + (ro.height ?? 120) + (ro.size ?? 70) * 1.3 + 40 + reach,
+    depth: rosetteDepth(ro),
     bend: { ...DEFAULT_BEND, bend: 0.3, sway: 3.2, swayTrunk: 1.5, damping: 0.3, stiffness: 1.4, ...ro.bend },
     leaf: { ...DEFAULT_LEAF, flutter: 0.25, frequency: 6, ...ro.leafMotion },
     look: looks(ro, spec, stems, flowers, pollen),
@@ -488,7 +489,7 @@ function rosettePlus(
  */
 export function strelitzia(o: RosettePreset & { flowers?: number } = {}): Species {
   const ro: RosetteOptions = {
-    leaf: "strelitzia", count: 9, shoots: 3, height: 150, size: 86, youngSize: 0.5, spread: 0.42, droop: 0.12,
+    leaf: "strelitzia", phyllotaxis: "distichous", count: 9, shoots: 3, height: 150, size: 86, youngSize: 0.5, spread: 0.42, droop: 0.12,
     hang: 0.15, arch: 0.05, settle: 0.7, lift: 0.2, petioleWidth: 2.6, ...o,
   };
   const H = ro.height! + ro.size! * 0.55;

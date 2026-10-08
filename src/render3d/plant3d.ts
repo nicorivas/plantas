@@ -16,7 +16,7 @@ import type { FallingLeaves } from "../physics/leaves";
 import { type AtlasCell, paintAtlas, pickVariants } from "./atlas";
 import { linearRGB } from "./light";
 import { type LeafInstances, type LeafLook3D, buildLeafInstances, leafLook3D, updateLeafInstances } from "./leaves3d";
-import { type BranchUniforms, type LeafUniforms, branchMaterials, branchUniforms, leafMaterials, leafUniforms } from "./materials";
+import { type BranchUniforms, type LeafUniforms, applyLeafLook, branchMaterials, branchUniforms, leafMaterials, leafUniforms } from "./materials";
 import { POSE_W, packPose, poseRows } from "./pose";
 import type { BuildContext3D, Frame3D, Part3D } from "./registry";
 import { buildTubes } from "./tubes";
@@ -111,6 +111,7 @@ export class PlantMesh implements Part3D {
       this.atlas = tex;
       const look = { ...leafLook3D(v.look.leaf, !!sk.crown, meanL), ...(ctx.look3D?.(v) ?? {}) };
       this.look = look;
+      applyLeafLook(this.lu, look);
       const I = buildLeafInstances(v, { variants, cells: A.cells, look, toSun: ctx.toSun, seed: hashSeed(sk.count, 0x3d) });
       this.inst = I;
       for (let i = 0; i < S.count; i++) if (v.leaves.geoms[i]) ctx.own(v.leaves.geoms[i], this, variants.of[i]);

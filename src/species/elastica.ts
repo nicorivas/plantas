@@ -18,6 +18,7 @@
  */
 
 import { type Box, penetration, segmentHitsAny, segmentHitsBox } from "../core/geom";
+import { type Vec3, cross, dot, len, norm, rotateAxis } from "../core/quat";
 import { type Rng, range } from "../core/rng";
 
 export interface Elastica {
@@ -133,4 +134,65 @@ function crossesAny(x0: number, y0: number, x1: number, y1: number, solids: read
     for (let t = 0.125; t <= 1; t += 0.125) if (penetration(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, b, 0) > 0) return true;
   }
   return false;
+}
+
+/* ─── La curva en 3D ────────────────────────────────────────────────────────────
+ *
+ * La curva de arriba vive en un plano vertical: el de la página en 2D. En 3D cada tallo tiene
+ * su azimut ψ alrededor del eje de la planta (0 a la derecha, π/2 hacia quien mira, −π/2 hacia
+ * la pared) y su curva se arma en ese plano. Así un abanico pasa a ser una cúpula: hojas que
+ * vienen, otras que se van y se acortan (referencias/arquitectura-3d.md §6).
+ */
+
+/** El plano de un tallo: arriba de la planta (`U`) y hacia afuera en horizontal (`H`), unitarios. */
+export interface StemPlane { U: Vec3; H: Vec3 }
+
+/** El plano de azimut `psi` alrededor de "arriba" (ux, uy) de la planta. */
+export function stemPlane(ux: number, uy: number, psi: number): StemPlane {
+  const c = Math.cos(psi), s = Math.sin(psi);
+  // el perpendicular en la página es (−uy, ux): con arriba (0, −1), la derecha
+  return { U: [ux, uy, 0], H: [-uy * c, ux * c, s] };
+}
+
+/** La dirección a `phi` de arriba, hacia afuera, en el plano. */
+export function planeDir(p: StemPlane, phi: number): Vec3 {
+  const c = Math.cos(phi), s = Math.sin(phi);
+  return [c * p.U[0] + s * p.H[0], c * p.U[1] + s * p.H[1], c * p.U[2] + s * p.H[2]];
+}
+
+/**
+ * El azimut más cercano a `psi` que no lleva nada detrás de `zMin`: un tallo que se aleja
+ * `back` px en horizontal desde `z0` se gira hacia el costado (sin cambiar de lado).
+ */
+export function fitAzimuth(psi: number, back: number, z0: number, zMin: number): number {
+  const s = Math.sin(psi);
+  if (s >= 0 || back <= 1e-6) return psi;
+  const lim = -Math.max(0, Math.min(1, (z0 - zMin) / back));
+  if (s >= lim) return psi;
+  const a = Math.asin(lim);
+  return Math.cos(psi) >= 0 ? a : Math.PI - a;
+}
+
+/**
+ * La orientación de una lámina que sale a `phi` de arriba en el plano `p`: la punta en el plano
+ * y el haz hacia el lado de arriba de la curva (al cielo si es horizontal, hacia afuera si cuelga,
+ * hacia el eje si sube derecha). Después la lámina entera se gira hacia `toward` en la fracción
+ * `face` del ángulo, con tope `cap`: el pulvínulo de las aráceas y las marantáceas la orienta a la
+ * luz en cabeceo y en giro a la vez (la receta de §3, paso 4). `twist` la tuerce sobre el nervio:
+ * girar cuesta de 11 a 39 veces menos que doblar. Devuelve [punta, haz], unitarios.
+ */
+export function bladePose(p: StemPlane, phi: number, toward: Vec3, face: number, cap = 1.2, twist = 0): [Vec3, Vec3] {
+  let t = planeDir(p, phi);
+  const s = Math.sin(phi), c = Math.cos(phi);
+  let n: Vec3 = [s * p.U[0] - c * p.H[0], s * p.U[1] - c * p.H[1], s * p.U[2] - c * p.H[2]];
+  const v = norm(toward);
+  const axis = cross(n, v), sa = len(axis);
+  if (sa > 1e-5 && face > 0) {
+    const turn = Math.min(cap, Math.atan2(sa, dot(n, v)) * face);
+    const k: Vec3 = [axis[0] / sa, axis[1] / sa, axis[2] / sa];
+    n = rotateAxis(n, k, turn);
+    t = rotateAxis(t, k, turn);
+  }
+  if (twist) n = rotateAxis(n, t, twist);
+  return [norm(t), norm(n)];
 }

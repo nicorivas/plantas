@@ -213,12 +213,24 @@ export interface LeafUniforms {
   uCrownR: IUniform<[number, number, number]>;
   uTransmit: IUniform<Color>;
   uTranslucency: IUniform<number>;
+  /** El aspecto del genoma (`LeafLook3D`): brillo, terciopelo y cera. Por planta. */
+  uGloss: IUniform<number>;
+  uSheen: IUniform<number>;
+  uWax: IUniform<number>;
+}
+
+/** Lleva el aspecto de una planta (su genoma, `LeafLook3D`) a los uniformes de su material. */
+export function applyLeafLook(U: LeafUniforms, look: { gloss?: number; sheen?: number; wax?: number }) {
+  U.uGloss.value = look.gloss ?? 0;
+  U.uSheen.value = look.sheen ?? 0;
+  U.uWax.value = look.wax ?? 0;
 }
 
 export function leafUniforms(): LeafUniforms {
   return {
     uAlpha: { value: 1 }, uCrownC: { value: [0, 0, 0] }, uCrownR: { value: [1, 1, 1] },
     uTransmit: { value: new Color(0xf9e2af) }, uTranslucency: { value: 0.55 },
+    uGloss: { value: 0 }, uSheen: { value: 0 }, uWax: { value: 0 },
   };
 }
 
@@ -237,7 +249,7 @@ function patchLeaf(shader: WebGLProgramParametersWithUniforms, U: LeafUniforms, 
       // la normal de la copa en este punto: el gradiente del elipsoide (página → vista)
       vSphere = normalize(normalMatrix * normalize((gPos - uCrownC) / (uCrownR * uCrownR)));`);
   shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", `#include <common>\n${DITHER_GLSL}\n${LEAF_VARYINGS}\nuniform vec3 uTransmit;\nuniform float uTranslucency;\nuniform vec3 uSun;\nvec3 gLeafN;`)
+    .replace("#include <common>", `#include <common>\n${DITHER_GLSL}\n${LEAF_VARYINGS}\nuniform vec3 uTransmit;\nuniform float uTranslucency;\nuniform vec3 uSun;\nuniform float uGloss;\nuniform float uSheen;\nuniform float uWax;\nvec3 gLeafN;\nfloat gHaz;`)
     .replace("#include <map_fragment>", `
       if (dither(gl_FragCoord.xy) > uAlpha * vMisc.w) discard;
       // de haz o de envés: la cara que se ve, con el espejo de la hoja
@@ -251,7 +263,14 @@ function patchLeaf(shader: WebGLProgramParametersWithUniforms, U: LeafUniforms, 
       float a0 = textureLod(map, uvL, 0.0).a;
       leafTexel.a = clamp((a0 - 0.5) / max(fwidth(a0), 1e-4) + 0.5, 0.0, 1.0);
       diffuseColor *= leafTexel;
-      diffuseColor.rgb *= vTint;`)
+      diffuseColor.rgb *= vTint;
+      gHaz = haz ? 1.0 : 0.0;
+      // la cera: el envés (y algo el haz de las glaucas) se aclara hacia un gris azulado
+      float wax = uWax * (haz ? 0.35 : 1.0);
+      float lumC = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lumC * 1.15) + vec3(0.01, 0.02, 0.04), wax);
+      // el terciopelo es mate y más hondo de frente (el brillo se va al borde, abajo)
+      diffuseColor.rgb *= 1.0 - 0.25 * uSheen;`)
     .replace("#include <normal_fragment_maps>", `
       // la normal de la hoja (ya hacia quien mira) se mezcla con la de la copa: el follaje se
       // lee como masa (EZ-Tree, SpeedTree); con tope, y nunca de espaldas (Horizon Zero Dawn)
@@ -272,6 +291,17 @@ function patchLeaf(shader: WebGLProgramParametersWithUniforms, U: LeafUniforms, 
         reflectedLight.directDiffuse += light * saturate((nl + 0.35) / 1.35) * BRDF_Lambert(material.diffuseColor);
         vec3 through = material.diffuseColor * mix(vec3(1.0), uTransmit, 0.3);
         reflectedLight.directDiffuse += light * saturate(-tl) * vTrans * uTranslucency * BRDF_Lambert(through);
+        // el brillo: un reflejo del sol con la normal propia de la hoja, no la de la copa (el
+        // gomero y la Monstera brillan hoja por hoja); en el envés, poco
+        vec3 hv = normalize(uSun + geometryViewDir);
+        float nh = saturate(dot(gLeafN, hv));
+        float spec = uGloss * mix(0.25, 1.0, gHaz) * pow(nh, mix(10.0, 48.0, uGloss)) * (0.6 + 1.4 * uGloss);
+        reflectedLight.directSpecular += light * spec * 0.12 * step(0.0, nl);
+        // el terciopelo: los pelos devuelven la luz de costado, un borde claro donde la hoja se
+        // ve de canto
+        float nv = saturate(dot(gLeafN, geometryViewDir));
+        float rim = uSheen * pow(1.0 - nv, 2.0) * saturate(nl + 0.5);
+        reflectedLight.directDiffuse += light * rim * BRDF_Lambert(mix(material.diffuseColor, vec3(0.7), 0.45));
       }
       // el cielo: menos en el interior de la copa
       void RE_IndirectDiffuse_Leaf(const in vec3 irradiance, const in vec3 geometryPosition, const in vec3 geometryNormal,

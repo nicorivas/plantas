@@ -7,13 +7,15 @@
  * enrollada.
  */
 
-import { segmentHitsAny } from "../core/geom";
+import { segmentHitsAny3 } from "../core/geom";
+import type { Vec3 } from "../core/quat";
 import { gauss, range } from "../core/rng";
 import { type LeafName, type LeafSpec, resolveLeaf } from "../leaves/spec";
 import { type BendParams, DEFAULT_BEND } from "../physics/bend";
 import { DEFAULT_LEAF, type LeafParams } from "../physics/leaves";
 import { SkeletonBuilder } from "../skeleton";
-import { elastica, varied } from "./elastica";
+import { bladePose, elastica, fitAzimuth, planeDir, stemPlane, varied } from "./elastica";
+import { DIVERGENCE } from "./phyllotaxis";
 import { type ColorOverride, type GrowContext, type Grown, type Palette, type Pin, type Species, edgePoint } from "./types";
 
 export interface RosetteOptions {
@@ -66,6 +68,18 @@ export interface RosetteOptions {
   petioleWidth?: number;
   /** La hoja más nueva, todavía enrollada. */
   unfurl?: boolean;
+  /**
+   * Dónde sale cada hoja alrededor de la mata, en 3D: en espiral de 137,5° (por omisión),
+   * dística (un abanico en un plano casi de frente: calathea, Strelitzia) o decusada (pares
+   * cruzados: coleus).
+   */
+  phyllotaxis?: "spiral" | "distichous" | "decussate";
+  /** Cuánto gira cada lámina sobre su nervio hacia la luz y quien mira, de 0 a 1. Por omisión, 0,65. */
+  face?: number;
+  /** Todo en el plano de la página, como en 2D. */
+  flat?: boolean;
+  /** A qué profundidad nace sin macetero, en px desde la pared. Por omisión, la mitad de su ancho. */
+  depth?: number;
   colors?: ColorOverride;
   bend?: Partial<BendParams>;
   /** Cómo se mueven las hojas. */
@@ -77,6 +91,7 @@ export function rosette(o: RosetteOptions): Species {
   return {
     kind: "rosette",
     reach: (o.stem ?? 0) + (o.height ?? 120) + (o.size ?? 70) * 1.3 + 40,
+    depth: rosetteDepth(o),
     bend: { ...DEFAULT_BEND, bend: 0.32, sway: 3.2, swayTrunk: 1.5, damping: 0.3, stiffness: 1.4, ...o.bend },
     leaf: { ...DEFAULT_LEAF, flutter: 0.3, frequency: 7, ...o.leafMotion },
     look: (p: Palette) => ({
@@ -95,8 +110,13 @@ export function rosette(o: RosetteOptions): Species {
   };
 }
 
+/** A qué profundidad nace sin macetero: lo que se abre hacia atrás, con tope, para que la mata tenga fondo. */
+export function rosetteDepth(o: RosetteOptions): number {
+  return o.depth ?? (o.flat ? 16 : Math.round(Math.min(120, 0.3 * ((o.height ?? 120) + (o.size ?? 70)))));
+}
+
 /** Un brote de una mata: su raíz en la tierra, su tallo (si tiene) y la punta del tallo. */
-export interface RosetteShoot { off: number; root: number; top: number; trunk: number[] }
+export interface RosetteShoot { off: number; dz: number; root: number; top: number; trunk: number[] }
 
 /**
  * Hace crecer una roseta dentro de un esqueleto ajeno: así las especies que son una roseta
@@ -115,24 +135,31 @@ export function growRosette(o: RosetteOptions, ctx: GrowContext, b: SkeletonBuil
   const load = o.load ?? 0.6;
   const lift = o.lift ?? 0.15;
   const vary = o.vary ?? 0.3;
+  const face = o.face ?? 0.65;
   const r = ctx.rng;
   const { ux, uy } = ctx;
   const px = -uy, py = ux;
-  const up = Math.atan2(uy, ux);
   const A = ctx.anchor;
   const edgeLen = A ? (ctx.side % 2 === 0 ? A.w : A.h) : 0;
+  const flat = o.flat ?? false;
 
   // Los brotes: una planta en maceta es una mata, no un abanico que sale de un
-  // punto. Los brotes se reparten en el ancho de la tierra; de cada uno salen una o
-  // más hojas. Las especies de un solo tallo (pilea, banano, ficus) tienen un brote.
+  // punto. Los brotes se reparten en la tierra, a lo ancho y a lo hondo (la boca del macetero
+  // es un círculo); de cada uno salen una o más hojas. Las especies de un solo tallo (pilea,
+  // banano, ficus) tienen un brote.
   const nShoots = Math.max(1, Math.min(n, o.shoots ?? (stem > 0 ? 1 : n)));
   const clump = nShoots === 1 ? 0 : o.clump ?? Math.min(edgeLen > 0 ? edgeLen * 0.7 : Infinity, H * 0.35);
+  // hasta dónde se reparten en z: la mitad del ancho, sin pasar de la pared
+  const zr = flat ? 0 : Math.max(0, Math.min(clump * 0.4, ctx.z - 4));
   const shoots: RosetteShoot[] = [];
   for (let k = 0; k < nShoots; k++) {
     const off = nShoots === 1 ? 0 : (k / (nShoots - 1) - 0.5) * clump + gauss(r, clump * 0.06);
     const t = edgeLen > 0 ? Math.max(0, Math.min(1, ctx.at + off / edgeLen)) : ctx.at;
     const [bx, by] = A ? edgePoint(A, ctx.side, t, 0) : [ctx.x + px * off, ctx.y + py * off];
-    const root = b.node(bx, by, -1, 0, stem ? (o.stemWidth ?? 6) / 2 : 1.2);
+    const e = clump > 0 ? Math.min(1, Math.abs(off) / (clump / 2)) : 1;
+    const dz = zr * Math.sqrt(Math.max(0, 1 - e * e)) * range(r, -1, 1);
+    const bz = ctx.z + dz;
+    const root = b.node(bx, by, -1, 0, stem ? (o.stemWidth ?? 6) / 2 : 1.2, 0, bz);
     pins.push({ node: root, side: ctx.side, t, off: 0 });
     // el tallo, si hay: recto, con un leve vaivén, afinándose
     const trunk = [root];
@@ -140,19 +167,28 @@ export function growRosette(o: RosetteOptions, ctx: GrowContext, b: SkeletonBuil
       const segs = Math.max(2, Math.round(stem / 8));
       const w0 = (o.stemWidth ?? 6) / 2;
       const lean = gauss(r, 0.04) + (clump ? (off / clump) * 0.25 : 0);
+      const leanZ = flat ? 0 : gauss(r, 0.04) + (clump ? (dz / clump) * 0.25 : 0);
       for (let q = 1; q <= segs; q++) {
         const prev = trunk[q - 1];
         const f = q / segs;
         const x = bx + ux * stem * f + px * (lean * stem * f + Math.sin(f * 3) * 1.5);
         const y = by + uy * stem * f + py * (lean * stem * f + Math.sin(f * 3) * 1.5);
-        if (segmentHitsAny(b.x(prev), b.y(prev), x, y, ctx.solids, 1.5)) break;
-        trunk.push(b.node(x, y, prev, f * 0.3, w0 * (1 - 0.35 * f), 0));
+        const z = Math.max(4, bz + leanZ * stem * f);
+        if (segmentHitsAny3(b.x(prev), b.y(prev), b.z(prev), x, y, z, ctx.solids, 1.5)) break;
+        trunk.push(b.node(x, y, prev, f * 0.3, w0 * (1 - 0.35 * f), 0, z));
       }
     }
-    shoots.push({ off, root, top: trunk[trunk.length - 1], trunk });
+    shoots.push({ off, dz, root, top: trunk[trunk.length - 1], trunk });
   }
   // las hojas viejas, en los brotes de afuera; las nuevas, en los del centro
-  const order = shoots.map((_, k) => k).sort((a, c) => Math.abs(shoots[c].off) - Math.abs(shoots[a].off));
+  const order = shoots.map((_, k) => k).sort((a, c) => Math.hypot(shoots[c].off, shoots[c].dz) - Math.hypot(shoots[a].off, shoots[a].dz));
+
+  // hacia dónde mira cada hoja: arriba y adelante, el cuarto de cielo que la pared deja abierto
+  const toward: Vec3 = [ux * 0.5, uy * 0.5, 1];
+  // el azimut: en espiral (137,5° entre hojas) o en un abanico dístico, de plano casi de frente
+  const fan = o.phyllotaxis === "distichous";
+  const psi0 = fan ? gauss(r, 0.3) : r() * Math.PI * 2;
+  const step = o.phyllotaxis === "decussate" ? Math.PI / 2 : DIVERGENCE.golden;
 
   for (let k = 0; k < n; k++) {
     // k = 0 la más vieja; la última, la más nueva
@@ -164,49 +200,70 @@ export function growRosette(o: RosetteOptions, ctx: GrowContext, b: SkeletonBuil
     const from = o.along && trunk.length > 2
       ? trunk[Math.min(trunk.length - 1, Math.round((0.35 + 0.65 * (1 - age)) * (trunk.length - 1)))]
       : sh.top;
-    // casi derechos: se inclinan según dónde nacen y cuán viejos son, no más
-    const theta = (clump ? (sh.off / (clump / 2)) * spread * 0.3 : 0)
-      + side * spread * (0.12 + 0.6 * age) * range(r, 0.7, 1.15) + gauss(r, 0.04);
+    // casi derechos: se inclinan según dónde nacen y cuán viejos son, no más. En 2D eso es un
+    // ángulo en la página; en 3D, un vector en el plano horizontal (x, z): lo que se abre el
+    // brote hacia afuera de la mata más lo que se abre la hoja en su azimut
+    const own = spread * (0.12 + 0.6 * age) * range(r, 0.7, 1.15) + Math.abs(gauss(r, 0.04));
+    let psi: number;
+    if (flat) psi = side > 0 ? 0 : Math.PI;
+    else if (fan) psi = psi0 + (k % 2 === 0 ? 0 : Math.PI) + gauss(r, 0.12);
+    else if (o.phyllotaxis === "decussate") psi = psi0 + Math.floor(k / 2) * step + (k % 2) * Math.PI + gauss(r, 0.1);
+    else psi = psi0 + k * step + gauss(r, 0.15);
+    const half = clump > 0 ? clump / 2 : 1;
+    const hx = own * Math.cos(psi) + (clump ? (sh.off / half) * spread * 0.3 : 0);
+    const hz = own * Math.sin(psi) + (clump ? (sh.dz / half) * spread * 0.3 : 0);
+    const theta = Math.hypot(hx, hz);
+    psi = Math.atan2(hz, hx);
     // una cúpula: las nuevas, al centro, en tallos largos; las viejas, afuera, en
     // tallos cortos y abiertos, casi sobre el borde del macetero
     const P = (o.along ? H : H * range(r, 0.78, 1.05) * (1 - 0.48 * age)) * (unfurling ? 0.9 : 1);
     const segs = Math.max(3, Math.round(P / 9));
-    const outward = Math.sign(theta) || side;
     // la curva del pecíolo (elastica.ts): sale inclinado, se endereza en `settle` y cede
     // al peso de la lámina; las viejas, más abiertas, ceden más. Si se endereza, la base
     // sale más abierta, para que la hoja llegue igual de lejos
     const Lc = settle * (0.7 + 0.6 * age);
     const reachOf = Number.isFinite(Lc) ? Lc * (1 - Math.exp(-1 / Lc)) : 1;
     const curve = elastica(segs, varied({
-      lean: Math.min(1.35, Math.abs(theta) / reachOf), settle: Lc,
+      lean: Math.min(1.35, theta / reachOf), settle: Lc,
       // `sag` es lo que caería un tallo horizontal; un pecíolo de 20–40° carga la mitad de
       // brazo o menos: con ×3 el arco de las viejas queda como el de antes de la curva elástica
       sag: droop * (0.15 + 0.85 * age) * 3, load, taper: 0.4, lift, liftFrom: 0.5,
     }, r, vary));
-    let ang = up;
-    let node = from, x = b.x(from), y = b.y(from);
+    const ys = o.youngSize ?? 0.42;
+    const L = size * (ys + (1 - ys) * age) * range(r, 0.85, 1.1) * (unfurling ? 0.55 : 1);
+    // la lámina cuelga del extremo del pecíolo hacia el suelo, en el plano del pecíolo
+    const drop = unfurling ? gauss(r, 0.1) : hang * (0.5 + 0.5 * age) * range(r, 0.7, 1.2);
+    // lo que se aleja en horizontal (pecíolo y lámina): si eso pasa de la pared, el azimut se
+    // gira hacia el costado
+    let reach = L;
+    for (let q = 0; q < segs; q++) reach += Math.max(0, Math.sin(curve[q])) * (P / segs);
+    psi = fitAzimuth(psi, reach, b.z(from), 4);
+    const pl = stemPlane(ux, uy, psi);
+    let node = from, x = b.x(from), y = b.y(from), z = b.z(from);
     const birth0 = 0.1 + 0.7 * (1 - age) * range(r, 0.9, 1.05);
     const w0 = (o.petioleWidth ?? 1.8) / 2 * (0.7 + 0.3 * age);
     let made = 0;
     for (let q = 1; q <= segs; q++) {
       const t = q / segs;
-      ang = up + outward * curve[q - 1];
-      const nx = x + Math.cos(ang) * (P / segs), ny = y + Math.sin(ang) * (P / segs);
-      if (segmentHitsAny(x, y, nx, ny, ctx.solids, 1.5)) break;
-      node = b.node(nx, ny, node, Math.min(1, birth0 + 0.12 * t), w0 * (1 - 0.4 * t) + 0.3, 1);
-      x = nx; y = ny; made++;
+      const d = planeDir(pl, curve[q - 1]);
+      const nx = x + d[0] * (P / segs), ny = y + d[1] * (P / segs), nz = Math.max(4, z + d[2] * (P / segs));
+      if (segmentHitsAny3(x, y, z, nx, ny, nz, ctx.solids, 1.5)) break;
+      node = b.node(nx, ny, node, Math.min(1, birth0 + 0.12 * t), w0 * (1 - 0.4 * t) + 0.3, 1, nz);
+      x = nx; y = ny; z = nz; made++;
     }
     if (!made) continue;
-    // la lámina se abre hacia afuera desde el extremo del pecíolo
-    const tipDir = ang;
-    // el sentido de giro que lleva la dirección del pecíolo hacia el suelo
+    const phiEnd = curve[made - 1];
+    // en 2D: la lámina se abre girando hacia el suelo desde el extremo del pecíolo
+    const tipDir = Math.atan2(y - b.y(b.parentOf(node)), x - b.x(b.parentOf(node)));
     const towardDown = Math.sign(-uy * Math.cos(tipDir) + ux * Math.sin(tipDir)) || side;
-    const rel = towardDown * hang * (0.5 + 0.5 * age) * range(r, 0.7, 1.2);
-    const ys = o.youngSize ?? 0.42;
-    const L = size * (ys + (1 - ys) * age) * range(r, 0.85, 1.1) * (unfurling ? 0.55 : 1);
     const maturity = unfurling ? 0 : Math.max(0, Math.min(1, (o.maturity ?? 0.8) * (0.2 + 1.0 * age) + gauss(r, 0.08)));
     const arch = unfurling ? 0 : towardDown * (o.arch ?? 0.3) * (0.4 + 0.6 * age) * range(r, 0.8, 1.2);
-    b.leaf(node, unfurling ? gauss(r, 0.1) : rel, L, unfurling ? 0.2 : range(r, 0.9, 1.1), Math.floor(r() * 4), Math.min(1, birth0 + 0.15), age, maturity, arch);
+    const leaf = b.leaf(node, towardDown * drop, L, unfurling ? 0.2 : range(r, 0.9, 1.1), Math.floor(r() * 4), Math.min(1, birth0 + 0.15), age, maturity, arch);
+    if (flat) continue;
+    // en 3D: la punta en el plano del pecíolo, `drop` más abajo; el haz al cielo, girado sobre
+    // el nervio hacia la luz y quien mira (más las nuevas, que todavía se orientan)
+    const [tip, nrm] = bladePose(pl, Math.min(Math.PI * 0.97, phiEnd + drop), toward, face * (0.7 + 0.5 * (1 - age)), 1.1, gauss(r, 0.18));
+    b.leafPose(leaf, tip, nrm);
   }
   return shoots;
 }
@@ -219,7 +276,7 @@ type Preset = Partial<Omit<RosetteOptions, "leaf">> & { leaf?: LeafSpec | LeafNa
  * quedaban como rayos rectos en V (se vio en la landing).
  */
 export const monstera = (o: Preset = {}) =>
-  rosette({ leaf: "monstera", count: 9, shoots: 4, height: 230, size: 100, spread: 0.65, droop: 0.3, hang: 0.8, maturity: 0.9, petioleWidth: 2.4, unfurl: true, lift: 0.25, ...o });
+  rosette({ leaf: "monstera", count: 12, shoots: 5, height: 200, size: 118, spread: 0.65, droop: 0.3, hang: 0.8, maturity: 0.9, petioleWidth: 2.4, unfurl: true, lift: 0.25, ...o });
 
 /** Alocasia: pecíolos que salen abiertos y se enderezan (un codo abajo), láminas en flecha que cuelgan con la punta hacia abajo. */
 export const alocasia = (o: Preset = {}) =>
@@ -227,7 +284,7 @@ export const alocasia = (o: Preset = {}) =>
 
 /** Calathea: hojas dibujadas, de envés morado, que se abren desde el centro. */
 export const calathea = (o: Preset = {}) =>
-  rosette({ leaf: "calathea", count: 16, height: 125, size: 70, youngSize: 0.7, spread: 0.6, droop: 0.12, hang: 0.75, arch: 0.35, petioleWidth: 1.4, ...o });
+  rosette({ leaf: "calathea", phyllotaxis: "distichous", count: 16, height: 125, size: 70, youngSize: 0.7, spread: 0.6, droop: 0.12, hang: 0.75, arch: 0.35, petioleWidth: 1.4, ...o });
 
 /** Banano: un pseudotallo y hojas enormes que se arquean y se rasgan. */
 export const banana = (o: Preset = {}) =>
@@ -252,7 +309,7 @@ export const fittonia = (o: Preset = {}) =>
 
 /** Maranta: hojas que se abren casi horizontales, con la llama clara y las venas rojas. */
 export const maranta = (o: Preset = {}) =>
-  rosette({ leaf: "maranta", count: 11, shoots: 5, height: 70, size: 58, youngSize: 0.65, spread: 1.0, droop: 0.5, hang: 1.05, arch: 0.15, petioleWidth: 1.1, ...o });
+  rosette({ leaf: "maranta", phyllotaxis: "distichous", count: 11, shoots: 5, height: 70, size: 58, youngSize: 0.65, spread: 1.0, droop: 0.5, hang: 1.05, arch: 0.15, petioleWidth: 1.1, ...o });
 
 /** Anthurium clarinervium: pocas hojas de terciopelo que cuelgan casi verticales de pecíolos erguidos. */
 export const anthurium = (o: Preset = {}) =>
@@ -276,7 +333,7 @@ export const peperomia = (o: Preset = {}) =>
 
 /** Coleus: un tallo con hojas opuestas a lo largo, chartreuse y magenta. */
 export const coleus = (o: Preset = {}) =>
-  rosette({ leaf: "coleus", count: 12, along: true, stem: 110, stemWidth: 3.5, greenStem: true, height: 14, size: 46, spread: 1.3, droop: 0.25, hang: 0.5, petioleWidth: 1.2, ...o });
+  rosette({ leaf: "coleus", phyllotaxis: "decussate", count: 12, along: true, stem: 110, stemWidth: 3.5, greenStem: true, height: 14, size: 46, spread: 1.3, droop: 0.25, hang: 0.5, petioleWidth: 1.2, ...o });
 
 /** Syngonium: flechas verdes con crema en las venas, en una mata. */
 export const syngonium = (o: Preset = {}) =>
