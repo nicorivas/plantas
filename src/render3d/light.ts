@@ -14,8 +14,17 @@ import { mix } from "../core/color";
 import type { Palette } from "../species/types";
 
 export interface SceneLight {
-  /** Hacia el sol, unitario, en coordenadas de página. */
+  /**
+   * Hacia el sol que sombrea, unitario, en coordenadas de página: de arriba a la izquierda y de
+   * costado, para que la copa se lea como un volumen con un lado claro y otro oscuro.
+   */
   toSun: [number, number, number];
+  /**
+   * Hacia el sol que da la sombra en la pared: más de frente, para que la sombra caiga cerca de
+   * lo que la da (corrida −z·(x, y)/z). Con un solo sol, o la copa sale plana (de frente) o la
+   * sombra se va lejos (de costado): por eso son dos (referencias/render-3d.md §1).
+   */
+  toShadow: [number, number, number];
   sun: string;
   sunIntensity: number;
   sky: string;
@@ -49,10 +58,13 @@ export function sceneLight(p: Palette): SceneLight {
   const dark = p.name === "mocha" || (p.name !== "latte" && lum(p.leaves[0] ?? "#888888") > 0.35);
   const C = dark ? MOCHA : LATTE;
   return {
-    // de arriba a la izquierda y de frente: una sombra que cae abajo a la derecha, corta
-    toSun: normalize([-0.3, -0.45, 0.84]),
+    // el sombreado, de arriba a la izquierda y de costado; la sombra, más de frente: cae abajo
+    // a la derecha y corta
+    toSun: normalize([-0.5, -0.62, 0.6]),
+    toShadow: normalize([-0.3, -0.45, 0.84]),
     sun: mix("#ffffff", C.rosewater, dark ? 0.12 : 0.08),
-    sunIntensity: dark ? 3.3 : 2.9,
+    // con el sol de costado, una hoja de frente recibe menos (n·L 0,6 en vez de 0,84): algo más fuerte
+    sunIntensity: dark ? 3.7 : 3.2,
     sky: mix("#ffffff", C.sky, dark ? 0.22 : 0.12),
     ground: mix(mix("#ffffff", C.base, 0.55), C.green, 0.15),
     hemiIntensity: dark ? 2.5 : 2.1,

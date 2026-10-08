@@ -132,7 +132,16 @@ export class DomWorld {
     this.dirty = true;
   }
 
-  /** Relee scroll, viewport y cada caja. Se llama una vez por cuadro. */
+  /**
+   * Solo el scroll: para un cuadro que no avanzó la física (una pantalla de 120 Hz con pasos de
+   * 1/60 s dibuja la mitad de sus cuadros sin `update`), así el dibujo calza con la página.
+   */
+  syncScroll() {
+    this.scrollX = window.scrollX;
+    this.scrollY = window.scrollY;
+  }
+
+  /** Relee scroll, viewport y cada caja. Se llama en cada paso de la física. */
   update() {
     if (this.dirty) this.select();
     const de = document.documentElement;

@@ -80,8 +80,8 @@ maceteros están en `ARQUITECTURA-3D.md`; el detalle, en `informes/2026-10-08-3d
 | Qué | Cómo |
 |---|---|
 | Lienzo | Uno, WebGL2, fijo y transparente sobre la página, sin puntero. Cámara ortográfica de frente, alineada a la página y movida con el scroll en el mismo cuadro |
-| Luz | Un sol de arriba a la izquierda y algo de frente, más cielo y suelo, con colores de la paleta (mocha, latte). El lado del sol de la copa más claro, el interior y el fondo más oscuros, las hojas translúcidas a contraluz |
-| Sombras | La planta da sombra en la pared y en la cara de adelante de las tarjetas que flotan; una tarjeta que flota da sombra en la pared y tapa lo que pasa detrás de ella |
+| Luz | Un sol de arriba a la izquierda y de costado para el sombreado y otro más de frente para la sombra (que caiga cerca), más cielo y suelo, con colores de la paleta (mocha, latte). El lado del sol de la copa más claro, el interior y el fondo más oscuros, las hojas translúcidas a contraluz |
+| Sombras | La planta da sombra en la pared y en la cara de adelante de las tarjetas que flotan, nunca sobre un sólido pegado a la pared (su texto queda limpio); una tarjeta que flota da sombra en la pared y tapa lo que pasa detrás de ella |
 | Ramas | Tubos con el grosor de cada nodo que siguen la física (la pose de cada nodo va a una textura), con la corteza de cada especie como textura y relieve, y el pie ensanchado |
 | Hojas | Las del genoma, pintadas una vez a un atlas por planta (de haz y de envés) y dibujadas con instancias: dobladas por el nervio, curvadas, cada una con la orientación que le da la física; las agujas, como cintas. Las flores, en el mismo atlas |
 | Hojas que caen | Con la orientación de la física, girando en 3D, secándose al apoyarse |

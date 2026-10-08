@@ -18,7 +18,7 @@ que flota con un árbol que pasa por detrás) y `src/render3d/`, que se lee en e
 | Coordenadas | Las de página: x →, y ↓, z hacia quien mira; la pared en z = 0. El modelo, la física y **todo lo que se arma para el 3D** usan estas. Nadie da vuelta la y a mano |
 | La vuelta de la y | Un solo lugar: `Renderer3D.root`, un `Group` con `scale.y = −1` que contiene todo lo de la escena. three ve el determinante negativo e invierte el giro de las caras solo, así que una malla armada en coordenadas de página, con sus caras hacia afuera en esas coordenadas, se ve bien |
 | Cámara | `OrthographicCamera` de frente, del tamaño de la ventana, en (scrollX + w/2, −(scrollY + h/2), 2000). Se mueve en `draw()`, en el mismo cuadro en que `DomWorld.update()` leyó las cajas: no hay retraso con el scroll |
-| Luces | Fuera de `root` (en el mundo de three, y hacia arriba): `toSun` de la paleta se pasa como (x, −y, z) |
+| Luces | Fuera de `root` (en el mundo de three, y hacia arriba): las direcciones de la paleta se pasan como (x, −y, z). Hay dos soles (§6): el `DirectionalLight` de three da la sombra (`toShadow`); el sombreado de todo lo que se dibuja usa `toSun`, en la uniforme compartida `SUN_DIR` |
 | Lienzo | Uno, fijo, transparente (`alpha`, `premultipliedAlpha`), `pointer-events: none`, el `zIndex` del jardín, DPR ≤ 2, MSAA |
 | Contenido | Ninguna parte de una planta queda delante de un sólido: eso lo garantiza la física (`penetration()` = 0), no el dibujo. **El dibujo no puede agrandar nada respecto de lo que la física probó** (una hoja que se dibuja más ancha que sus sondas taparía texto) |
 
@@ -34,14 +34,17 @@ interface Frame {
   plants: readonly { view: PlantView; ghost: PlantView | null; pot: PotView | null }[]; // solo las que se ven
   falling: FallingLeaves;
   palette: Palette; time: number; style: Style;
+  keep?: ReadonlySet<object>;        // los esqueletos y maceteros de todas las plantas vivas, se vean o no
 }
 ```
 
 En cada cuadro el renderizador: ajusta la luz si cambió la paleta, mueve la cámara, arma (la
 primera vez) o actualiza las partes de cada planta, las macetas, las hojas que caen y las
 tarjetas que flotan, ciñe la cámara de sombras y dibuja. Lo que nadie sabe dibujar en 3D va al
-dibujo 2D en un lienzo encima (§5). Una parte que no se usa en 180 cuadros se desarma
-(`dispose`): una planta que volvió a crecer deja su malla vieja.
+dibujo 2D en un lienzo encima (§5). Una parte que no se usa en 180 cuadros y no está en `keep`
+se desarma (`dispose`): una planta que volvió a crecer deja su malla vieja. Una planta viva que
+salió de la ventana se conserva (armarla de nuevo al volver con el scroll costaba un cuadro de
+14 ms). Las plantas a menos de 200 px de la ventana también se dibujan: su sombra entra.
 
 `stats()` agrega `renderer`, `gpuMs` (consulta de tiempo de GPU, `EXT_disjoint_timer_query_webgl2`,
 −1 si no hay), `drawCalls` (con la pasada de sombras) y `fallback` (plantas dibujadas en 2D).
@@ -78,6 +81,44 @@ copa, 0,3 en hojas grandes que se leen solas, 0 carnosas). `leafLook3D(spec, cro
 da lo de omisión desde el genoma; quien usa la librería lo cambia por planta con
 `new Garden({ look3D: (view) => ({ fold: 0.1 }) })`. Una tabla por genoma es de la tanda B (el
 lugar natural es un campo opcional en `LeafSpec`, leído por `leafLook3D`).
+
+### Portar una especie, paso a paso
+
+Lo que hay que saber del modelo (está repartido en `README.md` «En 3D: el modelo» y en
+`informes/2026-10-08-3d/modelo/informe.md`; aquí, junto):
+
+1. **Dónde nace.** `ctx.z` es la profundidad de la base, ya contada desde la cara de atrás del
+   ancla (`ctx.anchor.back`, 0 si no flota). La da la ubicación (`z`), si no `Species.depth`, si no
+   `DEFAULT_Z` (16 px); en un macetero, el eje del macetero. `new SkeletonBuilder(ctx.z)` y z por
+   nodo en `b.node(x, y, parent, birth, radius, tone, z)`. **Nada detrás de la pared** (z ≥ 0) y el
+   fondo proporcional al ancho de la planta (el árbol: 0,6 del ancho, tope de 180 px de medio fondo).
+2. **Chocar al crecer, en 3D.** Con `ctx.solids` (prismas con `back`) y las de `core/geom.ts`:
+   `segmentHitsAny3`, `insideAny3`, `exit3`, `pushOut3`. Las de 2D (`segmentHitsAny`, …) tratan una
+   tarjeta que flota como si llegara a la pared: con ellas nada pasa por detrás.
+3. **La física decide sola.** Si algún tramo en reposo tiene componente z, la planta entera va por
+   el doblado de dos grados (~2 veces el costo por nodo: 0,22 µs por nodo y paso); si todo está en
+   un plano, por el camino de 2D. La colisión del doblado usa `min(radio, 3) + 0,5` por nodo: **un
+   tubo más grueso que eso puede entrar en un sólido sin que `penetration()` lo vea** (en el gigante,
+   6 px del tronco de r = 49). Una especie de tallos gruesos cerca del contenido lo tiene que mirar.
+4. **Hojas con orientación.** `const k = b.leaf(...)` y `b.leafPose(k, tip, normal)`, unitarios y
+   perpendiculares, la normal desde el haz. Para elegirlos: `branchDir`, `aimLeaf`, `LEAF_ANGLES` y
+   `DIVERGENCE` de `species/phyllotaxis.ts` (los usa `foliate` en `tree.ts`). Sin `leafPose`, la hoja
+   queda de frente en el plano de su planta.
+5. **Copa.** Si la especie es una masa (un arbusto, una mata densa), que llene `skeleton.crown`:
+   de ahí salen las normales esféricas, el interior oscuro y el sol a través de la copa.
+6. **Aspecto.** `LeafLook3D` (abajo): hoy sale de tres rasgos del genoma; la tabla por genoma es
+   de la tanda B.
+7. **Cuánta hoja.** El 3D solo se ve más real que el 2D cuando el follaje es una masa. Con poca
+   hoja la luz no tiene qué modelar: el roble de `comparar.html` con `leafSize` 10 cubría el 30 %
+   de la elipse de su copa y se veía igual que en 2D; con 18, el 48 %, y ahí se lee el lado del sol,
+   el interior y la sombra (`informes/2026-10-08-3d/revision-base/revision.md`). Medir la cobertura
+   con `medir/` del renderizador y mirarla de frente y de costado.
+8. **Pruebas.** Las de `test/tres-d.test.ts` son el molde: la planta delante de la pared, con
+   fondo, dentro de su volumen; nada dentro de un prisma; si pasa por detrás de una tarjeta que
+   flota, más de N nodos detrás y 0 dentro.
+9. **Mirar.** `lab.html?especie=…&renderer=3d` (y `&renderer=2d`, que tiene que seguir dibujando),
+   `&lado=1` para verla de costado, `comparar.html?especie=…` en los dos temas, y `penetration()` en
+   0 quieta y con scroll.
 
 ## 4. Lo que dibuja el 3D de omisión
 
@@ -201,19 +242,33 @@ acepta su `finish` y pinta una textura sobre las mismas uv.
 
 ## 6. Luz, sombras y tarjetas que flotan
 
-- **La luz** (`light.ts`, `sceneLight(palette)`): sol direccional hacia `toSun` = (−0,30; −0,45;
-  0,84) normalizado (arriba a la izquierda y de frente), hemisferio cielo/suelo, colores mezclados
+- **La luz** (`light.ts`, `sceneLight(palette)`): dos soles. El que sombrea, hacia `toSun` =
+  (−0,50; −0,62; 0,60) normalizado (arriba a la izquierda y de costado), y el que da la sombra,
+  hacia `toShadow` = (−0,30; −0,45; 0,84) (más de frente: la sombra de una copa a 300 px de la pared
+  cae a ~190 px, no a 400). Con uno solo, o la copa sale plana o la sombra se va lejos
+  (`referencias/render-3d.md` §1). En three hay un solo `DirectionalLight`, en `toShadow`, que trae
+  su color ya multiplicado por el mapa de sombras; los materiales de las plantas y los maceteros
+  calculan n·L con `SUN_DIR` (`materials.ts`), la uniforme compartida con `toSun`. **Un dibujo nuevo
+  con un `MeshLambertMaterial` lo pasa por `withSun(material)`**: si no, lo sombrea el sol de la
+  sombra y queda más plano que lo que crece en él. Más el hemisferio cielo/suelo, colores mezclados
   de Catppuccin. Lambert de three (salida = albedo/π · luz): sin copa que la tape, una hoja de
-  frente al sol devuelve 1,7 veces su color de paleta en mocha y 1,5 en latte, una de frente a quien
-  mira 1,5 y 1,4, una que mira al suelo 0,45 y 0,6; dentro de la copa, el cielo y el sol que le
-  llegan (`aMisc`) bajan eso hasta la mitad. Se calibró midiendo contra el 2D (el verde medio de
-  la copa queda algo más oscuro que el del 2D, que pinta una mitad clara en cada hoja).
-  `irradiance()` hace la cuenta en la CPU. Sin tone mapping, salida sRGB.
+  frente al sol devuelve 1,9 veces su color de paleta en mocha y 1,6 en latte, una de frente a quien
+  mira 1,3 y 1,2, una que mira al suelo 0,45 y 0,6; el lado de arriba a la izquierda de una esfera,
+  3,3 y 2,3 veces el de abajo a la derecha. Dentro de la copa, el cielo y el sol que le llegan
+  (`aMisc`, con `toSun`) bajan eso hasta la mitad. `irradiance()` hace la cuenta en la CPU. Sin tone
+  mapping, salida sRGB.
 - **Sombras**: un `DirectionalLight` con mapa de 2048² (`shadowMap` del jardín), PCF de radio 3.
   Su cámara se ciñe a la ventana (con 160 px de margen) y a lo más adelante de las plantas, de tamaño
   fijo por ventana y centrada en la grilla de texeles: no tiembla con el scroll.
 - **La pared** es un plano en z = 0 con `ShadowMaterial` (opacidad 0,34 en mocha, 0,17 en latte;
   el color, el fondo oscurecido) que sigue a la cámara.
+- **La sombra no cae sobre el contenido.** Cada sólido pegado a la pared (`data-solid`, cada letra
+  de `data-letters`; no los maceteros) pone un rectángulo medio px delante de la pared que solo
+  escribe profundidad (`maskQuads`, una malla para todos): ahí la pared no dibuja sombra. Un sólido
+  es un prisma hasta quien mira y ninguna planta está delante de él; una sombra sobre su texto diría
+  lo contrario. Lo que no es sólido (un párrafo sin `data-solid`) sí la recibe. Debajo de un sólido
+  la sombra sigue cayendo (una hoja apoyada en el suelo de la demo da sombra bajo él): con prismas
+  infinitos, la sombra «física» sería la del sólido entero, y los sólidos no dan sombra.
 - **Una tarjeta que flota** (`data-depth`) agrega dos planos: uno en su cara de atrás que solo
   escribe profundidad (`colorWrite: false`, `renderOrder −1`) y da sombra en la pared
   (`shadowSide: DoubleSide`, si no three dibuja la cara de atrás del plano y no se ve); lo que pasa
@@ -251,3 +306,10 @@ acepta su `finish` y pinta una textura sobre las mismas uv.
 - Perder el contexto WebGL no se recupera (el jardín deja de dibujar).
 - `three` va dentro de `dist/plantas.js` (1.040 kB, 266 kB comprimido): la página publicada
   necesita un archivo solo. Para npm convendría dejarlo afuera (`external`) con una segunda salida.
+- **La masa del follaje, por especie.** Solo el roble se recalibró (`leafSize` 10 → 18) para que
+  `comparar.html` muestre lo que el 3D hace con una copa llena. Los otros árboles con hojas chicas
+  (abedul 8, quillay 8, peumo 9, haya 9) y `tree()` sin preset (`H/34`) siguen ralos: copas de
+  confeti en las que la luz no tiene masa que modelar. Es de la pista de árboles.
+- La sombra de una hoja apoyada en un sólido cae debajo de él (§6).
+- Los tubos gruesos pueden entrar en un sólido más de lo que la física ve (paso 3 de «Portar una
+  especie»).

@@ -33,7 +33,7 @@ const CYPRESS = leafSpec("elliptic", { name: "cypress", aspect: 0.5, curl: 0.1, 
 export const oak = preset({
   leafAngles: LEAF_ANGLES.oak,
   height: 360, crown: "spreading", width: 400, slender: 28, bole: 0.16, angles: [66, 24], scaffolds: 7,
-  droop: 0.75, upturn: 0.65, zigzag: 0.12, bark: "oak", leaf: "oak", leafSize: 10,
+  droop: 0.75, upturn: 0.65, zigzag: 0.12, bark: "oak", leaf: "oak", leafSize: 18,
 });
 
 /** Abedul (Betula pendula): esbelto, con líder casi hasta arriba, ramitas colgantes y corteza blanca. H/D 38. */

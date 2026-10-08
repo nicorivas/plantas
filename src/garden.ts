@@ -107,6 +107,8 @@ export class Garden {
   style: Style;
   private renderer: Renderer | null = null;
   private r3: Renderer3D | null = null;
+  /** Lo que el renderizador 3D no debe desarmar: lo de las plantas vivas, se vean o no. */
+  private keep = new Set<object>();
   private opts: GardenOptions;
   private time = 0;
   private acc = 0;
@@ -286,6 +288,8 @@ export class Garden {
     let n = 0;
     while (this.acc >= DT && n < 4) { this.tick(DT); this.acc -= DT; n++; }
     if (n === 4) this.acc = 0;
+    // sin paso de física, la cámara (o el lienzo 2D) igual va con el scroll de este cuadro
+    if (n === 0) this.world.syncScroll();
     this.draw();
     this.frameMs = performance.now() - t0;
   }
@@ -347,17 +351,23 @@ export class Garden {
   private draw3D() {
     const W = this.world, R = this.r3!;
     R.resize(W.viewW, W.viewH);
-    const plants = [];
+    const plants = [], keep = this.keep;
+    keep.clear();
     for (const p of this.plants) {
       const A = p.anchor;
       if (!p.view || !A || !A.alive || !A.visible) continue;
-      const b = p.bounds, m = 40;
+      keep.add(p.view.sk);
+      if (p.ghost) keep.add(p.ghost.sk);
+      const pv = p.potView();
+      if (pv) keep.add(pv.geom);
+      // el margen es el de la sombra: una copa a 300 px de la pared la corre ~160 px abajo
+      const b = p.bounds, m = 200;
       if (b.x > W.scrollX + W.viewW + m || b.x + b.w < W.scrollX - m || b.y > W.scrollY + W.viewH + m || b.y + b.h < W.scrollY - m) continue;
-      plants.push({ view: p.view, ghost: p.ghost, pot: p.potView() });
+      plants.push({ view: p.view, ghost: p.ghost, pot: pv });
     }
     R.draw({
       scrollX: W.scrollX, scrollY: W.scrollY, solids: W.solids, plants, falling: this.falling,
-      palette: this.palette, time: this.time, style: this.style,
+      palette: this.palette, time: this.time, style: this.style, keep,
     });
   }
 

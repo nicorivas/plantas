@@ -19,3 +19,7 @@ Cada agente agrega aquí su carpeta con su plan, su informe o su revisión.
 - `render/`: el renderizador 3D (tanda A, punto 3): `plan.md`, `informe.md` (qué se hizo, las
   decisiones, las medidas de CPU y GPU, lo que queda) y `capturas/`. Los contratos para las
   tandas siguientes, en `ARQUITECTURA-3D.md` en la raíz.
+- `revision-base/`: la revisión de la base con ojos nuevos (tanda A, punto 4): `revision.md`
+  (qué no cumplía, qué se arregló, qué queda y qué tiene que saber la tanda B), `capturas/` y
+  `medir/` (los scripts de las medidas: costo con scroll y penetración cuadro a cuadro, cobertura
+  de la copa, luz por cuadrante, tubos dentro de sólidos).

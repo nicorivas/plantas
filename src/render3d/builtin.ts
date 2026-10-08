@@ -8,6 +8,7 @@ import type { PotView } from "../plant";
 import { potColors } from "../pot";
 import type { Palette } from "../species/types";
 import { linearRGB } from "./light";
+import { withSun } from "./materials";
 import { PlantMesh } from "./plant3d";
 import { lathe, potBase, potProfile, potSides, type PotMeshData } from "./pots3d";
 import { type PotPart, registerPlantDrawer, registerPotDrawer } from "./registry";
@@ -27,7 +28,7 @@ function meshOf(D: PotMeshData, m: MeshLambertMaterial) {
 
 class PotMesh implements PotPart {
   readonly object = new Group();
-  private mat = new MeshLambertMaterial({ vertexColors: true });
+  private mat = withSun(new MeshLambertMaterial({ vertexColors: true }));
   /** Las cuerdas de un macetero colgado: del borde del elemento a tres puntos del borde. */
   private cords: LineSegments | null = null;
   constructor(pv: PotView, palette: Palette) {
@@ -43,7 +44,7 @@ class PotMesh implements PotPart {
     const B = potBase(g, c);
     if (B.saucer) this.object.add(meshOf(lathe(B.saucer, 40, rgb), this.mat));
     for (const L of B.legs) {
-      const leg = new Mesh(new CylinderGeometry(L.r, L.r * 0.8, L.h, 6), new MeshLambertMaterial({ color: L.col }));
+      const leg = new Mesh(new CylinderGeometry(L.r, L.r * 0.8, L.h, 6), withSun(new MeshLambertMaterial({ color: L.col })));
       leg.position.set(L.x, g.spec.height + L.h / 2, L.z);
       leg.castShadow = true; leg.frustumCulled = false;
       this.object.add(leg);

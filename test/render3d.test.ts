@@ -14,6 +14,7 @@ import { barkTile } from "../src/render3d/bark3d";
 import { buildLeafInstances, crownOf, leafLook3D, pathToSun, updateLeafInstances } from "../src/render3d/leaves3d";
 import { irradiance, linearRGB, sceneLight } from "../src/render3d/light";
 import { POSE_W, packPose, poseRows } from "../src/render3d/pose";
+import { maskQuads } from "../src/render3d/renderer3d";
 import { lathe, potBase, potProfile, potSides } from "../src/render3d/pots3d";
 import { registerBuiltins } from "../src/render3d/builtin";
 import { plantDrawersFor, registerPlantDrawer } from "../src/render3d/registry";
@@ -51,6 +52,21 @@ describe("la luz de la paleta", () => {
       expect(lit).toBeGreaterThan(1);
       expect(lit).toBeLessThan(2.2);
       expect(away).toBeLessThan(lit * 0.5);
+    }
+  });
+
+  it("el sol que sombrea viene más de costado que el que da la sombra: copa con volumen, sombra cerca", () => {
+    for (const p of [mocha, latte]) {
+      const L = sceneLight(p);
+      expect(Math.hypot(...L.toShadow)).toBeCloseTo(1, 6);
+      expect(L.toSun[2]).toBeLessThan(L.toShadow[2]);
+      // la sombra de una copa a 300 px de la pared cae a menos de 200 px
+      expect((300 * Math.hypot(L.toShadow[0], L.toShadow[1])) / L.toShadow[2]).toBeLessThan(200);
+      // una esfera: el lado de arriba a la izquierda, bastante más claro que el de abajo a la derecha
+      const s = Math.SQRT1_2, lit = irradiance(L, [-s, -s, 0]), dark = irradiance(L, [s, s, 0]);
+      const front = { ...L, toSun: L.toShadow };
+      expect(lit / dark).toBeGreaterThan(irradiance(front, [-s, -s, 0]) / irradiance(front, [s, s, 0]));
+      expect(lit / dark).toBeGreaterThan(2);
     }
   });
 
@@ -291,6 +307,25 @@ describe("la baldosa de corteza", () => {
         expect(m.pts[k]).toBeLessThan(2.5);
       }
     }
+  });
+});
+
+describe("la sombra no cae sobre el contenido", () => {
+  it("un cuadro por sólido pegado a la pared, ninguno por una tarjeta que flota ni por un macetero", () => {
+    const ref = {} as never;
+    const solids = [
+      { x: 10, y: 20, w: 100, h: 30, ref, glyph: -1 },
+      { x: 5, y: 5, w: 8, h: 12, ref, glyph: 3 },
+      { x: 0, y: 0, w: 50, h: 50, ref, glyph: -1, back: 60 },
+      { x: 0, y: 0, w: 40, h: 40, ref, glyph: -2 },
+    ];
+    const out = new Float32Array(12 * 4);
+    expect(maskQuads(solids, out)).toBe(2);
+    expect(Array.from(out.slice(0, 12))).toEqual([10, 20, 0.5, 110, 20, 0.5, 110, 50, 0.5, 10, 50, 0.5]);
+    // delante de la pared y detrás de toda planta: medio px
+    for (let k = 2; k < 24; k += 3) expect(out[k]).toBe(0.5);
+    // sin lugar, no escribe de más
+    expect(maskQuads(solids, new Float32Array(12))).toBe(1);
   });
 });
 

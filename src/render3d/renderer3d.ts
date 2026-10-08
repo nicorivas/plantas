@@ -14,7 +14,7 @@
  */
 
 import {
-  CanvasTexture, DirectionalLight, DoubleSide, Group, HemisphereLight, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicMaterial,
+  BufferAttribute, BufferGeometry, CanvasTexture, DirectionalLight, DoubleSide, Group, HemisphereLight, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicMaterial,
   OrthographicCamera, PCFShadowMap, PlaneGeometry, RepeatWrapping, SRGBColorSpace, Scene, ShadowMaterial, type Texture, Vector3,
   WebGLRenderer,
 } from "three";
@@ -31,6 +31,7 @@ import { barkTile, paintBarkTile } from "./bark3d";
 import { registerBuiltins } from "./builtin";
 import { type SceneLight, sceneLight } from "./light";
 import type { LeafLook3D } from "./leaves3d";
+import { SUN_DIR } from "./materials";
 import { PlantMesh } from "./plant3d";
 import { type BuildContext3D, type Part3D, type PotPart, plantDrawersFor, potDrawerFor } from "./registry";
 
@@ -50,6 +51,13 @@ export interface Frame {
   palette: Palette;
   time: number;
   style: Style;
+  /**
+   * Lo que sigue vivo aunque no se vea (los esqueletos y las geometrías de maceteros de todas las
+   * plantas del jardín): no se desarma. Sin esto, una planta que se fue de la ventana por más de
+   * 180 cuadros se desarma y, al volver con el scroll, se arma de nuevo (atlas, corteza y mallas:
+   * 14 ms el arce de la demo, un cuadro perdido).
+   */
+  keep?: ReadonlySet<object>;
 }
 
 export interface Renderer3DOptions {
@@ -98,6 +106,13 @@ export class Renderer3D {
   // un plano: en la pasada de sombras three dibuja la cara de atrás de lo que es de un lado
   private occluderMat = new MeshBasicMaterial({ colorWrite: false, depthWrite: true, shadowSide: DoubleSide });
   private cards: { front: Mesh; back: Mesh }[] = [];
+  /**
+   * Los sólidos pegados a la pared tapan la sombra: un rectángulo por sólido, justo delante de la
+   * pared, que solo escribe profundidad. Un sólido es un prisma hasta quien mira y ninguna planta
+   * está delante de él: una sombra sobre su texto diría lo contrario (y lo ensucia).
+   */
+  private mask = new Mesh(new BufferGeometry(), new MeshBasicMaterial({ colorWrite: false, depthWrite: true, side: DoubleSide }));
+  private maskCap = 0;
   private plants = new Map<Skeleton, PlantEntry>();
   private pots = new Map<object, PotEntry>();
   private barks = new Map<string, Texture>();
@@ -140,6 +155,9 @@ export class Renderer3D {
     this.wall.frustumCulled = false;
     this.wall.renderOrder = -2;
     this.root.add(this.wall);
+    this.mask.frustumCulled = false;
+    this.mask.renderOrder = -3;
+    this.root.add(this.mask);
     this.camera.position.set(0, 0, 2000);
     this.gpu = GpuTimer.create(R.getContext() as WebGL2RenderingContext);
     this.ctx = {
@@ -189,6 +207,7 @@ export class Renderer3D {
     this.wallMat.color.set(mix(L.page, "#000000", 0.85));
     this.cardMat.color.copy(this.wallMat.color);
     this.ctx.toSun = L.toSun;
+    SUN_DIR.value.set(L.toSun[0], -L.toSun[1], L.toSun[2]);
   }
 
   draw(f: Frame) {
@@ -228,6 +247,7 @@ export class Renderer3D {
     for (const e of this.pots.values()) if (e.idle++ > 0) e.part.object.visible = false;
     this.fallingLeaves(f.falling, f.palette);
     this.floatingCards(f.solids);
+    this.solidMask(f.solids);
     this.shadowCamera(f.scrollX, f.scrollY, zMax);
     const g = this.gpu;
     g?.begin();
@@ -235,7 +255,7 @@ export class Renderer3D {
     g?.end();
     this.info0 = { calls: R.info.render.calls, triangles: R.info.render.triangles, gpuMs: g?.last ?? -1, fallback: fallback.length };
     this.drawFallback(fallback, f);
-    this.collect();
+    this.collect(f.keep);
   }
 
   /** Las partes 3D de una planta, armadas la primera vez; null si nadie la sabe dibujar. */
@@ -315,6 +335,30 @@ export class Renderer3D {
     for (; k < this.cards.length; k++) this.cards[k].back.visible = this.cards[k].front.visible = false;
   }
 
+  /** Los rectángulos que tapan la sombra sobre los sólidos (`maskQuads`). */
+  private solidMask(solids: readonly Solid[]) {
+    let n = 0;
+    for (const s of solids) if (masks(s)) n++;
+    const g = this.mask.geometry;
+    if (n > this.maskCap) {
+      const cap = (this.maskCap = Math.max(64, n * 2));
+      const pos = new BufferAttribute(new Float32Array(cap * 12), 3);
+      pos.setUsage(35048); // DYNAMIC_DRAW
+      const idx = new Uint32Array(cap * 6);
+      for (let k = 0; k < cap; k++) idx.set([4 * k, 4 * k + 1, 4 * k + 2, 4 * k, 4 * k + 2, 4 * k + 3], 6 * k);
+      g.setAttribute("position", pos);
+      g.setIndex(new BufferAttribute(idx, 1));
+    }
+    const pos = g.getAttribute("position") as BufferAttribute | undefined;
+    if (!pos) { this.mask.visible = false; return; }
+    const k = maskQuads(solids, pos.array as Float32Array);
+    pos.clearUpdateRanges();
+    pos.addUpdateRange(0, k * 12);
+    pos.needsUpdate = true;
+    g.setDrawRange(0, k * 6);
+    this.mask.visible = k > 0;
+  }
+
   /**
    * La cámara del sol: ceñida a lo que se ve (la ventana, de la pared hasta lo más adelante de
    * las plantas), con su centro redondeado a un texel para que la sombra no tiemble con el scroll.
@@ -322,7 +366,7 @@ export class Renderer3D {
   private shadowCamera(sx: number, sy: number, zMax: number) {
     const L = this.light!, S = this.sun.shadow, cam = S.camera;
     const m = 160; // margen: lo que está fuera de la ventana también da sombra adentro
-    const d = new Vector3(L.toSun[0], -L.toSun[1], L.toSun[2]).normalize();
+    const d = new Vector3(L.toShadow[0], -L.toShadow[1], L.toShadow[2]).normalize();
     const center = new Vector3(sx + this.w / 2, -(sy + this.h / 2), zMax / 2);
     this.sun.position.copy(center).addScaledVector(d, 3000);
     this.sun.target.position.copy(center);
@@ -383,18 +427,39 @@ export class Renderer3D {
   }
 
   /** Desarma lo que hace rato no se usa (una planta que volvió a crecer, un macetero quitado). */
-  private collect() {
+  private collect(keep?: ReadonlySet<object>) {
     for (const [sk, e] of this.plants) {
-      if (e.idle < 180) continue;
+      if (e.idle < 180 || keep?.has(sk)) continue;
       for (const p of e.parts) p.dispose();
       this.plants.delete(sk);
     }
     for (const [k, e] of this.pots) {
-      if (e.idle < 180) continue;
+      if (e.idle < 180 || keep?.has(k)) continue;
       e.part.dispose();
       this.pots.delete(k);
     }
   }
+}
+
+/** Si un sólido tapa la sombra de la pared: los pegados a ella, salvo los maceteros (ya son cuerpos). */
+function masks(s: Solid) {
+  return !(s.back && s.back > 0) && s.glyph !== -2;
+}
+
+/**
+ * Un cuadro por sólido pegado a la pared, medio px delante de ella (página: x, y, z por vértice,
+ * cuatro vértices por cuadro): ninguna planta vive ahí dentro, sería penetración. Devuelve
+ * cuántos escribió. Puro, para probarlo sin WebGL.
+ */
+export function maskQuads(solids: readonly Solid[], out: Float32Array): number {
+  let k = 0;
+  for (const s of solids) {
+    if (!masks(s) || (k + 1) * 12 > out.length) continue;
+    const x0 = s.x, x1 = s.x + s.w, y0 = s.y, y1 = s.y + s.h, z = 0.5;
+    out.set([x0, y0, z, x1, y0, z, x1, y1, z, x0, y1, z], 12 * k);
+    k++;
+  }
+  return k;
 }
 
 function place(m: Mesh, b: Box, z: number) {

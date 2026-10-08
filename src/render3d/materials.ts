@@ -9,7 +9,7 @@
  */
 
 import {
-  Color, DoubleSide, FrontSide, MeshDepthMaterial, MeshLambertMaterial, RGBADepthPacking,
+  Color, DoubleSide, ShaderChunk, Vector3, FrontSide, MeshDepthMaterial, MeshLambertMaterial, RGBADepthPacking,
   type IUniform, type Texture, type WebGLProgramParametersWithUniforms,
 } from "three";
 import { POSE_GLSL } from "./pose";
@@ -25,6 +25,37 @@ const DITHER_GLSL = /* glsl */ `
 uniform float uAlpha;
 float dither(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 `;
+
+/**
+ * Hacia el sol que sombrea, en el espacio de la vista (el de three: y hacia arriba; la cámara no
+ * gira, así que es el del mundo). Compartida por todos los materiales: la luz de three trae la
+ * dirección del sol que da la sombra, más de frente, y su color ya con la sombra del mapa; el
+ * sombreado usa esta, más de costado (light.ts, `toSun` y `toShadow`).
+ */
+export const SUN_DIR: IUniform<Vector3> = { value: new Vector3(0, 0, 1) };
+
+/**
+ * Un `MeshLambertMaterial` cualquiera (un macetero, un cuerpo) sombreado con el mismo sol que las
+ * plantas. Sin esto lo ilumina el sol de la sombra, más de frente, y queda más plano que lo que
+ * crece en él. Lo usa quien registra un dibujo (ARQUITECTURA-3D.md §5).
+ */
+export function withSun<M extends MeshLambertMaterial>(m: M): M {
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (s, r) => {
+    prev.call(m, s, r);
+    s.uniforms.uSun = SUN_DIR;
+    s.fragmentShader = s.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform vec3 uSun;")
+      .replace("#include <lights_lambert_pars_fragment>", LAMBERT_SUN);
+  };
+  const key = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => key() + "|sol";
+  return m;
+}
+
+const LAMBERT_SUN = ShaderChunk.lights_lambert_pars_fragment.replace(
+  "dot( geometryNormal, directLight.direction )", "dot( geometryNormal, uSun )",
+);
 
 /* ─── ramas ─────────────────────────────────────────────────────────────────── */
 
@@ -65,7 +96,7 @@ export function branchUniforms(): BranchUniforms {
 }
 
 function patchBranch(shader: WebGLProgramParametersWithUniforms, U: BranchUniforms, depth: boolean) {
-  Object.assign(shader.uniforms, U);
+  Object.assign(shader.uniforms, U, { uSun: SUN_DIR });
   shader.vertexShader = shader.vertexShader
     .replace("#include <common>", `#include <common>\n${BRANCH_PARS}\nvec3 gPos;`)
     .replace("#include <begin_vertex>", depth
@@ -79,12 +110,12 @@ function patchBranch(shader: WebGLProgramParametersWithUniforms, U: BranchUnifor
         vBark = aGrow.z;
         vAO = aAO;`);
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\n${DITHER_GLSL}\nvarying vec3 vStem;\nvarying float vBark;\nvarying float vAO;`)
+      .replace("#include <common>", `#include <common>\n${DITHER_GLSL}\nuniform vec3 uSun;\nvarying vec3 vStem;\nvarying float vBark;\nvarying float vAO;`)
       // dentro de la copa una rama recibe menos cielo y menos sol (la tapan las hojas)
       .replace("#include <lights_lambert_pars_fragment>", `#include <lights_lambert_pars_fragment>
         void RE_Direct_Branch(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal,
             const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight) {
-          float nl = saturate(dot(geometryNormal, directLight.direction));
+          float nl = saturate(dot(geometryNormal, uSun));
           reflectedLight.directDiffuse += directLight.color * nl * vAO * BRDF_Lambert(material.diffuseColor);
         }
         void RE_IndirectDiffuse_Branch(const in vec3 irradiance, const in vec3 geometryPosition, const in vec3 geometryNormal,
@@ -192,7 +223,7 @@ export function leafUniforms(): LeafUniforms {
 }
 
 function patchLeaf(shader: WebGLProgramParametersWithUniforms, U: LeafUniforms, depth: boolean) {
-  Object.assign(shader.uniforms, U);
+  Object.assign(shader.uniforms, U, { uSun: SUN_DIR });
   const uv = `vMapUv = aCellF.xy + position.xy * aCellF.zw;`;
   shader.vertexShader = shader.vertexShader
     .replace("#include <common>", `#include <common>\n${LEAF_PARS}\nvec3 gPos;\n${depth ? "" : LEAF_VARYINGS + "uniform vec3 uCrownC; uniform vec3 uCrownR;"}`)
@@ -206,7 +237,7 @@ function patchLeaf(shader: WebGLProgramParametersWithUniforms, U: LeafUniforms, 
       // la normal de la copa en este punto: el gradiente del elipsoide (página → vista)
       vSphere = normalize(normalMatrix * normalize((gPos - uCrownC) / (uCrownR * uCrownR)));`);
   shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", `#include <common>\n${DITHER_GLSL}\n${LEAF_VARYINGS}\nuniform vec3 uTransmit;\nuniform float uTranslucency;\nvec3 gLeafN;`)
+    .replace("#include <common>", `#include <common>\n${DITHER_GLSL}\n${LEAF_VARYINGS}\nuniform vec3 uTransmit;\nuniform float uTranslucency;\nuniform vec3 uSun;\nvec3 gLeafN;`)
     .replace("#include <map_fragment>", `
       if (dither(gl_FragCoord.xy) > uAlpha * vMisc.w) discard;
       // de haz o de envés: la cara que se ve, con el espejo de la hoja
@@ -235,8 +266,8 @@ function patchLeaf(shader: WebGLProgramParametersWithUniforms, U: LeafUniforms, 
       void RE_Direct_Leaf(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal,
           const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight) {
         vec3 light = directLight.color * vMisc.y;
-        float nl = dot(geometryNormal, directLight.direction);
-        float tl = dot(gLeafN, directLight.direction);
+        float nl = dot(geometryNormal, uSun);
+        float tl = dot(gLeafN, uSun);
         // luz envolvente: una hoja de canto no queda dura (Valve 2006, a medias)
         reflectedLight.directDiffuse += light * saturate((nl + 0.35) / 1.35) * BRDF_Lambert(material.diffuseColor);
         vec3 through = material.diffuseColor * mix(vec3(1.0), uTransmit, 0.3);
