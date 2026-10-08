@@ -201,6 +201,9 @@ export class Plant {
       bend.setClearance(k, c);
       need.set(k, Math.max(need.get(k) ?? 0, c));
     }
+    // un racimo (species/twigs.ts) viaja rígido con su nodo: el nodo deja libre su esfera
+    const C = sk.clusters;
+    if (C) for (let c = 0; c < C.count; c++) bend.setClearance(C.node[c], C.radius[c]);
     for (let k = 0; k < this.pins.length; k++) {
       const c = need.get(this.pins[k]);
       if (c !== undefined && c > this.pinOff[k]) this.pinOff[k] = c;

@@ -13,6 +13,7 @@ import type { LeafSpec } from "../leaves/spec";
 import type { PlantView } from "../plant";
 import { type Crown, crownShell } from "../skeleton";
 import type { AtlasCell, Variants } from "./atlas";
+import { buildClusterInstances, clusterLeafCount, updateClusterInstances } from "./clusters";
 import { linearRGB } from "./light";
 
 /** Cómo es una hoja en el espacio, por genoma: lo que el atlas plano no dice. */
@@ -108,7 +109,8 @@ export interface BuildLeafOptions {
 /** Arma los datos fijos de las hojas y las flores de una planta. */
 export function buildLeafInstances(v: PlantView, o: BuildLeafOptions): LeafInstances {
   const S = v.sk.leaves, F = v.sk.flowers, M = v.leaves;
-  const nl = S.count, nf = F.count, n = nl + nf;
+  // los racimos (clusters.ts) van al final, después de las flores
+  const nl = S.count, nf = F.count, n = nl + nf + clusterLeafCount(v.sk);
   const I: LeafInstances = {
     count: n, leaves: nl, flowers: nf,
     base: new Float32Array(n * 4), tip: new Float32Array(n * 3), norm: new Float32Array(n * 3),
@@ -160,6 +162,7 @@ export function buildLeafInstances(v: PlantView, o: BuildLeafOptions): LeafInsta
     const k = F.node[j];
     shade(i, v.sk.x[k], v.sk.y[k], v.sk.z[k], 0);
   }
+  buildClusterInstances(I, v, o, nl + nf, put, shade);
   return I;
 }
 
@@ -192,4 +195,5 @@ export function updateLeafInstances(I: LeafInstances, v: PlantView, time: number
     I.tip[i3] = tx; I.tip[i3 + 1] = ty; I.tip[i3 + 2] = 0;
     I.norm[i3] = nx / ln; I.norm[i3 + 1] = ny / ln; I.norm[i3 + 2] = nz / ln;
   }
+  updateClusterInstances(I, v, I.leaves + I.flowers);
 }

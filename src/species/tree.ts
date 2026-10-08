@@ -7,17 +7,18 @@
  * adelante, cada una con la inclinación de su especie.
  */
 
-import { insideAny3, segmentHitsAny3, wrapAngle } from "../core/geom";
+import { type Box, insideAny3, segmentHitsAny3, wrapAngle } from "../core/geom";
 import { type Vec3, norm } from "../core/quat";
 import { type Rng, gauss, range } from "../core/rng";
 import { type BendParams, DEFAULT_BEND } from "../physics/bend";
 import { DEFAULT_LEAF, type LeafParams } from "../physics/leaves";
-import { SkeletonBuilder } from "../skeleton";
+import { type Crown, SkeletonBuilder, crownShell } from "../skeleton";
 import { mix } from "../core/color";
 import { type BarkName, type BarkSpec, barkLook, resolveBark } from "../render/bark";
 import { type Architecture, type CrownShape, type Frame, growScaffolds, sag, sowCrown, stemTones } from "./architecture";
 import { colonize, smooth, sowEllipse } from "./colonize";
 import { freeDistance, lightAt } from "./light";
+import { TwigBuilder, freeRadius, twigDir } from "./twigs";
 import { DIVERGENCE, LEAF_ANGLES, type LeafAim, aimLeaf, branchDir } from "./phyllotaxis";
 import { type LeafName, type LeafSpec, resolveLeaf } from "../leaves/spec";
 import { type BarkLook, type ColorOverride, type GrowContext, type Grown, type Palette, type Pin, type Species, edgePoint } from "./types";
@@ -99,6 +100,8 @@ export interface TreeOptions {
   leafAngles?: readonly [number, number];
   /** Divergencia entre hojas seguidas de una ramita, en grados: 137,5 en espiral, 180 en dos filas (haya). */
   phyllotaxis?: number;
+  /** Racimos de hojas al final de las ramas (solo los dibuja el 3D); `false`, sin racimos. */
+  clusters?: ClusterOptions | false;
 }
 
 /** La arquitectura por omisión de cada copa (referencias/arboles-y-tallos.md, §4). */
@@ -201,15 +204,21 @@ export function tree(o: TreeOptions = {}): Species {
       normalizeBirth(b, b0 + iters + (crown === "weeping" || o.pendulous ? 14 : 0));
       const spec = resolveLeaf(o.leaf, "elliptic");
       const center: Vec3 = [ctx.x - ctx.uy * lateral + ctx.ux * (crownBase + H) / 2, ctx.y + ctx.ux * lateral + ctx.uy * (crownBase + H) / 2, cz];
-      foliate(b, r, {
-        size: o.leafSize ?? Math.min(14, Math.max(7, H / 34)), foliage: o.foliage ?? 0.9, tones: 4,
+      const size = o.leafSize ?? Math.min(14, Math.max(7, H / 34));
+      const aim: LeafAim = {
+        up: [ctx.ux, ctx.uy, 0], front: 1, outWeight: 0.45, bend: 0.8,
+        angles: o.leafAngles ?? (spec.form === "needle" ? LEAF_ANGLES.spherical : LEAF_ANGLES.woody),
+      };
+      const crownE: Crown = { x: center[0], y: center[1], z: cz, rx: ra, ry: (H - crownBase) / 2, rz };
+      const first = foliate(b, r, {
+        size, foliage: o.foliage ?? 0.9, tones: 4, toneAt: crownTones(r, crownE),
         spec, blossoms: o.blossoms ?? 0, nearTip: o.clothed === true ? 60 : typeof o.clothed === "number" ? o.clothed : 32,
         tuft: spec.form === "needle" ? (o.tuft ?? 4) : 0,
-        aim: {
-          up: [ctx.ux, ctx.uy, 0], front: 1, outWeight: 0.45, bend: 0.8,
-          angles: o.leafAngles ?? (spec.form === "needle" ? LEAF_ANGLES.spherical : LEAF_ANGLES.woody),
-        },
-        center, divergence: ((o.phyllotaxis ?? 137.5) * Math.PI) / 180, height: H, base: [ctx.x, ctx.y], maxLeaves: 11000,
+        aim, center, divergence: ((o.phyllotaxis ?? 137.5) * Math.PI) / 180, height: H, base: [ctx.x, ctx.y], maxLeaves: 11000,
+      });
+      const twigs = o.clusters === false || spec.form === "needle" ? null : sprout(b, r, first, {
+        size, c: { ...CLUSTERS, phyllotaxis: o.phyllotaxis ?? CLUSTERS.phyllotaxis, ...o.clusters }, aim, crown: crownE,
+        height: H, base: [ctx.x, ctx.y], solids: ctx.solids, wall: wall + 1,
       });
 
       const skeleton = b.build({ radius: "leonardo", tipRadius: 1, leonardo: o.leonardo ?? 2.3 });
@@ -221,7 +230,8 @@ export function tree(o: TreeOptions = {}): Species {
       for (let i = 0; i < skeleton.count; i++) hn[i] = ((skeleton.x[i] - ctx.x) * ctx.ux + (skeleton.y[i] - ctx.y) * ctx.uy) / H;
       stemTones(skeleton.parent, skeleton.radius, skeleton.birth, skeleton.tone, hn, T, barkSpec.foot ?? 0, barkSpec.top ?? 0);
       skeleton.seed = Math.floor(r() * 4294967296);
-      skeleton.crown = { x: center[0], y: center[1], z: cz, rx: ra, ry: (H - crownBase) / 2, rz };
+      skeleton.crown = crownE;
+      if (twigs && twigs.count) skeleton.clusters = twigs.build();
       return { skeleton, pins: [{ node: 0, side: ctx.side, t: ctx.at, off: 0 }] };
     },
   };
@@ -467,6 +477,11 @@ interface FoliateOptions {
   center: Vec3;
   /** Divergencia entre hojas seguidas a lo largo de una ramita, en radianes. */
   divergence: number;
+  /**
+   * El tono de una hoja según dónde está (las de la copa: por su lado de sol o de sombra). Sin
+   * esto, uno al azar entre `tones`.
+   */
+  toneAt?: (x: number, y: number, z: number) => number;
   /** Alto de la planta y su base, para que las hojas de arriba sean más empinadas. */
   height: number;
   base: [number, number];
@@ -484,8 +499,10 @@ interface FoliateOptions {
  * la filotaxis (el n-ésimo nodo, n·δ), y se orienta hacia la luz con la inclinación de su
  * especie (`aimLeaf`). Las agujas salen en abanico alrededor del eje.
  */
-export function foliate(b: SkeletonBuilder, r: Rng, o: FoliateOptions) {
+export function foliate(b: SkeletonBuilder, r: Rng, o: FoliateOptions): Int32Array {
   const n = b.count;
+  // la primera hoja de cada nodo: los racimos toman de ella su forma y su color
+  const first = new Int32Array(n).fill(-1);
   const sub = new Int32Array(n).fill(1), kids = new Int32Array(n), depth = new Int32Array(n);
   for (let i = n - 1; i > 0; i--) {
     const p = b.parentOf(i);
@@ -524,7 +541,9 @@ export function foliate(b: SkeletonBuilder, r: Rng, o: FoliateOptions) {
       const pet = branchDir(H, beta, phi);
       // el ángulo en la página respecto de la rama: lo que usa quien todavía piensa en 2D
       const ang = wrapAngle(Math.atan2(pet[1], pet[0]) - Math.atan2(H[1], H[0]));
-      const k = b.leaf(i, ang, L, range(r, 0.85, 1.15), Math.floor(r() * o.tones), birth);
+      const tone = o.toneAt ? o.toneAt(X, Y, Z) : Math.floor(r() * o.tones);
+      const k = b.leaf(i, ang, L, range(r, 0.85, 1.15), tone, birth);
+      if (first[i] < 0) first[i] = k;
       if (needle) {
         // una aguja es una línea: su normal no importa, solo que sea perpendicular
         b.leafPose(k, pet, [-pet[1], pet[0], 0.3]);
@@ -555,4 +574,97 @@ export function foliate(b: SkeletonBuilder, r: Rng, o: FoliateOptions) {
     const m = narrow ? 1 : o.size >= 12 ? 1 + (r() < 0.75 ? 1 : 0) : 2 + (r() < 0.5 ? 1 : 0);
     for (let q = 0; q < m; q++) add(range(r, 0.5, 1.05), phi0 + q * o.divergence + gauss(r, 0.2), q ? 0.9 : 1);
   }
+  return first;
+}
+
+/** Los racimos de hojas de un árbol o un arbusto (`species/twigs.ts`). */
+export interface ClusterOptions {
+  /** Hojas por racimo, de a a b. */
+  leaves?: [number, number];
+  /** Largo de sus hojas, en fracción del de las hojas sueltas. */
+  size?: number;
+  /** Largo de la ramita, en largos de hoja. */
+  twig?: number;
+  /** Fracción de los nodos de la periferia que llevan racimo (las puntas, siempre). */
+  where?: number;
+  /** Solo en nodos con a lo más tantos descendientes: el final de las ramas. */
+  nearTip?: number;
+  /** Divergencia entre las hojas de la ramita, en grados (180: en dos filas, el haya). */
+  phyllotaxis?: number;
+}
+
+const CLUSTERS: Required<ClusterOptions> = { leaves: [5, 9], size: 0.8, twig: 0.9, where: 0.55, nearTip: 8, phyllotaxis: 137.5 };
+
+interface SproutOptions {
+  size: number;
+  c: Required<ClusterOptions>;
+  aim: LeafAim;
+  crown: Crown;
+  height: number;
+  base: [number, number];
+  solids: readonly Box[];
+  wall: number;
+}
+
+/**
+ * Racimos al final de las ramas: en cada punta y en parte de los nodos de cerca de las puntas,
+ * más en la periferia de la copa que adentro (allá está la luz). La ramita sigue a su rama
+ * levantada hacia la luz y hacia afuera; sus hojas toman la forma y el color de la hoja suelta
+ * de ese nodo (`first`, de `foliate`) o de uno cercano.
+ */
+export function sprout(b: SkeletonBuilder, r: Rng, first: Int32Array, o: SproutOptions): TwigBuilder {
+  const tb = new TwigBuilder();
+  const n = b.count, c = o.c;
+  const sub = new Int32Array(n).fill(1), kids = new Int32Array(n);
+  for (let i = n - 1; i > 0; i--) { const p = b.parentOf(i); if (p >= 0) { sub[p] += sub[i]; kids[p]++; } }
+  const up = o.aim.up, div = (c.phyllotaxis * Math.PI) / 180;
+  for (let i = 1; i < n; i++) {
+    const p = b.parentOf(i);
+    if (p < 0 || sub[i] > c.nearTip) continue;
+    const X = b.x(i), Y = b.y(i), Z = b.z(i);
+    const rr = crownShell(o.crown, X, Y, Z);
+    const tip = kids[i] === 0;
+    // adentro de la copa hay poca luz y pocas ramitas con hojas
+    const w = tip ? 0.35 + 0.65 * smoothstep(0.25, 0.6, rr) : c.where * smoothstep(0.35, 0.8, rr);
+    if (r() > w) continue;
+    let ref = first[i];
+    for (let k = p, d = 0; ref < 0 && k >= 0 && d < 6; k = b.parentOf(k), d++) ref = first[k];
+    if (ref < 0) continue;
+    const h = norm([X - b.x(p), Y - b.y(p), Z - b.z(p)]);
+    const out = norm([X - o.crown.x, Y - o.crown.y, Z - o.crown.z]);
+    const dir = twigDir(h, up, out, 0.35, 0.35);
+    const hn = ((X - o.base[0]) * up[0] + (Y - o.base[1]) * up[1]) / Math.max(1, o.height);
+    const aim: LeafAim = { ...o.aim, out, lean: (hn - 0.6) * 0.18 };
+    const m = Math.round(range(r, c.leaves[0], c.leaves[1]) * (tip ? 1.15 : 1));
+    const room = freeRadius(X, Y, Z, o.solids, o.wall) - 1.5;
+    tb.add(r, i, [X, Y, Z], dir, { leaves: m, size: o.size * c.size, twig: c.twig, divergence: div, petiole: [0.6, 1.05], aim },
+      Math.min(1, b.birthOf(i) + 0.08), ref, room);
+  }
+  return tb;
+}
+
+const smoothstep = (a: number, b: number, x: number) => {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/** Hacia el sol que sombrea, en coordenadas de página (render3d/light.ts `toSun`, con y hacia abajo). */
+const SUN_PAGE = norm([-0.5, -0.62, 0.6]);
+
+/**
+ * Los tonos de una copa por dónde está cada hoja, no al azar: los cuatro verdes de la paleta
+ * repartidos al azar hacían confeti (un turquesa junto a un verde limón). Una copa real es de un
+ * verde, más amarillo en la cáscara del lado del sol y más oscuro adentro y a la sombra; el resto
+ * lo pone la luz. Índices de la paleta: 0 verde, 1 turquesa, 2 verde amarillo, 3 verde oscuro.
+ */
+export function crownTones(r: Rng, c: Crown) {
+  const g = [0, 0, 0];
+  return (x: number, y: number, z: number) => {
+    const rr = crownShell(c, x, y, z, g);
+    const sun = g[0] * SUN_PAGE[0] + g[1] * SUN_PAGE[1] + g[2] * SUN_PAGE[2];
+    const u = r();
+    if (rr > 0.6 && sun > 0.25) return u < 0.45 ? 2 : u < 0.9 ? 0 : 1;
+    if (rr < 0.5 || sun < -0.3) return u < 0.55 ? 3 : u < 0.92 ? 0 : 1;
+    return u < 0.75 ? 0 : u < 0.88 ? 3 : u < 0.95 ? 2 : 1;
+  };
 }
