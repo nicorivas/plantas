@@ -65,6 +65,8 @@ export interface Renderer3DOptions {
   parent?: HTMLElement;
   /** Tamaño del mapa de sombras (texeles por lado). */
   shadowMap?: number;
+  /** Intensidad de la sombra sobre la pared y las tarjetas: 1 la de la paleta, 0 sin sombras (ni su pasada). */
+  shadow?: number;
   look3D?: (v: PlantView) => Partial<LeafLook3D> | undefined;
 }
 
@@ -139,13 +141,15 @@ export class Renderer3D {
     (opts.parent ?? document.body).appendChild(c);
     const R = (this.renderer = new WebGLRenderer({ canvas: c, alpha: true, antialias: true, premultipliedAlpha: true }));
     R.setClearColor(0x000000, 0);
-    R.shadowMap.enabled = true;
+    // sin sombras (`shadow: 0`) no hay pasada de sombras: la GPU se ahorra la mitad de las llamadas
+    const shade = Math.max(0, opts.shadow ?? 1);
+    R.shadowMap.enabled = shade > 0;
     R.shadowMap.type = PCFShadowMap;
     R.info.autoReset = false;
     this.root.scale.y = -1;
     this.scene.add(this.root, this.sun, this.sun.target, this.hemi);
     const S = this.sun.shadow, size = opts.shadowMap ?? 2048;
-    this.sun.castShadow = true;
+    this.sun.castShadow = shade > 0;
     S.mapSize.set(size, size);
     S.radius = 3;
     S.bias = -0.0004;
@@ -154,6 +158,7 @@ export class Renderer3D {
     this.wall.receiveShadow = true;
     this.wall.frustumCulled = false;
     this.wall.renderOrder = -2;
+    this.wall.visible = shade > 0;
     this.root.add(this.wall);
     this.mask.frustumCulled = false;
     this.mask.renderOrder = -3;
@@ -201,8 +206,9 @@ export class Renderer3D {
     this.hemi.color.set(L.sky);
     this.hemi.groundColor.set(L.ground);
     this.hemi.intensity = L.hemiIntensity;
-    this.wallMat.opacity = L.shadow;
-    this.cardMat.opacity = L.shadow * 0.9;
+    const k = Math.max(0, this.opts.shadow ?? 1);
+    this.wallMat.opacity = Math.min(1, L.shadow * k);
+    this.cardMat.opacity = Math.min(1, L.shadow * 0.9 * k);
     // la sombra no es negra: el tono del fondo, oscurecido (en un fondo claro, más cálida)
     this.wallMat.color.set(mix(L.page, "#000000", 0.85));
     this.cardMat.color.copy(this.wallMat.color);
@@ -247,7 +253,7 @@ export class Renderer3D {
     for (const e of this.pots.values()) if (e.idle++ > 0) e.part.object.visible = false;
     this.fallingLeaves(f.falling, f.palette);
     this.floatingCards(f.solids);
-    this.solidMask(f.solids);
+    this.solidMask(f.solids, shadowBelow(f.plants, f.solids, this.light!.toShadow));
     this.shadowCamera(f.scrollX, f.scrollY, zMax);
     const g = this.gpu;
     g?.begin();
@@ -336,9 +342,9 @@ export class Renderer3D {
   }
 
   /** Los rectángulos que tapan la sombra sobre los sólidos (`maskQuads`). */
-  private solidMask(solids: readonly Solid[]) {
+  private solidMask(solids: readonly Solid[], below: ReadonlyMap<Solid, number>) {
     let n = 0;
-    for (const s of solids) if (masks(s)) n++;
+    for (const s of solids) if (masks(s)) n += below.has(s) ? 2 : 1;
     const g = this.mask.geometry;
     if (n > this.maskCap) {
       const cap = (this.maskCap = Math.max(64, n * 2));
@@ -351,7 +357,8 @@ export class Renderer3D {
     }
     const pos = g.getAttribute("position") as BufferAttribute | undefined;
     if (!pos) { this.mask.visible = false; return; }
-    const k = maskQuads(solids, pos.array as Float32Array);
+    const d = this.light!.toShadow;
+    const k = maskQuads(solids, pos.array as Float32Array, below, [-d[0] / d[2], -d[1] / d[2]]);
     pos.clearUpdateRanges();
     pos.addUpdateRange(0, k * 12);
     pos.needsUpdate = true;
@@ -441,6 +448,34 @@ export class Renderer3D {
   }
 }
 
+/**
+ * Bajo cada sólido en que se apoyan plantas, cuánto de su sombra caería en la pared por debajo de
+ * él (en px de z: el largo del barrido de `maskQuads`). Con prismas que van hasta quien mira, el
+ * sólido le haría sombra a esa franja; sin esto, la sombra de un pasto sobre un suelo delgado se
+ * veía como una mancha bajo el suelo. Puro.
+ */
+export function shadowBelow(plants: Frame["plants"], solids: readonly Solid[], toShadow: readonly number[]): Map<Solid, number> {
+  const out = new Map<Solid, number>();
+  const ky = -toShadow[1] / toShadow[2];
+  for (const pf of plants) {
+    const v = pf.view, B = v.bend;
+    if (!B.n) continue;
+    // la base: el pie de la maceta o la raíz
+    const bx = pf.pot ? pf.pot.box.x + pf.pot.box.w / 2 : B.x[0], by = pf.pot ? pf.pot.box.y + pf.pot.box.h : B.y[0];
+    let s: Solid | null = null;
+    for (const q of solids) if (masks(q) && bx >= q.x - 2 && bx <= q.x + q.w + 2 && Math.abs(by - q.y) < 5) { s = q; break; }
+    if (!s) continue;
+    // lo más bajo que llega la sombra de lo que está sobre el sólido (más algo de hoja), bajo él;
+    // lo que cuelga por debajo (las guías de una enredadera) da su sombra donde cae
+    const bottom = s.y + s.h;
+    let reach = 0;
+    for (let i = 0; i < B.n; i++) if (B.y[i] <= s.y + 1) reach = Math.max(reach, B.y[i] + ky * (B.z[i] + 6) - bottom);
+    if (pf.pot) reach = Math.max(reach, by + ky * (pf.pot.z + pf.pot.box.w / 2) - bottom);
+    if (reach > 0) out.set(s, Math.max(out.get(s) ?? 0, reach / ky));
+  }
+  return out;
+}
+
 /** Si un sólido tapa la sombra de la pared: los pegados a ella, salvo los maceteros (ya son cuerpos). */
 function masks(s: Solid) {
   return !(s.back && s.back > 0) && s.glyph !== -2;
@@ -448,15 +483,23 @@ function masks(s: Solid) {
 
 /**
  * Un cuadro por sólido pegado a la pared, medio px delante de ella (página: x, y, z por vértice,
- * cuatro vértices por cuadro): ninguna planta vive ahí dentro, sería penetración. Devuelve
- * cuántos escribió. Puro, para probarlo sin WebGL.
+ * cuatro vértices por cuadro): ninguna planta vive ahí dentro, sería penetración. Y, bajo un sólido
+ * en que se apoyan plantas (`below`: cuánto z barre), el paralelogramo que barre su borde de abajo
+ * en la dirección de la sombra (`dir`: cuánto se corre la sombra en x e y por px de z): la franja de
+ * pared a la que el sólido, como prisma, le haría sombra. Devuelve cuántos escribió. Puro, para
+ * probarlo sin WebGL.
  */
-export function maskQuads(solids: readonly Solid[], out: Float32Array): number {
+export function maskQuads(solids: readonly Solid[], out: Float32Array, below?: ReadonlyMap<Solid, number>, dir: readonly [number, number] = [0, 0]): number {
   let k = 0;
   for (const s of solids) {
     if (!masks(s) || (k + 1) * 12 > out.length) continue;
     const x0 = s.x, x1 = s.x + s.w, y0 = s.y, y1 = s.y + s.h, z = 0.5;
     out.set([x0, y0, z, x1, y0, z, x1, y1, z, x0, y1, z], 12 * k);
+    k++;
+    const zb = below?.get(s) ?? 0;
+    if (zb <= 0 || (k + 1) * 12 > out.length) continue;
+    const dx = dir[0] * zb, dy = dir[1] * zb;
+    out.set([x0, y1, z, x1, y1, z, x1 + dx, y1 + dy, z, x0 + dx, y1 + dy, z], 12 * k);
     k++;
   }
   return k;

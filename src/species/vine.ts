@@ -13,7 +13,7 @@
  * de enfrente, como una hiedra que envuelve una repisa.
  */
 
-import { insideAny3, segmentHitsAny3 } from "../core/geom";
+import { insideAny, insideAny3, segmentHitsAny3 } from "../core/geom";
 import type { Vec3 } from "../core/quat";
 import { gauss, range } from "../core/rng";
 import { type BendParams, DEFAULT_BEND } from "../physics/bend";
@@ -52,6 +52,11 @@ export interface VineOptions {
   weave?: number;
   /** Cuánto se separan de la pared las guías que cuelgan, en fracción de su largo. Por omisión, 0,25. */
   depth?: number;
+  /**
+   * Trepar por la pared en vez de abrazar el borde: hasta cuántos px se aleja del ancla (hacia
+   * arriba si nace en su cara de arriba). Pasa por detrás de lo que flota y rodea lo demás.
+   */
+  climb?: number;
   autumn?: boolean;
   shed?: number;
   regrow?: number;
@@ -67,7 +72,7 @@ export function vine(o: VineOptions = {}): Species {
   const size = o.leafSize ?? (spec.name === "ivy" ? 9 : 14);
   return {
     kind: "vine",
-    reach: (o.strandLength ?? 70) * 1.6 + 40,
+    reach: Math.max((o.strandLength ?? 70) * 1.6 + 40, (o.climb ?? 0) * 1.1),
     // pegada a lo que abraza: entre la pared y el borde, apenas delante
     depth: 4,
     bend: { ...DEFAULT_BEND, bend: 0.9, sway: 3.2, swayTrunk: 2.2, damping: 0.18, stiffness: 1, ...o.bend },
@@ -95,6 +100,8 @@ export function vine(o: VineOptions = {}): Species {
       const same = (b: { x: number; y: number; w: number; h: number }) =>
         Math.abs(b.x - A.x) < 0.5 && Math.abs(b.y - A.y) < 0.5 && Math.abs(b.w - A.w) < 0.5 && Math.abs(b.h - A.h) < 0.5;
       const others = ctx.solids.filter((b) => !same(b));
+      // las tarjetas que flotan con hueco para pasar por detrás
+      const floatingAll = ctx.solids.filter((s) => (s.back ?? 0) > zLo + 8);
 
       // posición en el perímetro, recorrido en el sentido del reloj desde la esquina
       // de arriba a la izquierda
@@ -130,6 +137,84 @@ export function vine(o: VineOptions = {}): Species {
         b.leafPose(k, tip, normal);
         return k;
       };
+
+      /**
+       * Trepar por la pared (`climb`): la hiedra con sus raíces adventicias. Desde el borde del
+       * ancla salen de dos a cuatro guías hacia afuera (hacia arriba si nace en la cara de
+       * arriba), pegadas a la pared y clavadas a ella; serpentean, se ramifican y vuelven hacia
+       * la luz. Lo que flota delante (una tarjeta con `data-depth`) no las detiene: pasan por el
+       * hueco y reaparecen al otro lado. Lo que está pegado a la pared lo rodean, desviándose lo
+       * justo. Detrás de una tarjeta no echan hojas: ahí no les llega la luz.
+       */
+      const climbWall = (root: number, rx: number, ry: number) => {
+        const Hc = o.climb!;
+        const up = Math.atan2(ctx.uy, ctx.ux);
+        // pegadas a la pared: lo justo para que el tubo no la toque, con un vaivén mínimo
+        const zw = 1.6 + 1.2;
+        const floating = ctx.solids.filter((s) => (s.back ?? 0) > zw + 6);
+        const pad = 2 + size * 0.3;
+        // la inversa de edgePoint: el clavo de un punto cualquiera, relativo al ancla
+        const pinAt = (node: number, x: number, y: number) => {
+          const sd = ctx.side;
+          const t = sd % 2 === 0 ? (x - A.x) / W : (y - A.y) / H;
+          const off = sd === 0 ? A.y - y : sd === 1 ? x - (A.x + W) : sd === 2 ? y - (A.y + H) : A.x - x;
+          pins.push({ node, side: sd, t, off });
+        };
+        const bnd = ctx.bounds;
+        type Shoot = { from: number; x: number; y: number; a: number; len: number; width: number; birth: number; level: number };
+        const queue: Shoot[] = [];
+        const leaders = 3 + Math.floor(r() * 3);
+        for (let k = 0; k < leaders; k++) {
+          const a = up + (k / (leaders - 1) - 0.5) * 1.7 + gauss(r, 0.15);
+          queue.push({ from: root, x: rx, y: ry, a, len: Hc * range(r, 0.55, 1.05), width: 1.5, birth: 0, level: 0 });
+        }
+        while (queue.length) {
+          const s = queue.shift()!;
+          const n = Math.max(2, Math.round(s.len / step));
+          let { x, y, a } = s, z = zw, parent = s.from, side = r() < 0.5 ? 1 : -1, w = 0;
+          const ph = r() * 6.28;
+          for (let j = 1; j <= n; j++) {
+            const u = j / n;
+            // serpentea (un giro que cambia de a poco: curvas, no zigzag), y la luz la vuelve
+            // hacia arriba sin enderezarla
+            w = 0.82 * w + gauss(r, 0.05);
+            a += w + 0.045 * Math.sin(up - a);
+            const nz = zw + 0.6 * Math.sin(j * 0.4 + ph);
+            // desviarse lo justo de lo que está pegado a la pared; si no hay salida, se detiene
+            let ok = false, nx = x, ny = y;
+            for (let q = 0; q <= 12 && !ok; q++) {
+              const d = q === 0 ? 0 : Math.ceil(q / 2) * 0.13 * (q % 2 ? 1 : -1);
+              const aa = a + d;
+              nx = x + Math.cos(aa) * step; ny = y + Math.sin(aa) * step;
+              if (nx < bnd.x + 2 || nx > bnd.x + bnd.w - 2 || ny < bnd.y + 2) continue;
+              if (insideAny(nx, ny, [A], 1)) continue;
+              if (!segmentHitsAny3(x, y, z, nx, ny, nz, others, pad)) { ok = true; if (q) { a = aa; w = 0; } }
+            }
+            if (!ok) break;
+            const birth = Math.min(1, s.birth + 0.8 * (j * step) / Hc);
+            const node = b.node(nx, ny, parent, birth, s.width * (1 - 0.6 * u) + 0.3, 0, nz);
+            pinAt(node, nx, ny);
+            parent = node; x = nx; y = ny; z = nz;
+            // hojas alternas en pecíolos largos, con la cara hacia afuera: el mosaico de la hiedra
+            // en la pared, cada una en otro ángulo; detrás de una tarjeta, no
+            if (r() < 0.85 && !insideAny(x, y, floating, -size * 0.2)) {
+              side = -side;
+              const L = size * range(r, 0.7, 1.3) * (1 - 0.25 * u);
+              leaf(node, side * range(r, 0.5, 2.4), L, birth + 0.05, range(r, 0.1, 0.6));
+            }
+            // ramas, sobre todo en las guías principales: la mata se abre hacia los lados
+            if (s.level < 3 && j > 1 && j < n - 3 && r() < [0.13, 0.1, 0.06][s.level]) {
+              const da = (r() < 0.5 ? 1 : -1) * range(r, 0.6, 1.4);
+              queue.push({ from: node, x, y, a: a + da, len: (n - j) * step * range(r, 0.3, 0.75), width: s.width * 0.7, birth, level: s.level + 1 });
+            }
+          }
+        }
+      };
+
+      if (o.climb) {
+        climbWall(root, x0, y0);
+        return { skeleton: b.build({ radius: "given" }), pins };
+      }
 
       const runner = (from: number, s: number, dir: number, length: number, off: number, birth0: number, width: number, weaves = 0) => {
         const n = Math.max(1, Math.round(length / step));
@@ -180,6 +265,11 @@ export function vine(o: VineOptions = {}): Species {
         const sgn = Math.abs(x - cx) > A.w / 2 - 1 ? Math.sign(x - cx) : r() < 0.5 ? -1 : 1;
         const kick = range(r, 0.25, 0.7), tip = range(r, 0.15, 0.55) * Math.min(1, len / 60);
         const zs = z, dz = (o.depth ?? 0.25) * len * range(r, -0.35, 1);
+        // una tarjeta que flota más abajo, en la columna por la que cae: la guía se queda en el
+        // hueco de atrás (con lugar para sus hojas) y reaparece bajo ella
+        let cap = Infinity;
+        for (const s of floatingAll)
+          if (x > s.x - 40 && x < s.x + s.w + 40 && s.y > y && s.y < y + len && s.back! - 4 - size * 0.6 > zLo) cap = Math.min(cap, s.back! - 4 - size * 0.6);
         let parent = from, wob = 0;
         for (let j = 1; j <= n; j++) {
           const u = j / n;
@@ -188,14 +278,14 @@ export function vine(o: VineOptions = {}): Species {
           wob += gauss(r, 0.03);
           const ang = Math.PI / 2 - sgn * (kick * Math.exp(-u / 0.18) + tip * t * t * (3 - 2 * t)) + wob;
           // el paso en z sale del largo del tramo: la guía no se estira
-          const nz = Math.max(zLo, zs + dz * (1 - Math.exp(-u / 0.3)));
+          const nz = Math.max(zLo, Math.min(cap, zs + dz * (1 - Math.exp(-u / 0.3))));
           const ez = nz - z, h = Math.sqrt(Math.max(0, step * step - ez * ez));
           const nx = x + Math.cos(ang) * h, ny = y + Math.sin(ang) * h;
           if (segmentHitsAny3(x, y, z, nx, ny, nz, ctx.solids, 1.5)) break;
           const birth = Math.min(1, birth0 + 0.25 * u);
           parent = b.node(nx, ny, parent, birth, 0.75 * (1 - 0.6 * u) + 0.2, 0, nz);
           x = nx; y = ny; z = nz;
-          if (r() < 0.7) {
+          if (r() < 0.7 && !insideAny(x, y, floatingAll, -size * 0.3)) {
             // las hojas de la guía, alternas, con la cara hacia afuera y la punta hacia abajo
             const L = size * range(r, 0.55, 1) * (1 - 0.35 * u);
             leaf(parent, (j % 2 ? 1 : -1) * range(r, 0.6, 1.3), L, birth + 0.04, range(r, 0.25, 0.7));

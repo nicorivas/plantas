@@ -5,7 +5,7 @@
  */
 
 import {
-  BufferAttribute, BufferGeometry, DataTexture, FloatType, Group, InstancedBufferAttribute, InstancedBufferGeometry,
+  BufferAttribute, BufferGeometry, DataTexture, DoubleSide, FloatType, Group, InstancedBufferAttribute, InstancedBufferGeometry,
   LinearMipmapLinearFilter, LinearFilter, Mesh, NearestFilter, RGBAFormat, SRGBColorSpace, UnsignedByteType,
 } from "three";
 import { hashSeed } from "../core/rng";
@@ -19,7 +19,8 @@ import { type LeafInstances, type LeafLook3D, buildLeafInstances, leafLook3D, up
 import { type BranchUniforms, type LeafUniforms, branchMaterials, branchUniforms, leafMaterials, leafUniforms } from "./materials";
 import { POSE_W, packPose, poseRows } from "./pose";
 import type { BuildContext3D, Frame3D, Part3D } from "./registry";
-import { buildTubes } from "./tubes";
+import { buildBlades } from "./grass3d";
+import { type TubeData, buildTubes } from "./tubes";
 
 /** Un cuadro subdividido para las hojas: `sx` × `sy` tramos, en [0, 1]². */
 export function leafGrid(sx: number, sy: number) {
@@ -58,7 +59,8 @@ export class PlantMesh implements Part3D {
     const sk = v.sk;
     this.group.name = "planta";
     if (sk.count > 1) {
-      const T = buildTubes(sk, { dpr: ctx.dpr, flare: v.look.bark?.spec.flare ?? 0 });
+      // el pasto, como cintas (grass3d.ts); lo demás, tubos
+      const T: TubeData & { ao?: Float32Array } = v.look.blades !== undefined ? buildBlades(sk, v.look.blades) : buildTubes(sk, { dpr: ctx.dpr, flare: v.look.bark?.spec.flare ?? 0 });
       if (T.vertices > 0) {
         const g = new BufferGeometry();
         g.setAttribute("position", new BufferAttribute(T.offset, 3));
@@ -67,7 +69,7 @@ export class PlantMesh implements Part3D {
         g.setAttribute("aNodes", new BufferAttribute(T.nodes, 3));
         g.setAttribute("aGrow", new BufferAttribute(T.grow, 3));
         g.setAttribute("aTone", new BufferAttribute(T.tone, 1));
-        g.setAttribute("aAO", new BufferAttribute(branchShade(v, T.nodes, T.vertices), 1));
+        g.setAttribute("aAO", new BufferAttribute(T.ao ?? branchShade(v, T.nodes, T.vertices), 1));
         g.setIndex(new BufferAttribute(T.index, 1));
         const rows = poseRows(sk.count);
         this.poseData = new Float32Array(POSE_W * rows * 4);
@@ -76,6 +78,7 @@ export class PlantMesh implements Part3D {
         this.bu.uPose.value = this.pose;
         v.look.stems.forEach((c, k) => { if (k < 8) this.bu.uStems.value[k].set(c); });
         const { material, depth } = branchMaterials(this.bu, ctx.bark(v));
+        if (T.ao) { material.side = DoubleSide; depth.side = DoubleSide; }
         const m = new Mesh(g, material);
         m.customDepthMaterial = depth;
         m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;

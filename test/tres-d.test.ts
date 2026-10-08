@@ -246,7 +246,8 @@ describe("el árbol en volumen", () => {
 
   it("lo que no piensa en 3D crece en el plano de su base", () => {
     const ctx = { ...context(GROUND, 0, 0.5, [GROUND], 7), z: 23 };
-    const sk = grass().grow(ctx).skeleton;
+    // el pasto ya piensa en 3D (b3-guias); con `depth: 0` vuelve a crecer en un plano
+    const sk = grass({ depth: 0 }).grow(ctx).skeleton;
     for (let i = 0; i < sk.count; i++) expect(sk.z[i]).toBe(23);
   });
 });

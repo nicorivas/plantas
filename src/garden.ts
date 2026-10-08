@@ -46,6 +46,11 @@ export interface GardenOptions {
   look3D?: (v: PlantView) => Partial<LeafLook3D> | undefined;
   /** En 3D: texeles por lado del mapa de sombras. Por omisión, 2048. */
   shadowMap?: number;
+  /**
+   * En 3D: la intensidad de la sombra de las plantas sobre la página. 1 (por omisión) es la de la
+   * paleta, discreta; 0,5 la mitad; 0 la apaga (y se ahorra la pasada de sombras).
+   */
+  shadow?: number;
   /** z-index del lienzo. Por omisión, 5: delante del contenido. */
   zIndex?: number;
   /**
@@ -135,7 +140,7 @@ export class Garden {
     const want = opts.renderer ?? (webgl2Available() ? "3d" : "2d");
     if (want === "3d" && this.style !== "ink") {
       try {
-        this.r3 = new Renderer3D({ zIndex: opts.zIndex ?? 5, shadowMap: opts.shadowMap, look3D: opts.look3D });
+        this.r3 = new Renderer3D({ zIndex: opts.zIndex ?? 5, shadowMap: opts.shadowMap, shadow: opts.shadow, look3D: opts.look3D });
       } catch {
         // sin contexto WebGL2 (bloqueado, perdido): el dibujo 2D
         this.r3 = null;
