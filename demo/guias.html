@@ -24,14 +24,15 @@
 <body>
   <section class="escena">
     <div class="titulo">
-      <b>Guías, pasto, flores y helechos.</b> La hiedra abraza su tarjeta; el pothos cuelga del estante; el pasto, las
-      flores y el helecho nacen del piso. <code>?renderer=2d|3d</code>, <code>?tema=latte</code>, <code>?viento=0.6</code>,
+      <b>Guías, pasto, flores y helechos.</b> La hiedra abraza su tarjeta, que flota a 50 px: la teje, pasando por
+      el hueco de atrás y volviendo por el borde de enfrente. El pothos cuelga del estante; el pasto (en macollos, cada
+      uno hacia otro lado), las flores y el helecho nacen del piso. <code>?renderer=2d|3d</code>, <code>?tema=latte</code>, <code>?viento=0.6</code>,
       <code>?caen=0.2</code>, <code>?sombra=0.5</code>.
       <span id="medida"></span>
     </div>
-    <div class="tarjeta" id="hiedra" data-solid>
+    <div class="tarjeta" id="hiedra" data-solid data-depth="50">
       <h2>Hiedra</h2>
-      <p>Trepa por el borde, con las hojas hacia afuera; le cuelgan guías.</p>
+      <p>Abraza el borde con las hojas hacia afuera y lo teje por detrás; le cuelgan guías.</p>
     </div>
     <div id="estante" data-solid></div>
     <div class="piso" id="piso" data-solid></div>
@@ -47,7 +48,7 @@
       ...(q.get("sombra") ? { shadow: +q.get("sombra") } : {}),
     });
     const caen = +(q.get("caen") ?? 0.03), crecer = +(q.get("crecer") ?? 0);
-    g.plant(vine({ leaf: "ivy", leafSize: 13, length: 0.85, strands: 0.4, drape: 0.3, strandLength: 120, shed: caen, regrow: 6 }), { on: "#hiedra", at: 0.15, growTime: crecer });
+    g.plant(vine({ leaf: "ivy", leafSize: 13, length: 0.85, strands: 0.4, drape: 0.3, strandLength: 120, weave: 2, shed: caen, regrow: 6 }), { on: "#hiedra", at: 0.15, growTime: crecer });
     g.plant(vine({ leaf: "pothos", leafSize: 20, length: 0.6, strands: 0.7, drape: 0.6, strandLength: 190, shed: caen, regrow: 6 }), { on: "#estante", edge: "bottom", at: 0.7, pot: { shape: "terracotta", width: 64, height: 52, saucer: false, hang: 30 }, growTime: crecer });
     g.plant(grass({ height: 54, density: 0.35 }), { on: "#piso", span: [0.02, 0.36], growTime: crecer });
     g.plant(flowers({ height: 120, size: 8, grass: true, density: 0.05 }), { on: "#piso", span: [0.37, 0.64], growTime: crecer });

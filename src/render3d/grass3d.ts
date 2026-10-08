@@ -36,7 +36,7 @@ const STEM_LIGHT = 0.72;
  * `from` o más (el pasto: todos; las flores con pasto: el pasto, no las varas).
  */
 export function buildBlades(sk: Skeleton, from: number, o: BladeOptions = {}): BladeData {
-  const minR = o.minRadius ?? 0.3, ws = o.widthScale ?? 1.5, fold = o.fold ?? 0.35;
+  const minR = o.minRadius ?? 0.3, ws = o.widthScale ?? 1.8, fold = o.fold ?? 0.35;
   const chains = chainsOf(sk);
   let nv = 0, ni = 0, nr = 0;
   for (const { nodes: c } of chains) { nv += c.length * 3; ni += (c.length - 1) * 12; nr += c.length; }
@@ -65,7 +65,7 @@ export function buildBlades(sk: Skeleton, from: number, o: BladeOptions = {}): B
       const t0 = T[0];
       let f = sub(d, scale(t0, dot(d, t0)));
       if (dot(f, f) < 1e-4) f = perp(t0);
-      N = rotateAbout(nrm(f), t0, (hash(ci) - 0.5) * 1.2);
+      N = rotateAbout(nrm(f), t0, (hash(ci) - 0.5) * 1.8);
     } else N = perp(T[0]);
     // cuánto se tuerce hasta la punta
     const twist = blade ? (hash(ci + 0.5) - 0.5) * 1.6 : 0;

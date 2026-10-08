@@ -81,7 +81,7 @@ maceteros están en `ARQUITECTURA-3D.md`; el detalle, en `informes/2026-10-08-3d
 |---|---|
 | Lienzo | Uno, WebGL2, fijo y transparente sobre la página, sin puntero. Cámara ortográfica de frente, alineada a la página y movida con el scroll en el mismo cuadro |
 | Luz | Un sol de arriba a la izquierda y de costado para el sombreado y otro más de frente para la sombra (que caiga cerca), más cielo y suelo, con colores de la paleta (mocha, latte). El lado del sol de la copa más claro, el interior y el fondo más oscuros, las hojas translúcidas a contraluz |
-| Sombras | La planta da sombra en la pared y en la cara de adelante de las tarjetas que flotan, nunca sobre un sólido pegado a la pared (su texto queda limpio); una tarjeta que flota da sombra en la pared y tapa lo que pasa detrás de ella |
+| Sombras | La planta da sombra en la pared y en la cara de adelante de las tarjetas que flotan, nunca sobre un sólido pegado a la pared (su texto queda limpio) ni en la franja de pared bajo el sólido en que se apoya (el pasto o una hoja caída sobre un suelo delgado no manchan debajo); una tarjeta que flota da sombra en la pared y tapa lo que pasa detrás de ella. `new Garden({ shadow: 0.5 })` la deja a la mitad; `shadow: 0` la apaga y se ahorra su pasada |
 | Ramas | Tubos con el grosor de cada nodo que siguen la física (la pose de cada nodo va a una textura), con la corteza de cada especie como textura y relieve, y el pie ensanchado |
 | Hojas | Las del genoma, pintadas una vez a un atlas por planta (de haz y de envés) y dibujadas con instancias: dobladas por el nervio, curvadas, cada una con la orientación que le da la física; las agujas, como cintas. Las flores, en el mismo atlas |
 | Hojas que caen | Con la orientación de la física, girando en 3D, secándose al apoyarse |
@@ -100,10 +100,10 @@ en 2D y en 3D lado a lado.
 | `sequoia()`, `mountainAsh()` | Gigantes de 2.400 px: secuoya costera y fresno de montaña (eucalipto) | las de `tree()` |
 | `bush()` | Arbusto de varios tallos, medio elipsoide | `height`, `width`, `stems`, `berries`, `depth`, `leafAngles` |
 | `conifer()` | Abeto: verticilos más cortos hacia la punta, agujas | `height`, `width`, `droop`, `needleLength` |
-| `fern()` | Helecho: frondas que se arquean, con pinnas | `height`, `fronds`, `spread`, `curl` |
-| `grass()` | Pasto a lo largo de un borde | `height`, `density`, `lean` |
+| `fern()` | Helecho: frondas que se arquean, con pinnas. En 3D cada fronda se gira alrededor de la corona (unas vienen, otras se van) y sus pinnas se abren en la lámina, de cara a la luz (`species/fern.ts`) | `height`, `fronds`, `spread`, `curl`, `depth` (0: en un plano) |
+| `grass()` | Pasto a lo largo de un borde, en macollos (abanicos de 2 a 6 hojas, cada uno con otro azimut) repartidos en una franja de fondo; en 3D, hojas como cintas dobladas en V (`render3d/grass3d.ts`) | `height`, `density`, `lean`, `tuft`, `depth` (0: en un plano) |
 | `flowers()` | Flores a lo largo de un borde, con pasto opcional | `height`, `density`, `size`, `petals`, `grass` |
-| `vine()` | Enredadera que abraza el perímetro de un elemento (o de su macetero), con guías que cuelgan del borde de abajo y, con `drape`, de los costados, y zarcillos. Se detiene donde el borde se apoya en otra cosa | `length`, `direction`, `strands`, `drape`, `strandLength`, `tendrils` |
+| `vine()` | Enredadera que abraza el perímetro de un elemento (o de su macetero), con guías que cuelgan del borde de abajo y, con `drape`, de los costados, y zarcillos. Se detiene donde el borde se apoya en otra cosa. Con `climb` trepa por la pared desde el borde (la hiedra con sus raíces): pasa por detrás de lo que flota y rodea lo demás. Si la tarjeta flota la teje por el hueco de atrás (`weave`), y sus guías que caen tras una tarjeta que flota pasan por el hueco y salen por abajo | `length`, `direction`, `strands`, `drape`, `strandLength`, `tendrils`, `climb`, `weave`, `depth` |
 | `monstera()` | Costilla de Adán: hojas viejas afuera, cortadas y agujereadas; las nuevas al centro, enteras; la más nueva, enrollada | `count`, `height`, `size`, `maturity`, `unfurl` |
 | `alocasia()` | Pecíolos erguidos, hojas en flecha de nervios blancos que cuelgan con la punta hacia abajo | `count`, `height`, `size` |
 | `calathea()` | Hojas dibujadas, de envés morado | `count`, `height`, `size` |

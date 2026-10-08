@@ -46,16 +46,6 @@ export const DEFAULT_LEAF: LeafParams = { flutter: 0.5, frequency: 9, damping: 0
 /** Lo menos que se ve el ancho de una hoja de canto: un filo, no nada. */
 const EDGE = 0.08;
 
-/** Cuánto de la z de su punta conserva una hoja que se inclina hacia la pared, en orden. */
-const LEAN_STEPS = [0.6, 0.25, 0, -0.35, -0.7];
-
-/** Gira `v` alrededor del eje unitario (kx, ky, kz), con seno `s` y coseno `c`, y lo deja en `out`. */
-function rotateInto(v: ArrayLike<number>, kx: number, ky: number, kz: number, s: number, c: number, out: Float32Array) {
-  const d = (kx * v[0] + ky * v[1] + kz * v[2]) * (1 - c);
-  const cx = ky * v[2] - kz * v[1], cy = kz * v[0] - kx * v[2], cz = kx * v[1] - ky * v[0];
-  out[0] = v[0] * c + cx * s + kx * d; out[1] = v[1] * c + cy * s + ky * d; out[2] = v[2] * c + cz * s + kz * d;
-}
-
 export class LeafModel {
   readonly set: LeafSet;
   /** La geometría y el verde de cada hoja: los pone la planta al crecer. */
@@ -100,10 +90,6 @@ export class LeafModel {
   /** La orientación sin el aleteo, de la hoja que se está resolviendo: punta y ancho. */
   private bt = new Float32Array(3);
   private bw = new Float32Array(3);
-  /** Lo que prueba `lean`: punta, ancho y normal inclinados. */
-  private lt = new Float32Array(3);
-  private lw = new Float32Array(3);
-  private ln = new Float32Array(3);
 
   constructor(set: LeafSet, public params: LeafParams, r: Rng, roll = 0.5) {
     const n = set.count;
@@ -295,10 +281,6 @@ export class LeafModel {
     if (!g || !(boxes.length || circles.length) || !near(bx, by, L * g.reach, boxes, circles)) return phi;
     const t = this.bt, w = this.bw;
     if (blockedLeaf(bx, by, bz, phi, L, t, w, g.probes, boxes, circles) === 0) return phi;
-    // Detrás de una tarjeta que flota, una hoja que se inclina hacia quien mira la toca por
-    // atrás, y girarla en el plano no la saca: primero se aplana contra el hueco (se acuesta
-    // hacia la pared), que es lo que haría una hoja apretada ahí.
-    if (this.lean(i, bx, by, bz, phi, L, g.probes, boxes, circles)) return phi;
     let least = Infinity, leastA = phi;
     for (let q = 1; q <= 26; q++) {
       const d = q * 0.12;
@@ -310,33 +292,6 @@ export class LeafModel {
       if (p2 < least) { least = p2; leastA = phi - d; }
     }
     return leastA;
-  }
-
-  /**
-   * Inclina la hoja i hacia la pared (achica la z de su punta: `LEAN_STEPS`) hasta que sus
-   * sondas queden libres con el aleteo `phi`. Si alguna inclinación sirve, la deja en la
-   * orientación que se está resolviendo (`bt`, `bw` y la normal) y devuelve true.
-   */
-  private lean(i: number, bx: number, by: number, bz: number, phi: number, L: number, probes: Float32Array, boxes: readonly Box[], circles: readonly Circle[]): boolean {
-    const t = this.bt, w = this.bw, tz = t[2];
-    if (Math.abs(tz) < 0.02 && Math.abs(w[2]) < 0.02) return false;
-    const T = this.lt, Wd = this.lw, N = this.normal, i3 = i * 3;
-    for (const f of LEAN_STEPS) {
-      // la punta aplanada y el giro mínimo que la lleva ahí; el mismo giro, al ancho y a la normal
-      const h = Math.hypot(t[0], t[1]);
-      if (h < 1e-4) continue;
-      const nz = tz * f, k = Math.sqrt(Math.max(0, 1 - nz * nz)) / h;
-      T[0] = t[0] * k; T[1] = t[1] * k; T[2] = nz;
-      const ax = t[1] * T[2] - t[2] * T[1], ay = t[2] * T[0] - t[0] * T[2], az = t[0] * T[1] - t[1] * T[0];
-      const s = Math.hypot(ax, ay, az), c = t[0] * T[0] + t[1] * T[1] + t[2] * T[2];
-      if (s < 1e-6) continue;
-      rotateInto(w, ax / s, ay / s, az / s, s, c, Wd);
-      if (blockedLeaf(bx, by, bz, phi, L, T, Wd, probes, boxes, circles) > 0) continue;
-      rotateInto(N.subarray(i3, i3 + 3), ax / s, ay / s, az / s, s, c, this.ln);
-      t.set(T); w.set(Wd); N[i3] = this.ln[0]; N[i3 + 1] = this.ln[1]; N[i3 + 2] = this.ln[2];
-      return true;
-    }
-    return false;
   }
 
   /**

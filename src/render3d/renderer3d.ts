@@ -253,7 +253,7 @@ export class Renderer3D {
     for (const e of this.pots.values()) if (e.idle++ > 0) e.part.object.visible = false;
     this.fallingLeaves(f.falling, f.palette);
     this.floatingCards(f.solids);
-    this.solidMask(f.solids, shadowBelow(f.plants, f.solids, this.light!.toShadow));
+    this.solidMask(f.solids, shadowBelow(f.plants, f.solids, this.light!.toShadow, f.falling));
     this.shadowCamera(f.scrollX, f.scrollY, zMax);
     const g = this.gpu;
     g?.begin();
@@ -454,9 +454,20 @@ export class Renderer3D {
  * sólido le haría sombra a esa franja; sin esto, la sombra de un pasto sobre un suelo delgado se
  * veía como una mancha bajo el suelo. Puro.
  */
-export function shadowBelow(plants: Frame["plants"], solids: readonly Solid[], toShadow: readonly number[]): Map<Solid, number> {
+export function shadowBelow(plants: Frame["plants"], solids: readonly Solid[], toShadow: readonly number[], falling?: FallingLeaves): Map<Solid, number> {
   const out = new Map<Solid, number>();
   const ky = -toShadow[1] / toShadow[2];
+  // las hojas caídas que se apoyan en un sólido: con el prisma hasta quien mira, una puede quedar
+  // a 200 px de la pared sobre un suelo de 20, y su sombra caía 100 px más abajo
+  if (falling) for (let i = 0; i < falling.count; i++) {
+    const on = falling.on[i];
+    if (!on || !falling.isResting(i)) continue;
+    let s: Solid | null = null;
+    for (const q of solids) if (q.ref === on && q.glyph === falling.glyph[i] && masks(q)) { s = q; break; }
+    if (!s) continue;
+    const reach = falling.y[i] + ky * (falling.z[i] + falling.len[i] * 0.5) - (s.y + s.h);
+    if (reach > 0) out.set(s, Math.max(out.get(s) ?? 0, reach / ky));
+  }
   for (const pf of plants) {
     const v = pf.view, B = v.bend;
     if (!B.n) continue;

@@ -124,7 +124,8 @@ export function fern(o: FernOptions = {}): Species {
         const X0 = b.x(node), Y0 = b.y(node), Z0 = b.z(node);
         // el plano de la fronda, girado alrededor de la corona: una viene, la otra se va (las que
         // cuelgan, apenas: tienen que pasar por fuera del borde); hacia la pared, lo que deja el fondo
-        let th = flat ? 0 : (f % 2 ? 1 : -1) * range(r, 0.3, 1.05) * (o.drape ? 0.35 : 1);
+        // (hasta ~40°: más, y la fronda en escorzo se acorta tanto que la mata pierde su masa)
+        let th = flat ? 0 : (f % 2 ? 1 : -1) * range(r, 0.2, 0.7) * (o.drape ? 0.5 : 1);
         if (th < 0) th = Math.max(th, -Math.asin(Math.min(1, (Z0 - zMin) / Math.max(1, L * 0.85))));
         const ct = Math.cos(th), st = Math.sin(th);
         // de la página (x, y) a 3D: lo que se aparta de la vertical se reparte entre x y z
@@ -189,7 +190,7 @@ export function fern(o: FernOptions = {}): Species {
           // normal de la lámina: T × B, la que mira hacia arriba (u), mezclada con +z
           let nx3 = ty * Bz - tz * By, ny3 = tz * Bx - tx * Bz, nz3 = tx * By - ty * Bx;
           if (nx3 * ux + ny3 * uy < 0) { nx3 = -nx3; ny3 = -ny3; nz3 = -nz3; }
-          nz3 += 0.9;
+          nz3 += 1.4;
           const dn = nx3 * tx + ny3 * ty + nz3 * tz;
           nx3 -= dn * tx; ny3 -= dn * ty; nz3 -= dn * tz;
           const nl = Math.hypot(nx3, ny3, nz3) || 1;

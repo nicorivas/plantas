@@ -68,6 +68,7 @@ omisión (ramas + hojas + flores) dibuja cualquier especie que no sea un cuerpo.
 | `body` + `look.body` | Cactus | **No hay dibujo 3D todavía**: la planta entera va al 2D (§5) |
 | `look.bark` | Árboles con corteza | La baldosa de corteza (`bark3d.ts`) y el ensanche del pie (`spec.flare`) |
 | `look.leaf` (el genoma) | `leaves/spec.ts` | El atlas y el aspecto 3D de omisión (`leafLook3D`) |
+| `look.blades` | Pasto, flores con pasto | Desde qué tono los tallos son hojas planas: cintas dobladas en V en vez de tubos (`grass3d.ts`, abajo) |
 
 Portar una especie a 3D es, entonces, **darle profundidad a su esqueleto** (z por nodo y
 orientación por hoja), no tocar el renderizador. La física ya trabaja en 3D (dos grados por
@@ -181,11 +182,20 @@ chicas) centrado en 0,5 con alfa a cobertura, mezcla la normal con la de la copa
 de espaldas) y suma el contraluz con la normal propia de la hoja. La pasada de sombras usa
 `customDepthMaterial` con el mismo vértice y el atlas con prueba alfa.
 
+**Pasto** (`grass3d.ts`, `buildBlades(sk, from)`). Si `look.blades` existe, `plant3d.ts` arma las
+ramas con `buildBlades` en vez de `buildTubes`: los mismos atributos y el mismo sombreador (de dos
+caras), con anillos de tres vértices. Una cadena cuyo primer tramo tiene tono `from` o más es una
+hoja de pasto: borde, nervio, borde, doblada en V, con la cara en el plano de su curva (una hoja
+se dobla por su eje débil), girada al azar y torcida hacia la punta; su luz (`aAO`) sube de la base
+a la punta y baja hacia el fondo de la mata. Las demás (la vara de una flor) van como medio tubo
+vuelto hacia quien mira: con la cámara siempre de frente, la mitad de atrás no se ve.
+
 **Las que caen.** `ctx.own(geom, part, variant)` registra cada hoja de una planta; en cada cuadro
 `Renderer3D.fallingLeaves` busca la de cada hoja suelta (`FallingLeaves.geom`) y la agrega a la
 malla de caídas de su planta, con su centro y orientación de la física, su color secándose y su
 opacidad. Una hoja cuya planta ya se desarmó no se dibuja (pasa al volver a crecer con hojas en el
-aire: raro y breve).
+aire: raro y breve). La lámina de una que cae se flexiona con su vaivén (doblez y curva siguen a
+`sin 2·fase`) y la que se seca en el suelo se ahueca: no es papel plano.
 
 ## 5. Registrar un dibujo nuevo
 
@@ -261,14 +271,19 @@ acepta su `finish` y pinta una textura sobre las mismas uv.
   Su cámara se ciñe a la ventana (con 160 px de margen) y a lo más adelante de las plantas, de tamaño
   fijo por ventana y centrada en la grilla de texeles: no tiembla con el scroll.
 - **La pared** es un plano en z = 0 con `ShadowMaterial` (opacidad 0,34 en mocha, 0,17 en latte;
-  el color, el fondo oscurecido) que sigue a la cámara.
+  el color, el fondo oscurecido) que sigue a la cámara. `new Garden({ shadow })` la multiplica (y la
+  de las tarjetas): 0,5 la mitad; 0 apaga la pasada de sombras (en `flota.html`, la GPU de 2,5 a 1,3 ms).
 - **La sombra no cae sobre el contenido.** Cada sólido pegado a la pared (`data-solid`, cada letra
   de `data-letters`; no los maceteros) pone un rectángulo medio px delante de la pared que solo
   escribe profundidad (`maskQuads`, una malla para todos): ahí la pared no dibuja sombra. Un sólido
   es un prisma hasta quien mira y ninguna planta está delante de él; una sombra sobre su texto diría
-  lo contrario. Lo que no es sólido (un párrafo sin `data-solid`) sí la recibe. Debajo de un sólido
-  la sombra sigue cayendo (una hoja apoyada en el suelo de la demo da sombra bajo él): con prismas
-  infinitos, la sombra «física» sería la del sólido entero, y los sólidos no dan sombra.
+  lo contrario. Lo que no es sólido (un párrafo sin `data-solid`) sí la recibe. **Ni bajo el sólido en
+  que se apoya** (b3-guias): con el prisma hasta quien mira, una hoja caída puede quedar a 200 px de la
+  pared sobre un suelo de 20, y su sombra caía 100 px bajo él, como una mancha. `shadowBelow` mira lo
+  que se apoya en cada sólido (plantas por su raíz o su maceta, hojas caídas por su soporte) y cuánto
+  bajaría su sombra; `maskQuads` agrega bajo ese sólido el paralelogramo que barre su borde de abajo
+  en la dirección de la sombra. Es la sombra que el prisma le haría a esa franja. Lo que cuelga por
+  debajo (las guías de un pothos) no cuenta: da su sombra donde cae.
 - **Una tarjeta que flota** (`data-depth`) agrega dos planos: uno en su cara de atrás que solo
   escribe profundidad (`colorWrite: false`, `renderOrder −1`) y da sombra en la pared
   (`shadowSide: DoubleSide`, si no three dibuja la cara de atrás del plano y no se ve); lo que pasa
@@ -310,6 +325,5 @@ acepta su `finish` y pinta una textura sobre las mismas uv.
   `comparar.html` muestre lo que el 3D hace con una copa llena. Los otros árboles con hojas chicas
   (abedul 8, quillay 8, peumo 9, haya 9) y `tree()` sin preset (`H/34`) siguen ralos: copas de
   confeti en las que la luz no tiene masa que modelar. Es de la pista de árboles.
-- La sombra de una hoja apoyada en un sólido cae debajo de él (§6).
 - Los tubos gruesos pueden entrar en un sólido más de lo que la física ve (paso 3 de «Portar una
   especie»).

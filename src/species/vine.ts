@@ -165,7 +165,7 @@ export function vine(o: VineOptions = {}): Species {
         const queue: Shoot[] = [];
         const leaders = 3 + Math.floor(r() * 3);
         for (let k = 0; k < leaders; k++) {
-          const a = up + (k / (leaders - 1) - 0.5) * 1.7 + gauss(r, 0.15);
+          const a = up + (k / (leaders - 1) - 0.5) * 1.4 + gauss(r, 0.15);
           queue.push({ from: root, x: rx, y: ry, a, len: Hc * range(r, 0.55, 1.05), width: 1.5, birth: 0, level: 0 });
         }
         while (queue.length) {

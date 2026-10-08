@@ -7,10 +7,17 @@ import { mocha } from "../src/render/palette";
 import { buildBlades } from "../src/render3d/grass3d";
 import { maskQuads, shadowBelow } from "../src/render3d/renderer3d";
 import { chainsOf } from "../src/render3d/tubes";
+import { fern } from "../src/species/fern";
 import { flowers, grass } from "../src/species/meadow";
 import type { Grown } from "../src/species/types";
 import { vine } from "../src/species/vine";
-import { GROUND, context, growIn } from "./helpers";
+import { rng } from "../src/core/rng";
+import { DEFAULT_FALL, FallingLeaves, LeafModel } from "../src/physics/leaves";
+import { dressLeaves } from "../src/plant";
+import { Wind } from "../src/physics/wind";
+import { GROUND, context, growIn, placePins, solid, tracked } from "./helpers";
+
+const DT = 1 / 60;
 
 /** Nodos dentro del prisma de algún sólido (penetración), y nodos detrás de una tarjeta que flota. */
 function census(g: Grown, solids: Box[], radius = 0) {
@@ -229,11 +236,102 @@ describe("la sombra bajo el sólido en que se apoya", () => {
     expect(shadowBelow([hanging], [floor], toShadow).has(floor)).toBe(false);
   });
 
+  it("una hoja caída sobre un suelo delgado, lejos de la pared, también pide la franja", () => {
+    const t = tracked({ x: 0, y: 500, w: 800, h: 14 });
+    const S = [solid(t)];
+    const F = new FallingLeaves({ ...DEFAULT_FALL, depth: 220 }, rng(3));
+    F.spawn(300, 440, 0, 0, 0, 12, null, "#888888", 1, 0, 180);
+    const wind = new Wind(1, { strength: 0 });
+    for (let k = 0; k < 600 && !F.isResting(0); k++) { wind.advance(1 / 60); F.step(1 / 60, wind, S, [], null, { x: 0, y: 0, vx: 0, vy: 0, active: false }); }
+    expect(F.isResting(0)).toBe(true);
+    expect(F.z[0]).toBeGreaterThan(40);
+    expect(shadowBelow([], S, toShadow, F).get(S[0])).toBeGreaterThan(20);
+  });
+
   it("maskQuads agrega el paralelogramo que barre el borde de abajo hacia donde cae la sombra", () => {
     const out = new Float32Array(12 * 4);
     const below = new Map([[floor, 40]]);
     expect(maskQuads([floor, card], out, below, [0.36, 0.54])).toBe(3);
     // el segundo cuadro: del borde de abajo, corrido 40 px de z
     expect(Array.from(out.slice(12, 24)).map((v) => Math.round(v * 10) / 10)).toEqual([0, 514, 0.5, 800, 514, 0.5, 814.4, 535.6, 0.5, 14.4, 535.6, 0.5]);
+  });
+});
+
+describe("el helecho en 3D", () => {
+  const pot: Box = { x: 600, y: 760, w: 70, h: 60 };
+  const ctxPot = (seed = 7) => ({ ...context(pot, 0, 0.5, [GROUND, pot], seed), z: 36 });
+
+  it("sus frondas se reparten en fondo: unas vienen hacia quien mira, otras se van hacia la pared", () => {
+    const sk = fern({ height: 140, fronds: 9 }).grow(ctxPot()).skeleton;
+    let z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < sk.count; i++) { z0 = Math.min(z0, sk.z[i]); z1 = Math.max(z1, sk.z[i]); expect(sk.z[i]).toBeGreaterThanOrEqual(2); }
+    expect(z1 - 36).toBeGreaterThan(25);
+    expect(36 - z0).toBeGreaterThan(15);
+  });
+
+  it("las pinnas tienen orientación: unitaria, perpendicular, con la cara hacia arriba o hacia quien mira", () => {
+    const L = fern({ height: 140, fronds: 9 }).grow(ctxPot()).skeleton.leaves;
+    expect(L.count).toBeGreaterThan(100);
+    for (let i = 0; i < L.count; i++) {
+      const t = [L.tip[i * 3], L.tip[i * 3 + 1], L.tip[i * 3 + 2]], n = [L.normal[i * 3], L.normal[i * 3 + 1], L.normal[i * 3 + 2]];
+      expect(Math.hypot(t[0], t[1], t[2])).toBeCloseTo(1, 4);
+      expect(Math.abs(t[0] * n[0] + t[1] * n[1] + t[2] * n[2])).toBeLessThan(1e-4);
+      // y hacia arriba (−y) o hacia quien mira (+z): nunca de espaldas
+      expect(n[2] - n[1]).toBeGreaterThan(0);
+    }
+  });
+
+  it("nada entra en el macetero ni en el suelo; con depth 0, en un plano como en 2D", () => {
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const g = fern({ height: 140, fronds: 9, drape: true, curl: 2.2, shoots: 3, runners: 2 }).grow(ctxPot(seed));
+      expect(census(g, [GROUND, pot]).inside).toBe(0);
+    }
+    const flat = fern({ height: 140, depth: 0 }).grow(ctxPot()).skeleton;
+    for (let i = 0; i < flat.count; i++) expect(flat.z[i]).toBe(36);
+    expect(Number.isNaN(flat.leaves.tip[0])).toBe(true);
+  });
+});
+
+describe("con viento, detrás de la tarjeta que flota", () => {
+  const sim = (sp: ReturnType<typeof vine>, anchor: Box, side: 0 | 2, scene: Box[], z: number, steps = 300) => {
+    const { grown, model } = growIn(sp, { ...context(anchor, side, 0.5, scene, 4), z });
+    placePins(grown, model, anchor);
+    model.rebuild([], []);
+    const leaves = new LeafModel(grown.skeleton.leaves, { ...sp.leaf }, rng(1));
+    dressLeaves(leaves, sp.look(mocha), mocha, 9);
+    leaves.pose(model, -Math.PI / 2, scene, []);
+    const wind = new Wind(3, { strength: 0.9 });
+    let nodes = 0, probes = 0, behind = 0;
+    for (let k = 0; k < steps; k++) {
+      wind.advance(DT);
+      model.step(DT, (_i, x, y, o) => wind.at(x, y, o), scene, []);
+      leaves.step(DT, k * DT, model, -Math.PI / 2, wind, null, scene, [], rng(k), null, null);
+      if (k % 10) continue;
+      for (let i = 0; i < model.n; i++) for (const s of scene) nodes = Math.max(nodes, penetration3(model.x[i], model.y[i], model.z[i], s, 0));
+      const S = grown.skeleton.leaves;
+      for (let i = 0; i < S.count; i++) {
+        if (!leaves.attached[i]) continue;
+        leaves.probes(i, model, (x, y, z) => { for (const s of scene) probes = Math.max(probes, penetration3(x, y, z, s, 0)); });
+      }
+    }
+    for (let i = 0; i < model.n; i++) for (const s of scene) if ((s.back ?? 0) > 0 && model.x[i] > s.x && model.x[i] < s.x + s.w && model.y[i] > s.y && model.y[i] < s.y + s.h) behind++;
+    return { nodes, probes, behind };
+  };
+
+  it("las guías del pothos se mecen en el hueco sin entrar en la tarjeta, ni sus hojas", () => {
+    const shelf: Box = { x: 500, y: 100, w: 300, h: 8 };
+    const card: Box = { x: 470, y: 200, w: 360, h: 90, back: 64 };
+    const r = sim(vine({ leaf: "pothos", leafSize: 17, length: 0.7, strands: 0.9, drape: 0.7, strandLength: 300, depth: 0.12 }), shelf, 2, [GROUND, shelf, card], 30);
+    expect(r.behind).toBeGreaterThan(20);
+    expect(r.nodes).toBeLessThan(0.5);
+    expect(r.probes).toBeLessThan(0.5);
+  });
+
+  it("la hiedra que trepa por detrás de una tarjeta no la atraviesa con sus hojas", () => {
+    const floating: Box = { x: 150, y: 520, w: 320, h: 110, back: 36 };
+    const r = sim(vine({ climb: 600, leafSize: 13 }), GROUND, 0, [GROUND, floating], 4, 200);
+    expect(r.behind).toBeGreaterThan(10);
+    expect(r.nodes).toBeLessThan(0.5);
+    expect(r.probes).toBeLessThan(0.5);
   });
 });

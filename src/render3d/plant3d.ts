@@ -205,7 +205,12 @@ export class PlantMesh implements Part3D {
     set("aTip", 3, [t0, t1, t2]);
     set("aNorm", 3, [f.normal[j * 3], f.normal[j * 3 + 1], f.normal[j * 3 + 2]]);
     set("aBox", 4, cell.box);
-    set("aShape", 4, [f.geom[j]?.line ? -1 : (this.look?.fold ?? 0.3) * 0.8, (this.look?.curl ?? -0.3) * 0.6, f.flip[j] < 0 ? -1 : 1, this.look?.translucency ?? 0.5]);
+    // que no sea papel plano (b3-guias): al caer, la lámina se flexiona con cada vaivén (el aire la
+    // carga de un lado y del otro); al secarse en el suelo se ahueca, con los bordes hacia arriba
+    const dry = f.dry[j], flex = Math.sin(f.phase[j] * 2);
+    const fold = (this.look?.fold ?? 0.3) * (0.9 + 0.3 * flex) + 0.45 * dry;
+    const curl = (this.look?.curl ?? -0.3) * (0.7 + 0.5 * flex) * (1 - 0.6 * dry) + 0.5 * dry;
+    set("aShape", 4, [f.geom[j]?.line ? -1 : fold, curl, f.flip[j] < 0 ? -1 : 1, this.look?.translucency ?? 0.5]);
     set("aCellF", 4, cell.front);
     set("aCellB", 4, cell.back);
     tint(color, cell.color, TMP);
