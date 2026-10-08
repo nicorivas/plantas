@@ -147,12 +147,24 @@ Lo que se diagnosticó como la distancia de realismo, y lo que hay que cerrar:
   lado, y una que muestre una tarjeta que flota con algo pasando por detrás.
 - Medir: el jardín es `window.jardin` en la demo y `window.garden` en el lab;
   `penetration()` en 0 y `stats().frameMs` para la CPU.
-- **El laptop es de Nico y lo comparten varios agentes.** El 8-oct se juntaron 141 navegadores
-  sin pantalla olvidados y la máquina llegó a carga 260. Una sola sesión de navegador por agente;
-  **después de cada medición o captura, deja la pestaña en blanco**
-  (`agent-browser --session <nombre> open about:blank`), porque la demo anima sin parar y come
-  CPU mientras piensas; y **al terminar, ciérrala** (`agent-browser --session <nombre> close`) y
-  mata tu servidor de vite. Si te caes y te relanzan, cierra primero la sesión que dejaste.
+- **El laptop es de Nico, y Nico lo está usando mientras trabajas.** El 8-oct se juntaron 141
+  navegadores sin pantalla olvidados (carga 260), y esa misma tarde cuatro agentes con el 3D
+  abierto lo volvieron a arrastrar (carga 85) y hubo que pausar todo. Reglas duras:
+  - **Una sola sesión de navegador por agente, siempre con GPU.** Ábrela con los `--args` de arriba
+    y comprueba que dibuja con la GPU:
+    `agent-browser --session <nombre> eval "(()=>{const g=document.createElement('canvas').getContext('webgl2');const d=g&&g.getExtension('WEBGL_debug_renderer_info');return d?g.getParameter(d.UNMASKED_RENDERER_WEBGL):'sin webgl'})()"`
+    tiene que decir «Apple M2». Si dice SwiftShader o «sin webgl», ciérrala y ábrela de nuevo con
+    los `--args`: sin GPU el 3D lo dibuja la CPU y la máquina se cae.
+  - **Después de cada medición o captura, deja la pestaña en blanco**
+    (`agent-browser --session <nombre> open about:blank`): la demo anima sin parar mientras piensas.
+  - **Al terminar, ciérrala** (`agent-browser --session <nombre> close`) **y mata tu vite.** Si te
+    relanzan después de una caída, cierra primero lo que dejaste.
+  - **Prioridad baja para todo lo tuyo:** `nice -n 10 npx vite …` para el servidor y
+    `nice -n 10 npx vitest run --maxWorkers=2` para las pruebas (mientras iteras, solo los
+    archivos de prueba que tocas; la suite completa, al final). `nice -n 10 npm run check`.
+  - Hay un vigilante que baja la prioridad de los procesos del taller y detiene el workflow si la
+    carga se sostiene alta: si de pronto te cierran el navegador, no es un error tuyo; reábrelo
+    con GPU y sigue.
 - **Leer imágenes tiene tope: unas 20 por agente.** Arma hojas de contacto. Mira siempre en los
   dos temas, y compara con fotos reales descritas en las referencias.
 
