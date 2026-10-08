@@ -9,6 +9,7 @@ import { potColors } from "../pot";
 import type { Palette } from "../species/types";
 import { linearRGB } from "./light";
 import { withSun } from "./materials";
+import { CactusMesh } from "./bodies";
 import { PlantMesh } from "./plant3d";
 import { lathe, potBase, potProfile, potSides, type PotMeshData } from "./pots3d";
 import { type PotPart, registerPlantDrawer, registerPotDrawer } from "./registry";
@@ -81,6 +82,12 @@ export function registerBuiltins() {
     name: "plantas",
     accepts: (v) => !(v.look.body && v.sk.body),
     build: (v, ctx) => new PlantMesh(v, ctx),
+  });
+  // los cactus: un cuerpo con costillas, areolas y espinas (bodies.ts), no ramas con hojas
+  registerPlantDrawer({
+    name: "cactus", exclusive: true,
+    accepts: (v) => !!(v.look.body && v.sk.body),
+    build: (v, ctx) => new CactusMesh(v, ctx),
   });
   registerPotDrawer({
     name: "revolución",

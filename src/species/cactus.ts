@@ -141,7 +141,7 @@ function colorsFor(p: Palette, tone: CactusTone, own: Partial<BodyColors> = {}):
 /* — Geometría — */
 
 /** Un camino denso (cada ~2 px): el eje deseado de un tallo o de un brazo. */
-interface Path { x: number[]; y: number[]; s: number[] }
+interface Path { x: number[]; y: number[]; s: number[]; /** Profundidad de cada punto (3D); sin ella, la de la base. */ z?: number[] }
 
 function pathFrom(pts: [number, number][]): Path {
   const P: Path = { x: [], y: [], s: [] };
@@ -151,6 +151,37 @@ function pathFrom(pts: [number, number][]): Path {
     P.x.push(x); P.y.push(y); P.s.push(s);
   });
   return P;
+}
+
+/** La profundidad del camino en s (la de la base si el camino no la trae). */
+function zAt(P: Path, s: number, z0: number): number {
+  const Z = P.z;
+  if (!Z) return z0;
+  const n = P.s.length;
+  if (s <= 0) return Z[0];
+  if (s >= P.s[n - 1]) return Z[n - 1];
+  let lo = 0, hi = n - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (P.s[m] <= s) lo = m; else hi = m; }
+  const f = (s - P.s[lo]) / Math.max(1e-6, P.s[hi] - P.s[lo]);
+  return Z[lo] + (Z[hi] - Z[lo]) * f;
+}
+
+/**
+ * Un brazo girado `phi` alrededor del eje vertical del tallo (en `x0, y0`, a profundidad `z0`):
+ * su desvío al costado se reparte entre el costado (cos φ) y la profundidad (sin φ). Positivo
+ * viene hacia quien mira (referencias/arquitectura-3d.md §8: brazos a 60° o más en azimut).
+ */
+function swing(P: Path, x0: number, y0: number, z0: number, px: number, py: number, phi: number): Path {
+  const c = Math.cos(phi), sn = Math.sin(phi);
+  const Q: Path = { x: [], y: [], s: [], z: [] };
+  let s = 0;
+  for (let k = 0; k < P.s.length; k++) {
+    const lat = (P.x[k] - x0) * px + (P.y[k] - y0) * py;
+    const x = P.x[k] - px * lat * (1 - c), y = P.y[k] - py * lat * (1 - c);
+    if (k) s += Math.hypot(x - Q.x[k - 1], y - Q.y[k - 1]);
+    Q.x.push(x); Q.y.push(y); Q.s.push(s); Q.z!.push(z0 + Math.abs(lat) * sn);
+  }
+  return Q;
 }
 
 function at(P: Path, s: number): [number, number] {
@@ -232,8 +263,8 @@ class BodyBuilder {
     this.others = ctx.solids.filter((s) => !same(s));
   }
 
-  node(x: number, y: number, parent: number, birth: number, structural: number, w: number, clear = w) {
-    const i = this.b.node(x, y, parent, Math.max(0, Math.min(1, birth)), structural);
+  node(x: number, y: number, parent: number, birth: number, structural: number, w: number, clear = w, z = this.b.z0) {
+    const i = this.b.node(x, y, parent, Math.max(0, Math.min(1, birth)), structural, 0, z);
     this.w[i] = w; this.clear[i] = clear;
     return i;
   }
@@ -248,6 +279,18 @@ class BodyBuilder {
     const i = this.node(x, y, -1, 0, Math.max(1, w), w, 0);
     this.pins.push({ node: i, side: ctx.side, t, off: 0 });
     return i;
+  }
+
+  /**
+   * Cuánto se corre en z una cabeza hija de radio `Rh` que nace a `off` del centro: adelante o
+   * atrás de la madre, sin pasar detrás de la pared (ni de la cara de atrás de su tarjeta) y, en
+   * un macetero, dentro del círculo de la tierra.
+   */
+  headZ(off: number, Rh: number): number {
+    const z0 = this.b.z0, zmin = (this.ctx.anchor?.back ?? 0) + 1, Rs = this.soil() / 2;
+    const room = Math.sqrt(Math.max(0, (Rs - Rh * 0.85) ** 2 - off * off));
+    const want = (this.r() < 0.5 ? -1 : 1) * Rh * range(this.r, 0.4, 1.1);
+    return z0 + Math.max(-(z0 - zmin - Rh), -room, Math.min(room, want));
   }
 
   /** Cuánto hay de ancho en el borde donde nace (la tierra de un macetero). */
@@ -335,14 +378,14 @@ class BodyBuilder {
     const nodes: number[] = [];
     let prev = parent;
     if (prev < 0) {
-      prev = this.node(P.x[0], P.y[0], -1, o.b0, o.structural ?? R, prof(0, L), 0);
+      prev = this.node(P.x[0], P.y[0], -1, o.b0, o.structural ?? R, prof(0, L), 0, zAt(P, 0, this.b.z0));
       this.pins.push(this.pinAt(prev));
     }
     nodes.push(prev);
     for (const s of ss) {
       const [x, y] = at(P, s);
       const w = Math.max(R * 0.12, prof(s, L));
-      prev = this.node(x, y, prev, o.b0 + (o.b1 - o.b0) * (s / L), o.structural ?? R, w);
+      prev = this.node(x, y, prev, o.b0 + (o.b1 - o.b0) * (s / L), o.structural ?? R, w, w, zAt(P, s, this.b.z0));
       nodes.push(prev);
     }
     return this.part("ribbed", nodes, o.part);
@@ -435,6 +478,8 @@ function growColumn(B: BodyBuilder, o: Resolved) {
     const [bx, by] = basePoint(B, off);
     const P = straight(bx, by, ux, uy, Hh, (main ? 0 : side * 0.03) + gauss(r, 0.012), r);
     if (!main && !clearOf(P, Rh * 0.6, caps, Rh)) continue;
+    // las hijas de una mata, unas delante y otras detrás de la madre
+    if (!main) { const z = B.headZ(off, Rh); P.z = P.x.map(() => z); }
     const trunk = B.stem(P, Rh, -1, {
       b0: h * 0.06, b1: 0.65 + h * 0.05,
       part: { ribs: o.ribs, depth: o.depth, twist: (o.twist * Math.PI * 2) / Math.max(1, Hh), z: main ? 0 : -0.5 - h * 0.01, shade: main ? 0 : 0.03, crown: true, flowers: main ? o.flowers : Math.floor(o.flowers / 2), fruits: main ? o.fruits : 0, bloom: h },
@@ -471,9 +516,17 @@ function growColumn(B: BodyBuilder, o: Resolved) {
       const P2 = frost
         ? armPath(B.b.x(tn), B.b.y(tn), ux, uy, sideNext, run, rho * 0.8, range(r, 0.1, 0.3), sA * range(r, 0.3, 0.55), true)
         : armPath(B.b.x(tn), B.b.y(tn), ux, uy, sideNext, run, rho, out, rise);
+      // en 3D el brazo sale en azimut: casi siempre hacia quien mira (se ve corto), a veces hacia
+      // atrás, sin pasar detrás de la pared
+      const tz = B.b.z(tn), zmin = (ctx.anchor?.back ?? 0) + 1;
+      let latMax = 1;
+      for (let k = 0; k < P2.s.length; k++) latMax = Math.max(latMax, Math.abs((P2.x[k] - B.b.x(tn)) * -uy + (P2.y[k] - B.b.y(tn)) * ux));
+      let phi = (r() < 0.72 ? 1 : -1) * range(r, 0.3, 1.0);
+      if (phi < 0) phi = -Math.min(-phi, Math.asin(Math.max(0, Math.min(1, (tz - zmin - ra) / latMax))));
+      const P3 = swing(P2, B.b.x(tn), B.b.y(tn), tz, -uy, ux, phi);
       // un brazo no pisa a otro (el de abajo sube por donde pasa el de arriba)
-      if (!clearOf(P2, ra, armCaps, R)) { sideNext = -sideNext; continue; }
-      const arm = B.stem(P2, ra, tn, {
+      if (!clearOf(P3, ra, armCaps, R)) { sideNext = -sideNext; continue; }
+      const arm = B.stem(P3, ra, tn, {
         from: R, min: run + rho + ra * 2.5, b0: B.b.birthOf(tn) + 0.05, b1: Math.min(1, B.b.birthOf(tn) + 0.45),
         part: {
           ribs: o.ribs <= 4 ? o.ribs : Math.max(8, Math.round(o.ribs * 0.85)), depth: o.depth,
@@ -525,6 +578,7 @@ function growGlobe(B: BodyBuilder, o: Resolved) {
     const H = o.tall * 2 * hd.R * (main ? 1 : range(r, 0.85, 1.1));
     const [bx, by] = basePoint(B, hd.off);
     const P = straight(bx, by, ctx.ux, ctx.uy, H, main ? gauss(r, 0.02) : Math.sign(hd.off) * range(r, 0.04, 0.12), r);
+    if (!main) { const z = B.headZ(hd.off, hd.R); P.z = P.x.map(() => z); }
     B.stem(P, hd.R, -1, {
       profile: globeProfile(hd.R, o.tall > 1.15 ? 3 : 2.4), step: Math.max(2.5, H / 12), min: hd.R * 0.8,
       b0: k * 0.07, b1: 0.6 + k * 0.04,
@@ -548,8 +602,8 @@ function growFlat(B: BodyBuilder, o: Resolved, hanging: boolean) {
   const { ux, uy } = ctx;
   const aspect = hanging ? 0.72 : 0.62;
   const soil = B.soil();
-  interface Seg { parent: number; from: number; x: number; y: number; ang: number; L: number; gen: number; z: number; side: number; facing: number }
-  interface Placed { mx: number; my: number; x: number; y: number; tx: number; ty: number; L: number; ang: number; facing: number; T: number; part: BodyPart; kids: number; gen: number; z: number; side: number }
+  interface Seg { parent: number; from: number; x: number; y: number; ang: number; L: number; gen: number; z: number; side: number; facing: number; zz: number }
+  interface Placed { mx: number; my: number; x: number; y: number; tx: number; ty: number; L: number; ang: number; facing: number; T: number; part: BodyPart; kids: number; gen: number; z: number; side: number; zz: number }
   const placed: Placed[] = [];
   const queue: Seg[] = [];
   const roots = o.heads;
@@ -558,7 +612,7 @@ function growFlat(B: BodyBuilder, o: Resolved, hanging: boolean) {
     const side = off === 0 ? (r() < 0.5 ? -1 : 1) : Math.sign(off);
     const [x, y] = basePoint(B, off);
     const ang = hanging ? side * range(r, 0.2, 0.6) : gauss(r, 0.12) + side * (roots > 1 ? 0.2 : 0);
-    queue.push({ parent: -1, from: -1, x, y, ang, L: o.segment * (hanging ? range(r, 0.85, 1.1) : 1), gen: 0, z: gauss(r, 0.3), side, facing: gauss(r, hanging ? 0.5 : 0.35) });
+    queue.push({ parent: -1, from: -1, x, y, ang, L: o.segment * (hanging ? range(r, 0.85, 1.1) : 1), gen: 0, z: gauss(r, 0.3), side, facing: gauss(r, hanging ? 0.5 : 0.35), zz: B.b.z0 });
   }
   const dirOf = (ang: number) => {
     // girar "arriba" por ang: positivo hacia la derecha de quien crece
@@ -571,14 +625,19 @@ function growFlat(B: BodyBuilder, o: Resolved, hanging: boolean) {
     const [dx, dy] = dirOf(p.ang);
     const nx = -dy, ny = dx;
     const sd = fork || (r() < 0.5 ? -1 : 1);
-    let cAng: number, bx: number, by: number;
+    let cAng: number, bx: number, by: number, zz = p.zz;
     if (hanging) {
       // la cadena se arquea hacia afuera y abajo por su peso; en una horqueta, las dos se abren
       cAng = Math.max(-2.95, Math.min(2.95, p.ang + p.side * range(r, 0.3, 0.58) + fork * 0.28));
       bx = p.tx; by = p.ty;
+      // en 3D la cadena se va también hacia adelante o hacia atrás
+      zz = p.zz + gauss(r, 2.5);
     } else {
       const u = range(r, 0.8, 0.94);
-      const lat = sd * ((p.L * aspect) / 2) * 0.85 * range(r, 0.25, 0.65) * Math.cos(p.facing);
+      // el punto del canto de la madre: el ancho girado `facing` se reparte entre costado y profundidad
+      const a = sd * ((p.L * aspect) / 2) * 0.85 * range(r, 0.25, 0.65);
+      const lat = a * Math.cos(p.facing);
+      zz = p.zz - a * Math.sin(p.facing);
       bx = p.x + dx * p.L * u + nx * lat; by = p.y + dy * p.L * u + ny * lat;
       // en abanico; de vez en cuando una que sigue casi derecha
       cAng = r() < 0.15 ? p.ang * 0.5 + gauss(r, 0.1) : p.ang * 0.4 + sd * range(r, 0.2, 0.85);
@@ -587,7 +646,7 @@ function growFlat(B: BodyBuilder, o: Resolved, hanging: boolean) {
       parent: p.T, from: k, x: bx, y: by, ang: cAng, // una paleta hija madura casi del tamaño de la madre: las de una tuna son parejas, apenas
       // menores arriba. Encadenar 0,7–0,9 por generación la volvía una culebra que se afina
       L: hanging ? p.L * range(r, 0.9, 1.08) : o.segment * range(r, 0.8, 1) * Math.max(0.74, 1 - 0.055 * (p.gen + 1)), gen: p.gen + 1,
-      z: p.z + (r() < 0.5 ? 1 : -1) * range(r, 0.3, 0.7), side: p.side, facing: hanging ? gauss(r, 0.55) : p.facing * 0.3 + gauss(r, 0.4),
+      z: p.z + (r() < 0.5 ? 1 : -1) * range(r, 0.3, 0.7), side: p.side, facing: hanging ? gauss(r, 0.55) : p.facing * 0.3 + gauss(r, 0.4), zz,
     });
   };
   let made = 0, refills = 0;
@@ -628,17 +687,19 @@ function growFlat(B: BodyBuilder, o: Resolved, hanging: boolean) {
     // la unión: un tramo corto en la dirección de la hija. Con largo cero no tendría
     // dirección, y el viento no sabría hacia dónde girarla
     const [jx, jy] = dirOf(ang);
+    // la profundidad: nada detrás de la pared, contando el ancho que el giro pone en z
+    const zq = Math.max(q.zz, (ctx.anchor?.back ?? 0) + hw * Math.abs(Math.sin(facing)) + hw * 0.16 + 1);
     const J = q.parent < 0
-      ? B.node(q.x, q.y, -1, 0, 1, 1.5, 0)
-      : B.node(q.x + jx * 1.5, q.y + jy * 1.5, q.parent, birth, 0.7, 1.5, 1);
+      ? B.node(q.x, q.y, -1, 0, 1, 1.5, 0, zq)
+      : B.node(q.x + jx * 1.5, q.y + jy * 1.5, q.parent, birth, 0.7, 1.5, 1, zq);
     if (q.parent < 0) B.pins.push({ node: J, side: ctx.side, t: ctx.anchor ? (ctx.side % 2 === 0 ? (q.x - ctx.anchor.x) / ctx.anchor.w : (q.y - ctx.anchor.y) / ctx.anchor.h) : ctx.at, off: 0 });
-    const M = B.node(mx, my, J, birth + 0.04, 4, vis, vis * 0.9);
-    const T = B.node(tx, ty, M, birth + 0.08, 4, vis * 0.5, vis * 0.45);
+    const M = B.node(mx, my, J, birth + 0.04, 4, vis, vis * 0.9, zq);
+    const T = B.node(tx, ty, M, birth + 0.08, 4, vis * 0.5, vis * 0.45, zq);
     const part = B.part(hanging ? "link" : "pad", [J, M, T], {
       width: q.L * aspect, facing, z: q.z, age: 0, shade: q.z < 0 ? 0.025 : 0,
     });
     if (q.from >= 0) placed[q.from].kids++;
-    const self: Placed = { mx, my, x: q.x, y: q.y, tx, ty, L: q.L, ang, facing, T, part, kids: 0, gen: q.gen, z: q.z, side: q.side };
+    const self: Placed = { mx, my, x: q.x, y: q.y, tx, ty, L: q.L, ang, facing, T, part, kids: 0, gen: q.gen, z: q.z, side: q.side, zz: zq };
     placed.push(self);
     made++;
     if (q.gen >= maxGen) continue;
@@ -674,9 +735,13 @@ export function cactus(o: CactusOptions = {}): Species {
   const style: BodyStyle = { ...DEFAULT_BODY_STYLE, ...o.style };
   const reach = form === "pads" ? R.segment * 6 : form === "hanging" ? R.segment * 10 : form === "globe" ? R.D * (1 + R.heads * 0.6) : R.H + R.D * 3 + 30;
   const flat = form === "pads" || form === "hanging";
+  // la base, a una profundidad que deja el cuerpo delante de la pared (y algo de lugar a los
+  // brazos que van hacia atrás)
+  const depth = form === "globe" ? R.D / 2 + 2 : flat ? R.segment * 0.4 + 2 : R.D * 0.8 + 4;
   return {
     kind: "cactus",
     reach,
+    depth,
     // casi rígidos: un columnar gira unas centésimas de radián con viento sostenido; en las
     // paletas y los eslabones cede la unión (su grosor estructural es el más delgado)
     bend: { ...DEFAULT_BEND, bend: form === "hanging" ? 0.22 : form === "pads" ? 0.08 : 0.025, sway: flat ? 4.5 : 7, swayTrunk: flat ? 3 : 4, damping: 0.45, stiffness: flat ? 2 : 1, ...o.bend },
