@@ -316,3 +316,16 @@ necesite de un archivo ajeno, lo hace con la edición más chica posible y lo di
   2D? Las tres causas del diagnóstico (ramas en un plano, hojas de frente, follaje sin masa),
   una por una, con capturas lado a lado; lo que se rompió; lo que queda.
 
+
+## Tanda C (después de la B): los shaders, para que se vea más suave
+
+Nico, el 9-oct, después de mirar la base: «Creo que me gusta más el 3D y creo que será más
+fácil mantenerlo y nos dará más oportunidades al largo plazo. Sin embargo luego debemos trabajar
+en los shaders para que se vea más suave.» El 3D queda como el camino de la librería.
+
+Lo que entiendo por «más suave», a confirmar con él antes de escribir el detalle de la tanda:
+bordes sin dientes ni parpadeo (antialiasing, alfa a cobertura y mipmaps en las hojas), sombras
+de borde blando que se abren con la distancia a la pared, luz que pasa de claro a oscuro sin
+saltos (normales suaves en los tubos, luz envolvente, oclusión del interior de la copa sin
+manchas), color sin bandas, y movimiento sin tirones (interpolar la física entre pasos, el viento
+en el shader).
