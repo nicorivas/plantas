@@ -11,14 +11,14 @@ import { mix } from "../core/color";
 import { leafSpec } from "../leaves/spec";
 import { DEFAULT_BEND } from "../physics/bend";
 import { LEAF_ANGLES } from "./phyllotaxis";
-import { type TreeOptions, tree } from "./tree";
+import { type TreeOptions, crownShade, tree } from "./tree";
 import type { Palette, Species } from "./types";
 
 /**
  * Las agujas de la paleta llevadas hacia su verde oscuro: el turquesa de `needles` en un pino o
  * un ciprés se leía celeste. `k` cuánto (0,5: verde gris de un piñonero; 0,75: casi negro).
  */
-const deepNeedles = (k: number) => (p: Palette) => p.needles.map((c, i) => mix(c, p.leaves[i === 2 ? 0 : 3], k));
+const deepNeedles = (k: number) => (p: Palette) => p.needles.map((c, i) => mix(c, i === 2 ? p.leaves[0] : crownShade(p), k));
 
 const preset = (base: TreeOptions) => (o: TreeOptions = {}): Species =>
   tree({ ...base, ...o, bend: { ...base.bend, ...o.bend } });

@@ -13,7 +13,7 @@ import { type Rng, gauss, range } from "../core/rng";
 import { type BendParams, DEFAULT_BEND } from "../physics/bend";
 import { DEFAULT_LEAF, type LeafParams } from "../physics/leaves";
 import { type Crown, SkeletonBuilder, crownShell } from "../skeleton";
-import { mix } from "../core/color";
+import { isDark, mix } from "../core/color";
 import { type BarkName, type BarkSpec, barkLook, resolveBark } from "../render/bark";
 import { type Architecture, type CrownShape, type Frame, growScaffolds, sag, sowCrown, stemTones } from "./architecture";
 import { colonize, smooth, sowEllipse } from "./colonize";
@@ -124,7 +124,7 @@ const DEG = Math.PI / 180;
 /** El medio fondo de una copa no pasa de esto, en px. */
 export const MAX_HALF_DEPTH = 180;
 /** Cuántos atractores más pide la copa por su fondo (× kz), y a cuántos pasos se consumen en 3D. */
-export let DEPTH_ATTRACTORS = 1.5;
+export let DEPTH_ATTRACTORS = 0;
 export let KILL_3D = 3.0;
 /** Solo para afinar desde las pruebas. */
 export function tuneCrown(attractors: number, kill: number) { DEPTH_ATTRACTORS = attractors; KILL_3D = kill; }
@@ -160,7 +160,7 @@ export function tree(o: TreeOptions = {}): Species {
       const bark = barkLook(p, barkSpec);
       return {
         stems: o.colors?.stems ?? barkTones(p, bark),
-        leaves: o.colors?.leaves ?? o.leafColors?.(p) ?? (o.autumn ? p.autumn : o.needles ? p.needles : p.leaves),
+        leaves: o.colors?.leaves ?? o.leafColors?.(p) ?? (o.autumn ? p.autumn : o.needles ? p.needles : crownGreens(p)),
         flowers: o.colors?.flowers ?? p.flowers,
         pollen: o.colors?.pollen ?? p.pollen,
         leaf: resolveLeaf(o.leaf, "elliptic"),
@@ -290,7 +290,7 @@ export function bush(o: BushOptions = {}): Species {
     leaf: { ...DEFAULT_LEAF, shed: o.shed ?? 0, regrow: o.regrow ?? 0, ...o.leafMotion },
     look: (p: Palette) => ({
       stems: o.colors?.stems ?? [p.bark],
-      leaves: o.colors?.leaves ?? (o.autumn ? p.autumn : p.leaves),
+      leaves: o.colors?.leaves ?? (o.autumn ? p.autumn : crownGreens(p)),
       flowers: o.colors?.flowers ?? p.flowers,
       pollen: o.colors?.pollen ?? p.pollen,
       leaf: resolveLeaf(o.leaf, "orbicular"),
@@ -731,7 +731,10 @@ export function sprout(b: SkeletonBuilder, r: Rng, first: Int32Array, o: SproutO
       // nunca hacia la pared más que lo que ya iba la rama
       if (dir[2] < Math.min(0, h[2])) dir = norm([dir[0], dir[1], Math.min(0, h[2])]);
       // el plano del mosaico: hacia arriba en el haya, hacia afuera y arriba en lo demás
-      const plane: Vec3 | undefined = flat ? [up[0], up[1], 0]
+      // el piso del haya, inclinado hacia quien mira: horizontal del todo, de frente se ve de canto
+      // y la copa se leía como persianas (una raya por ramita). Desde abajo y de costado, que es
+      // como se mira un haya, cada piso muestra sus hojas
+      const plane: Vec3 | undefined = flat ? norm([up[0] + gauss(r, 0.15), up[1], 0.8 + range(r, -0.25, 0.35)])
         : c.arrangement === "spray" ? norm([out[0] + 0.8 * up[0], out[1] + 0.8 * up[1], out[2] + 0.3]) : undefined;
       const m = Math.round(range(r, c.leaves[0], c.leaves[1]) * grow * (kids[i] === 0 && t === 0 ? 1.15 : 1));
       tb.add(r, i, [X, Y, Z], dir, { leaves: m, size: o.size * c.size, twig: c.twig, divergence: div, petiole: pet, aim, plane },
@@ -745,6 +748,25 @@ const smoothstep = (a: number, b: number, x: number) => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
+
+/**
+ * Los verdes de una copa con los papeles que les da `crownTones`: 0 el de siempre, 1 el raro,
+ * 2 el del lado del sol, 3 el de la sombra. En mocha son los de la paleta tal cual (el 3, mezclado
+ * con el fondo oscuro, es el más hondo). En latte la mezcla con el fondo los aclara: el 3 quedaba
+ * pastel y el 2 oliva, y la copa salía lavada y con manchas caqui. Ahí la sombra sale del verde
+ * llevado hacia la tinta de la paleta, y el del sol es un verde algo más amarillo.
+ */
+export function crownGreens(p: Palette): string[] {
+  const L = p.leaves;
+  if (!isDark(p.ink) || L.length < 4) return L;
+  return [L[0], L[1], mix(L[0], L[2], 0.45), crownShade(p)];
+}
+
+/** El verde de la sombra de una copa, en cualquier tema. */
+export function crownShade(p: Palette): string {
+  const L = p.leaves;
+  return !isDark(p.ink) ? L[3 % L.length] : mix(L[0], p.ink, 0.3);
+}
 
 /** Hacia el sol que sombrea, en coordenadas de página (render3d/light.ts `toSun`, con y hacia abajo). */
 const SUN_PAGE = norm([-0.5, -0.62, 0.6]);

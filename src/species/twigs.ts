@@ -14,7 +14,8 @@
  */
 
 import type { Box } from "../core/geom";
-import { type Vec3, norm } from "../core/quat";
+import { type Vec3, norm, quatRotate } from "../core/quat";
+import type { PlantView } from "../plant";
 import { type Rng, range } from "../core/rng";
 import type { ClusterSet } from "../skeleton";
 import { type LeafAim, aimLeaf, branchDir } from "./phyllotaxis";
@@ -143,4 +144,47 @@ export function twigDir(h: Vec3, up: Vec3, out: Vec3, lift: number, spread: numb
   // nunca hacia la pared más que lo que ya iba la rama
   if (d[2] < Math.min(0, h[2])) return norm([d[0], d[1], Math.min(0, h[2])]);
   return d;
+}
+
+const V = new Float32Array(3), T = new Float32Array(3), N = new Float32Array(3);
+
+/**
+ * Las sondas de las hojas de los racimos en este cuadro, en 3D, con la misma cuenta que hace el
+ * sombreador: la unión, y la punta, el medio y lo más ancho de cada lado de su hoja de referencia,
+ * al largo y en la pose con que se dibujan. Para medir la penetración.
+ */
+export function clusterProbes(v: PlantView, fn: (x: number, y: number, z: number) => void, solids?: readonly Box[]) {
+  const C: ClusterSet | undefined = v.sk.clusters;
+  if (!C) return;
+  const B = v.bend, q = B.q, g = v.progress;
+  // un racimo cabe en su esfera: si la esfera no toca ningún prisma, ninguna de sus hojas entra
+  // (con 40.000 hojas de racimo en la demo, medirlas todas costaba 100 ms)
+  let near: Uint8Array | null = null;
+  if (solids) {
+    near = new Uint8Array(C.count);
+    for (let c = 0; c < C.count; c++) {
+      const k = C.node[c], R = C.radius[c] + 0.5;
+      for (let m = 0; m < solids.length && !near[c]; m++) if (prismDistance(B.x[k], B.y[k], B.z[k], solids[m]) <= R) near[c] = 1;
+    }
+  }
+  for (let j = 0; j < C.leaves; j++) {
+    const c = C.of[j], k = C.node[c], k4 = k * 4, j3 = j * 3;
+    if (near && !near[c]) continue;
+    const s = Math.min(1, Math.max(0, (g - C.birth[c]) / 0.12));
+    if (s <= 0) continue;
+    const geom = v.leaves.geoms[C.ref[j]];
+    quatRotate(q, k4, C.off[j3], C.off[j3 + 1], C.off[j3 + 2], V);
+    const bx = B.x[k] + V[0] * s, by = B.y[k] + V[1] * s, bz = B.z[k] + V[2] * s;
+    quatRotate(q, k4, C.tip[j3], C.tip[j3 + 1], C.tip[j3 + 2], T);
+    quatRotate(q, k4, C.normal[j3], C.normal[j3 + 1], C.normal[j3 + 2], N);
+    const f = C.flip[j], L = C.length[j] * s;
+    const wx = f * (N[1] * T[2] - N[2] * T[1]), wy = f * (N[2] * T[0] - N[0] * T[2]), wz = f * (N[0] * T[1] - N[1] * T[0]);
+    fn(bx, by, bz);
+    const P = geom?.probes;
+    if (!P) { fn(bx + T[0] * L, by + T[1] * L, bz + T[2] * L); continue; }
+    for (let p = 0; p < P.length; p += 2) {
+      const a = P[p] * L, b = P[p + 1] * L;
+      fn(bx + a * T[0] + b * wx, by + a * T[1] + b * wy, bz + a * T[2] + b * wz);
+    }
+  }
 }

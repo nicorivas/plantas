@@ -9,8 +9,8 @@
  */
 
 import { type Circle, penetration3 } from "./core/geom";
-import { clusterProbes } from "./render3d/clusters";
 import { hashSeed } from "./core/rng";
+import { clusterProbes } from "./species/twigs";
 import { DomWorld, type ElementQuery, resolve } from "./dom";
 import { DEFAULT_FALL, type FallParams, FallingLeaves } from "./physics/leaves";
 import { Wind, type WindOptions } from "./physics/wind";
@@ -274,7 +274,7 @@ export class Garden {
         for (const s of S) out.leaves = Math.max(out.leaves, penetration3(x, y, z, s, 0));
       };
       for (let i = 0; i < L.count; i++) if (v.leaves.attached[i]) v.leaves.probes(i, bend, probe);
-      clusterProbes(v, probe);
+      clusterProbes(v, probe, S);
     }
     const f = this.falling;
     for (let i = 0; i < f.count; i++) {

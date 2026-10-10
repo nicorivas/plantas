@@ -1,4 +1,6 @@
 import { it } from "vitest";
+// Una sonda para afinar los árboles, no una prueba: corre solo con SONDA=1 (o SONDA=oak,birch).
+// Imprime cuánta hoja lleva cada copa (área de hojas sobre la elipse), nodos, hojas y racimos.
 import * as T from "../src/species/trees";
 import { tree, bush } from "../src/species/tree";
 import { conifer } from "../src/species/conifer";
@@ -10,8 +12,9 @@ const L: [string, () => any][] = [
   ["olive", () => T.olive()], ["willow", () => tree({ height: 380, crown: "weeping", leaf: "willow", leafSize: 13, bark: "olive" })],
   ["tree", () => tree()], ["sequoia", () => T.sequoia()], ["mountainAsh", () => T.mountainAsh()], ["bush", () => bush({ height: 110 })], ["conifer", () => conifer({ height: 300 })],
 ];
-it("sonda", () => {
-  const only = (globalThis as any).process.env.SONDA?.split(",");
+const env = (globalThis as any).process.env.SONDA as string | undefined;
+it.skipIf(!env)("sonda", () => {
+  const only = env && env !== "1" ? env.split(",") : null;
   for (const [n, f] of L) {
     if (only && !only.includes(n)) continue;
     const t0 = performance.now();

@@ -13,10 +13,9 @@
  */
 
 import { InstancedBufferAttribute, type InstancedBufferGeometry, type Material, Mesh, type Texture } from "three";
-import { quatRotate } from "../core/quat";
 import { rng } from "../core/rng";
 import type { PlantView } from "../plant";
-import { type ClusterSet, crownShell } from "../skeleton";
+import { crownShell } from "../skeleton";
 import type { AtlasCell, Variants } from "./atlas";
 import { type LeafLook3D, crownOf, pathToSun } from "./leaves3d";
 import { linearRGB } from "./light";
@@ -73,7 +72,8 @@ export function buildClusterInstances(v: PlantView, o: ClusterBuildOptions): Clu
   // y el sol que llega por la copa también: si no, en latte el lado de la sombra quedaba casi
   // igual de claro que el del sol (1,1 veces, contra 1,7 en mocha)
   const latte = v.palette.name === "latte";
-  const deep = latte ? 0.38 : 0.5, sun0 = latte ? 0.3 : 0.42, sunK = latte ? 1.4 : 1.1;
+  const deep = latte ? 0.38 : 0.5, sun0 = latte ? 0.3 : 0.42, sunK = latte ? 1.4 : 1.1, sideK = latte ? 0.5 : 0.25;
+  const g = [0, 0, 0];
   for (let j = 0; j < n; j++) {
     const ref = C.ref[j], cell = o.cells[o.variants.of[ref]];
     const c = C.of[j], k = C.node[c], j3 = j * 3, j4 = j * 4;
@@ -96,10 +96,16 @@ export function buildClusterInstances(v: PlantView, o: ClusterBuildOptions): Clu
     const x = sk.x[k] + C.off[j3] + C.tip[j3] * C.length[j] * 0.5;
     const y = sk.y[k] + C.off[j3 + 1] + C.tip[j3 + 1] * C.length[j] * 0.5;
     const z = sk.z[k] + C.off[j3 + 2] + C.tip[j3 + 2] * C.length[j] * 0.5;
-    const rr = crownShell(crown, x, y, z);
+    const rr = crownShell(crown, x, y, z, g);
     const s = Math.min(1, Math.max(0, (rr - 0.1) / 0.85)), ss = s * s * (3 - 2 * s);
     const back = Math.min(1, Math.max(0, (crown.z - z) / crown.rz));
-    I.misc[j4] = (crowned ? deep + (1 - deep) * ss : 0.78 + 0.22 * ss) * (1 - 0.3 * back);
+    // el lado de la sombra recibe menos cielo: la copa misma le tapa la mitad del cielo que da
+    // al sol. Sin esto, en latte el cielo (blanco y fuerte) llenaba la sombra y la copa salía
+    // plana: el lado del sol ya satura el verde, así que el contraste se gana abajo
+    const gl = Math.hypot(g[0], g[1], g[2]) || 1;
+    const side = (g[0] * o.toSun[0] + g[1] * o.toSun[1] + g[2] * o.toSun[2]) / gl;
+    const shadeSide = 1 - sideK * Math.min(1, Math.max(0, 0.5 - 0.5 * side)) * Math.min(1, rr * 1.4);
+    I.misc[j4] = (crowned ? deep + (1 - deep) * ss : 0.78 + 0.22 * ss) * (1 - 0.3 * back) * shadeSide;
     I.misc[j4 + 1] = sun0 + (1 - sun0) * Math.exp(-sunK * pathToSun(crown, x, y, z, o.toSun));
     // un poco más redondas que las sueltas: el racimo es la masa que la luz modela
     I.misc[j4 + 2] = line ? 0.85 : Math.min(0.92, L3.round + 0.08);
@@ -175,36 +181,4 @@ export function clusterMesh(
   m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
   m.name = "racimos";
   return m;
-}
-
-const V = new Float32Array(3), T = new Float32Array(3), N = new Float32Array(3);
-
-/**
- * Las sondas de las hojas de los racimos en este cuadro, en 3D, con la misma cuenta que hace el
- * sombreador: la unión, y la punta, el medio y lo más ancho de cada lado de su hoja de referencia,
- * al largo y en la pose con que se dibujan. Para medir la penetración.
- */
-export function clusterProbes(v: PlantView, fn: (x: number, y: number, z: number) => void) {
-  const C: ClusterSet | undefined = v.sk.clusters;
-  if (!C) return;
-  const B = v.bend, q = B.q, g = v.progress;
-  for (let j = 0; j < C.leaves; j++) {
-    const c = C.of[j], k = C.node[c], k4 = k * 4, j3 = j * 3;
-    const s = Math.min(1, Math.max(0, (g - C.birth[c]) / 0.12));
-    if (s <= 0) continue;
-    const geom = v.leaves.geoms[C.ref[j]];
-    quatRotate(q, k4, C.off[j3], C.off[j3 + 1], C.off[j3 + 2], V);
-    const bx = B.x[k] + V[0] * s, by = B.y[k] + V[1] * s, bz = B.z[k] + V[2] * s;
-    quatRotate(q, k4, C.tip[j3], C.tip[j3 + 1], C.tip[j3 + 2], T);
-    quatRotate(q, k4, C.normal[j3], C.normal[j3 + 1], C.normal[j3 + 2], N);
-    const f = C.flip[j], L = C.length[j] * s;
-    const wx = f * (N[1] * T[2] - N[2] * T[1]), wy = f * (N[2] * T[0] - N[0] * T[2]), wz = f * (N[0] * T[1] - N[1] * T[0]);
-    fn(bx, by, bz);
-    const P = geom?.probes;
-    if (!P) { fn(bx + T[0] * L, by + T[1] * L, bz + T[2] * L); continue; }
-    for (let p = 0; p < P.length; p += 2) {
-      const a = P[p] * L, b = P[p + 1] * L;
-      fn(bx + a * T[0] + b * wx, by + a * T[1] + b * wy, bz + a * T[2] + b * wz);
-    }
-  }
 }
