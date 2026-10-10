@@ -48,8 +48,10 @@ export const birch = preset({
   leafAngles: LEAF_ANGLES.birch,
   height: 400, crown: "flame", width: 210, slender: 38, bole: 0.2, excurrent: true, angles: [55, 30], scaffolds: 10,
   droop: 0.5, upturn: 0.2, pendulous: { fraction: 0.6, length: [4, 12] }, bark: "birch", leaf: "birch", leafSize: 8, density: 1.8,
-  // las ramitas cuelgan en cortinas: los racimos, colgando de ellas, y una copa liviana
-  clusters: { fullness: 3.6, lift: -0.7, twig: 1.8, nearTip: 14, inner: 0.2 },
+  // las ramitas cuelgan en cortinas: los racimos son borlas que cuelgan de ellas (largas, finas y en
+  // espiral, como un sauce chico), y una copa liviana. Con racimos en abanico (`spray`) y apenas
+  // caídos, el abedul en 3D se leía como matas y perdía lo colgante que el 2D sí tenía
+  clusters: { fullness: 3, lift: -2.5, twig: 4, leaves: [10, 14], nearTip: 24, inner: 0.05, petiole: [15, 35], arrangement: "brush", size: 0.9 },
 });
 
 /** Olivo (Olea europaea): bajo, de tronco grueso y torcido, copa redonda gris verdosa. H/D 9 (viejo; la referencia da 15–20 de joven). */
