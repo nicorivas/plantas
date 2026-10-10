@@ -19,3 +19,10 @@
 5. **El gigante**: lleno, en presupuesto con scroll, y el tronco grueso fuera de los sólidos.
 6. **`comparar.html`** con varios árboles en 2D y 3D lado a lado.
 7. Pruebas en node, `npm test` y `npm run check`, informe y commit.
+
+## Estado (10-oct, 20:25)
+
+Hecho todo lo de arriba salvo lo que queda en `informe.md` («Pendientes»). Las metas: roble 70–74 %
+de su elipse (≥ 70 % cumplido), arce 64–69 % (casi), contraste por cuadrante ×1,3 a ×1,75 en los dos
+temas, el arce sin cáscara hueca. El gigante: lleno y en presupuesto; el tronco no entra en los
+sólidos (los 6 px eran de la medida).
