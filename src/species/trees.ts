@@ -137,7 +137,7 @@ export const sequoia = preset({
   angles: [104, 72], scaffolds: 30, droop: 0.7, upturn: 0.8, zigzag: 0.04, bark: "sequoia", leaf: "needle",
   needles: true, leafSize: 18, tuft: 6, clothed: 30, density: 2.2, leafColors: deepNeedles(0.55),
   // pinceles colgando de las ramas que bajan: la secuoya se ve como cortinas de ramitas
-  clusters: { fullness: 3.5, lift: -0.2, nearTip: 16, inner: 0.1 },
+  clusters: { fullness: 6, size: 1.6, lift: -0.2, nearTip: 16, inner: 0.1 },
   bend: { ...DEFAULT_BEND, bend: 0.12, sway: 3.2, swayTrunk: 0.55 },
 });
 
