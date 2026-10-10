@@ -132,7 +132,9 @@ export function vine(o: VineOptions = {}): Species {
         const dx = p >= 0 ? b.x(node) - b.x(p) : 0, dy = p >= 0 ? b.y(node) - b.y(p) : -1;
         const a = (absolute ? 0 : Math.atan2(dy, dx)) + angle, cl = Math.cos(lift);
         const tip: Vec3 = [Math.cos(a) * cl, Math.sin(a) * cl, Math.sin(lift)];
-        const normal: Vec3 = [gauss(r, 0.3) - 0.12, gauss(r, 0.3) - 0.3, 1];
+        // sin cargarla toda hacia el sol: de frente a él una hoja devuelve 1,9 veces su color y la
+        // hiedra se veía escarchada; repartidas, unas dan al sol y otras no, y el mosaico se lee
+        const normal: Vec3 = [gauss(r, 0.38) - 0.05, gauss(r, 0.38) - 0.12, 1];
         const k = b.leaf(node, angle, L, range(r, 0.85, 1.15), Math.floor(r() * 4), Math.min(1, birth));
         b.leafPose(k, tip, normal);
         return k;
@@ -285,9 +287,10 @@ export function vine(o: VineOptions = {}): Species {
           const birth = Math.min(1, birth0 + 0.25 * u);
           parent = b.node(nx, ny, parent, birth, 0.75 * (1 - 0.6 * u) + 0.2, 0, nz);
           x = nx; y = ny; z = nz;
-          if (r() < 0.7 && !insideAny(x, y, floatingAll, -size * 0.3)) {
-            // las hojas de la guía, alternas, con la cara hacia afuera y la punta hacia abajo
-            const L = size * range(r, 0.55, 1) * (1 - 0.35 * u);
+          if (r() < 0.8 && !insideAny(x, y, floatingAll, -size * 0.3)) {
+            // las hojas de la guía, alternas, con la cara hacia afuera y la punta hacia abajo; hasta
+            // la punta (más chicas, pero no migas: con 5 px la guía se leía como un alambre pelado)
+            const L = size * range(r, 0.72, 1.05) * (1 - 0.25 * u);
             leaf(parent, (j % 2 ? 1 : -1) * range(r, 0.6, 1.3), L, birth + 0.04, range(r, 0.25, 0.7));
           }
         }
