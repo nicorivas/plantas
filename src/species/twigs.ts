@@ -14,6 +14,7 @@
  */
 
 import type { Box } from "../core/geom";
+import type { LeafGeom } from "../leaves/build";
 import { type Vec3, norm, quatRotate } from "../core/quat";
 import type { PlantView } from "../plant";
 import { type Rng, range } from "../core/rng";
@@ -214,5 +215,50 @@ export function clusterProbes(v: PlantView, fn: (x: number, y: number, z: number
       const a = P[p] * L, b = P[p + 1] * L;
       fn(bx + a * T[0] + b * wx, by + a * T[1] + b * wy, bz + a * T[2] + b * wz);
     }
+  }
+}
+
+/**
+ * Ciñe cada racimo a sus hojas de verdad. Al crecer, su esfera se mide con `CLUSTER_REACH`, pero
+ * cuánto llega una hoja lo sabe su genoma recién al vestirla (`LeafGeom.probes`): una hoja de arce
+ * o de plátano llega a 1,7 largos de su unión. Sin esto, esas hojas salían de la esfera y entraban
+ * hasta 2 px en una tarjeta cercana sin que lo viera nadie: ni la holgura del nodo ni
+ * `penetration()`, que descarta los racimos cuya esfera no toca ningún prisma. Si hay lugar
+ * (`room`, el radio libre del nodo), la esfera crece hasta sus hojas; si no, el racimo se achica
+ * entero hasta caber en ella. `room` es el radio libre de cada racimo, por índice.
+ */
+export function fitClusters(C: ClusterSet, geoms: readonly (LeafGeom | undefined)[], room: (c: number) => number) {
+  const ext = new Float32Array(C.count);
+  for (let j = 0; j < C.leaves; j++) {
+    const j3 = j * 3, L = C.length[j], f = C.flip[j];
+    const ox = C.off[j3], oy = C.off[j3 + 1], oz = C.off[j3 + 2];
+    const tx = C.tip[j3], ty = C.tip[j3 + 1], tz = C.tip[j3 + 2];
+    const nx = C.normal[j3], ny = C.normal[j3 + 1], nz = C.normal[j3 + 2];
+    const wx = f * (ny * tz - nz * ty), wy = f * (nz * tx - nx * tz), wz = f * (nx * ty - ny * tx);
+    // la misma cuenta que `clusterProbes`: la unión y cada sonda de su hoja de referencia
+    let e = Math.hypot(ox, oy, oz);
+    const P = geoms[C.ref[j]]?.probes;
+    if (!P) e = Math.max(e, Math.hypot(ox + tx * L, oy + ty * L, oz + tz * L));
+    else for (let p = 0; p < P.length; p += 2) {
+      const a = P[p] * L, b = P[p + 1] * L;
+      e = Math.max(e, Math.hypot(ox + a * tx + b * wx, oy + a * ty + b * wy, oz + a * tz + b * wz));
+    }
+    const c = C.of[j];
+    if (e > ext[c]) ext[c] = e;
+  }
+  const scale = new Float32Array(C.count).fill(1);
+  for (let c = 0; c < C.count; c++) {
+    const R = C.radius[c];
+    if (ext[c] <= R) continue;
+    const fit = Math.min(ext[c], Math.max(R, room(c)));
+    scale[c] = fit / ext[c];
+    C.radius[c] = fit;
+  }
+  for (let j = 0; j < C.leaves; j++) {
+    const s = scale[C.of[j]];
+    if (s === 1) continue;
+    const j3 = j * 3;
+    C.off[j3] *= s; C.off[j3 + 1] *= s; C.off[j3 + 2] *= s;
+    C.length[j] *= s;
   }
 }

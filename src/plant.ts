@@ -13,6 +13,7 @@ import { BendModel } from "./physics/bend";
 import { type FallingLeaves, LeafModel } from "./physics/leaves";
 import type { Wind } from "./physics/wind";
 import type { Skeleton } from "./skeleton";
+import { fitClusters, freeRadius } from "./species/twigs";
 import { type GrowContext, type Look, type Palette, SIDES, SIDE_NORMAL, type Side, type SideName, type Species, edgePoint } from "./species/types";
 
 export interface Placement {
@@ -201,9 +202,14 @@ export class Plant {
       bend.setClearance(k, c);
       need.set(k, Math.max(need.get(k) ?? 0, c));
     }
-    // un racimo (species/twigs.ts) viaja rígido con su nodo: el nodo deja libre su esfera
+    // un racimo (species/twigs.ts) viaja rígido con su nodo: el nodo deja libre su esfera, ceñida
+    // antes a lo que de verdad llegan sus hojas ya vestidas
     const C = sk.clusters;
-    if (C) for (let c = 0; c < C.count; c++) bend.setClearance(C.node[c], C.radius[c]);
+    if (C) {
+      const wall = (A0.back ?? 0) + 1;
+      fitClusters(C, leaves.geoms, (c) => { const k = C.node[c]; return freeRadius(sk.x[k], sk.y[k], sk.z[k], solids, wall) - 1.5; });
+      for (let c = 0; c < C.count; c++) bend.setClearance(C.node[c], C.radius[c]);
+    }
     for (let k = 0; k < this.pins.length; k++) {
       const c = need.get(this.pins[k]);
       if (c !== undefined && c > this.pinOff[k]) this.pinOff[k] = c;

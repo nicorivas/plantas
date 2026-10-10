@@ -650,9 +650,9 @@ export interface ClusterOptions {
 const CLUSTERS: Required<ClusterOptions> = {
   fullness: 5, leaves: [5, 9], size: 1, twig: 1.1, nearTip: 10, phyllotaxis: 137.5, petiole: [42, 72], inner: 0.3, lift: 0.35, arrangement: "spray",
 };
-/** Las agujas: pinceles al final de los brotes, abiertos alrededor de su eje (Pinus: hasta 20 por brote visible). */
 /** Hojas de racimo por planta, como mucho. */
 export const MAX_CLUSTER_LEAVES = 45000;
+/** Las agujas: pinceles al final de los brotes, abiertos alrededor de su eje (Pinus: hasta 20 por brote visible). */
 export const NEEDLE_CLUSTERS: Required<ClusterOptions> = {
   fullness: 4, leaves: [12, 18], size: 1, twig: 0.55, nearTip: 10, phyllotaxis: 137.5, petiole: [30, 80], inner: 0.3, lift: 0.4, arrangement: "brush",
 };

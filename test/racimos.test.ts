@@ -11,7 +11,7 @@ import { buildClusterInstances, patchRig } from "../src/render3d/clusters";
 import { pickVariants } from "../src/render3d/atlas";
 import { leafLook3D } from "../src/render3d/leaves3d";
 import { crownGreens, crownShade, tree } from "../src/species/tree";
-import { beech, oak, stonePine } from "../src/species/trees";
+import { beech, oak, planeTree, stonePine } from "../src/species/trees";
 import { CLUSTER_REACH, FACING, TwigBuilder, clusterProbes, faceViewer, freeRadius, prismDistance } from "../src/species/twigs";
 import { LEAF_ANGLES } from "../src/species/phyllotaxis";
 import { GROUND, context, growIn, tracked } from "./helpers";
@@ -122,6 +122,46 @@ describe("los racimos de un árbol", () => {
       }
     }
     expect(w).toBeLessThan(0.5);
+  });
+});
+
+describe("las hojas vestidas de un racimo (revisión)", () => {
+  // la esfera se mide al crecer con CLUSTER_REACH, pero una hoja de arce o de plátano llega a 1,7
+  // largos: antes de `fitClusters` salían de la esfera y entraban en una tarjeta cercana sin que
+  // `penetration()` lo viera (descarta los racimos cuya esfera no toca nada)
+  const cards = () => [tracked({ x: 0, y: 1000, w: 1400, h: 60 }), tracked({ x: 380, y: 560, w: 300, h: 60 }),
+    tracked({ x: 560, y: 700, w: 200, h: 80 }), tracked({ x: 100, y: 640, w: 220, h: 50 }), tracked({ x: 200, y: 450, w: 120, h: 40 })];
+  const maple = () => tree({ height: 400, width: 480, leaf: "maple", leafSize: 13, autumn: true });
+  it("todas sus sondas caben en la esfera, y junto a tarjetas ninguna entra", () => {
+    for (const make of [maple, planeTree]) {
+      for (const seed of [1, 2, 3]) {
+        const ts = cards();
+        const all: Solid[] = ts.map((t) => ({ ...t, ref: t, glyph: -1 }));
+        const p = new Plant(make(), { on: "x", at: 0.3 }, seed);
+        p.anchor = ts[0];
+        p.grow(world(all), 0, mocha, true);
+        const v = p.view!, C = v.sk.clusters!;
+        let out = 0;
+        clusterProbes(v, (x, y, z) => {
+          for (const s of all) out = Math.max(out, penetration3(x, y, z, s, 0));
+        });
+        expect(out).toBe(0);
+        // y cada sonda, a lo más a su radio del nodo
+        const far = new Float32Array(C.count);
+        for (let i = 0; i < C.leaves; i++) {
+          const c = C.of[i], g = v.leaves.geoms[C.ref[i]];
+          const i3 = i * 3, L = C.length[i], f = C.flip[i];
+          const t = [C.tip[i3], C.tip[i3 + 1], C.tip[i3 + 2]], n = [C.normal[i3], C.normal[i3 + 1], C.normal[i3 + 2]];
+          const w = [f * (n[1] * t[2] - n[2] * t[1]), f * (n[2] * t[0] - n[0] * t[2]), f * (n[0] * t[1] - n[1] * t[0])];
+          for (let q = 0; q < g.probes.length; q += 2) {
+            const a = g.probes[q] * L, b = g.probes[q + 1] * L;
+            const d = Math.hypot(C.off[i3] + a * t[0] + b * w[0], C.off[i3 + 1] + a * t[1] + b * w[1], C.off[i3 + 2] + a * t[2] + b * w[2]);
+            far[c] = Math.max(far[c], d);
+          }
+        }
+        for (let c = 0; c < C.count; c++) expect(far[c]).toBeLessThanOrEqual(C.radius[c] + 1e-3);
+      }
+    }
   });
 });
 
