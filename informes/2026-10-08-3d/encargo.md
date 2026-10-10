@@ -278,6 +278,14 @@ necesite de un archivo ajeno, lo hace con la edición más chica posible y lo di
    en los sólidos (la revisión vio 6 px en el gigante).
 4. `comparar.html` con varios árboles (roble, arce, abedul, piñonero) en 2D y 3D, lado a lado.
 
+**Para el revisor de b1, de lo que vio el orquestador el 10-oct a las 20:10** en
+`comparar.html?especie=maple`: la cáscara hueca se resolvió y la copa es una masa, pero los
+racimos se ven como trazos rayados o peludos, como si muchas tarjetas se vieran de canto y se
+estiraran; el 2D se ve más limpio hoja por hoja. Revisa si es la orientación de las tarjetas de
+racimo (demasiadas de canto), el filtrado del atlas o el alfa; lo que sea suavidad de shader va a
+la tanda C, pero que las tarjetas de canto no dominen es de b1. La GPU marca 5,5 ms en ese
+árbol solo: mira si los racimos se dibujan más de lo necesario.
+
 ### b2-hojas: rosetas, follaje de interior y la calidad de cada hoja
 
 1. **Rosetas en 3D de verdad**: Monstera, alocasia, calathea, banano, pilea, ficus lira y los
