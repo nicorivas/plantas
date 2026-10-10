@@ -162,7 +162,11 @@ export const mountainAsh = preset({
  */
 export const willow = preset({
   leafAngles: LEAF_ANGLES.hanging,
-  height: 380, crown: "weeping", width: 400, slender: 25, bole: 0.18, angles: [50, 30], scaffolds: 6,
-  bark: "olive", leaf: "willow", leafSize: 13, density: 1.4,
-  clusters: { fullness: 4, lift: -1.4, twig: 2.2, leaves: [7, 12], nearTip: 18, inner: 0.15, petiole: [20, 45] },
+  // corteza de surcos hondos y ramas finas para lo que cargan (Leonardo con exponente alto: las
+  // cortinas tienen cientos de puntas, y con 2,3 el tronco y las ramas salían de elefante)
+  height: 380, crown: "weeping", width: 400, slender: 25, bole: 0.18, angles: [50, 30], scaffolds: 6, leonardo: 2.7,
+  bark: "oak", leaf: "willow", leafSize: 13, density: 0.9,
+  // la cortina: cada racimo es una ramita que cuelga a plomo, larga, con las hojas en espiral a
+  // lo largo; no se simulan (serían miles de nodos), se mecen con su nodo
+  clusters: { fullness: 7, lift: -3, twig: 5.5, leaves: [16, 24], nearTip: 30, inner: 0.05, petiole: [12, 30], arrangement: "brush", size: 0.9 },
 });
