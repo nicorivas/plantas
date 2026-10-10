@@ -648,7 +648,7 @@ export interface ClusterOptions {
 }
 
 const CLUSTERS: Required<ClusterOptions> = {
-  fullness: 5, leaves: [6, 11], size: 0.85, twig: 1.6, nearTip: 10, phyllotaxis: 137.5, petiole: [34, 60], inner: 0.3, lift: 0.35, arrangement: "spray",
+  fullness: 5, leaves: [6, 11], size: 0.85, twig: 1.1, nearTip: 10, phyllotaxis: 137.5, petiole: [42, 72], inner: 0.3, lift: 0.35, arrangement: "spray",
 };
 /** Las agujas: pinceles al final de los brotes, abiertos alrededor de su eje (Pinus: hasta 20 por brote visible). */
 /** Hojas de racimo por planta, como mucho. */
