@@ -165,6 +165,16 @@ Lo que se diagnosticó como la distancia de realismo, y lo que hay que cerrar:
   - Hay un vigilante que baja la prioridad de los procesos del taller y detiene el workflow si la
     carga se sostiene alta: si de pronto te cierran el navegador, no es un error tuyo; reábrelo
     con GPU y sigue.
+- **Avisar cada planta lista (lo pidió Nico el 10-oct: quiere ir viéndolas a medida que avanzan).**
+  Cuando una especie quede bien en 3D (mirada en los dos temas, penetración 0, sus pruebas en
+  verde), haz un commit solo con ella («<pista>: <especie> lista en 3D») y avisa al hilo Plants,
+  que se lo pasa a Nico:
+  `telar mensaje Plants "Lista: <nombre común> (<función>) en 3D, rama <pista>. Ver: http://localhost:<puerto>/<página con la planta> · en 2D: <la misma con &renderer=2d> · <qué cambió, en una frase>"`.
+  Una vez por planta, no por cada ajuste. El enlace tiene que abrir la planta sola o lado a lado
+  (por ejemplo `lab.html?especie=oak&n=3`, con `&maceta=…` si va en maceta), y tu vite tiene que
+  seguir arriba hasta que termines tu pista para que Nico la pueda abrir. Un revisor avisa solo si
+  cambió una planta de forma visible («Corregida: …»), y la fusión y la integración avisan cuando
+  lo nuevo ya está en `main`, que se ve en http://localhost:5281 (el vite de Nico, que no se toca).
 - **Leer imágenes tiene tope: unas 20 por agente.** Arma hojas de contacto. Mira siempre en los
   dos temas, y compara con fotos reales descritas en las referencias.
 
