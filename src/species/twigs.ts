@@ -56,7 +56,35 @@ export interface TwigOptions {
    * `plane` es su arriba), alternando de lado, en vez de en espiral alrededor de la ramita.
    */
   plane?: Vec3;
+  /**
+   * Cuánto mira cada hoja hacia quien mira, como mínimo (|n·z|). Una hoja de canto es una raya:
+   * en una ramita sobra alguna, pero con miles de racimos las de canto se leían como trazos
+   * peludos. Por omisión `FACING`.
+   */
+  facing?: number;
 }
+
+/** El mínimo de |n·z| de las hojas de un racimo por omisión. */
+export const FACING = 0.42;
+
+/**
+ * Gira la normal `n` de una hoja alrededor de su eje `t` (la punta no cambia) lo mínimo para que
+ * |n·z| llegue a `min`, del lado que ya miraba: si mostraba el envés, lo sigue mostrando.
+ */
+export function faceViewer(t: Vec3, n: Vec3, min: number): Vec3 {
+  if (Math.abs(n[2]) >= min) return n;
+  const b: Vec3 = [t[1] * n[2] - t[2] * n[1], t[2] * n[0] - t[0] * n[2], t[0] * n[1] - t[1] * n[0]];
+  // n(θ) = n cos θ + b sen θ; su z, A cos θ + B sen θ, alcanza a lo más R
+  const A = n[2], B = b[2], R = Math.hypot(A, B);
+  const want = (n[2] < 0 ? -1 : 1) * Math.min(min, R * 0.999);
+  if (R < 1e-6) return n;
+  const phi = Math.atan2(B, A), d = Math.acos(Math.max(-1, Math.min(1, want / R)));
+  const th = [phi - d, phi + d].reduce((u, v) => (Math.abs(wrap(u)) < Math.abs(wrap(v)) ? u : v));
+  const c = Math.cos(th), s = Math.sin(th);
+  return norm([n[0] * c + b[0] * s, n[1] * c + b[1] * s, n[2] * c + b[2] * s]);
+}
+
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** Junta los racimos de una planta mientras crece, y arma el `ClusterSet`. */
 export class TwigBuilder {
@@ -100,7 +128,7 @@ export class TwigBuilder {
       const beta = last ? range(r, 0.05, 0.3) : range(r, o.petiole[0], o.petiole[1]);
       const pet = o.plane ? sideways(h, o.plane, beta, j % 2 ? 1 : -1) : branchDir(h, beta, phi0 + j * o.divergence);
       const [tt, nn] = aimLeaf(r, h, pet, o.aim);
-      at.push(t * T); L.push(len); tips.push(tt); nrms.push(nn);
+      at.push(t * T); L.push(len); tips.push(tt); nrms.push(faceViewer(tt, nn, o.facing ?? FACING));
       R = Math.max(R, t * T + len * CLUSTER_REACH);
     }
     const s = Math.min(1, room / Math.max(1e-6, R));

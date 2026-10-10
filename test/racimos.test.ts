@@ -12,7 +12,7 @@ import { pickVariants } from "../src/render3d/atlas";
 import { leafLook3D } from "../src/render3d/leaves3d";
 import { crownGreens, crownShade, tree } from "../src/species/tree";
 import { beech, oak, stonePine } from "../src/species/trees";
-import { CLUSTER_REACH, TwigBuilder, clusterProbes, freeRadius, prismDistance } from "../src/species/twigs";
+import { CLUSTER_REACH, FACING, TwigBuilder, clusterProbes, faceViewer, freeRadius, prismDistance } from "../src/species/twigs";
 import { LEAF_ANGLES } from "../src/species/phyllotaxis";
 import { GROUND, context, growIn, tracked } from "./helpers";
 
@@ -40,6 +40,24 @@ describe("una ramita con hojas", () => {
       expect(Math.hypot(...n)).toBeCloseTo(1, 4);
       expect(Math.abs(t[0] * n[0] + t[1] * n[1] + t[2] * n[2])).toBeLessThan(1e-3);
       expect(Math.hypot(...o) + C.length[j] * CLUSTER_REACH).toBeLessThanOrEqual(C.radius[0] + 1e-3);
+    }
+  });
+
+  it("ninguna hoja de racimo queda de canto: gira sobre su nervio hasta mirar algo a quien mira", () => {
+    const r = rng(9);
+    for (let k = 0; k < 400; k++) {
+      const t = [r() - 0.5, r() - 0.5, (r() - 0.5) * 0.6];
+      const L = Math.hypot(t[0], t[1], t[2]); for (let q = 0; q < 3; q++) t[q] /= L;
+      // una normal cualquiera perpendicular a t
+      const a = [r() - 0.5, r() - 0.5, r() - 0.5];
+      const d = a[0] * t[0] + a[1] * t[1] + a[2] * t[2];
+      const n = a.map((v, q) => v - d * t[q]); const M = Math.hypot(n[0], n[1], n[2]); for (let q = 0; q < 3; q++) n[q] /= M;
+      const m = faceViewer(t as never, n as never, FACING);
+      expect(Math.hypot(m[0], m[1], m[2])).toBeCloseTo(1, 5);
+      expect(Math.abs(m[0] * t[0] + m[1] * t[1] + m[2] * t[2])).toBeLessThan(1e-5);
+      // del mismo lado (haz o envés) y, si se puede con esa punta, al menos FACING
+      if (Math.abs(n[2]) > 1e-3) expect(Math.sign(m[2])).toBe(Math.sign(n[2]));
+      if (Math.hypot(t[0], t[1]) > 0.95) expect(Math.abs(m[2])).toBeGreaterThanOrEqual(FACING - 1e-3);
     }
   });
 
