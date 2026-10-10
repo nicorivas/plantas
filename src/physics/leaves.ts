@@ -72,6 +72,12 @@ export class LeafModel {
   readonly roll0: Float32Array;
   readonly roll: Float32Array;
   readonly flip: Int8Array;
+  /**
+   * −1 si la hoja quedó volteada en z (su inclinación hacia quien mira, hacia la pared): lo que
+   * hace una hoja acorralada detrás de una tarjeta que flota, donde girar en la página no la
+   * saca. 1, como creció.
+   */
+  readonly tuck: Int8Array;
   /** Orientación de reposo (de a tres): punta y normal del haz. La arma `rest()`. */
   readonly tip0: Float32Array;
   readonly normal0: Float32Array;
@@ -105,6 +111,7 @@ export class LeafModel {
     this.roll = new Float32Array(n);
     this.under = new Uint8Array(n);
     this.flip = new Int8Array(n);
+    this.tuck = new Int8Array(n).fill(1);
     this.tip0 = new Float32Array(n * 3);
     this.normal0 = new Float32Array(n * 3);
     this.tip = new Float32Array(n * 3);
@@ -171,6 +178,9 @@ export class LeafModel {
       const cx = t[1] * n[2] - t[2] * n[1], cy = t[2] * n[0] - t[0] * n[2], cz = t[0] * n[1] - t[1] * n[0];
       n[0] = n[0] * c + cx * s; n[1] = n[1] * c + cy * s; n[2] = n[2] * c + cz * s;
     }
+    // volteada en z: la punta se refleja en el plano de la pared y la normal se lleva con ella
+    // (n' = −M·n, así el ancho w' = M·w y la hoja es el espejo exacto de la de antes)
+    if (this.tuck[i] < 0) { t[2] = -t[2]; n[0] = -n[0]; n[1] = -n[1]; }
     const f = this.flip[i], w = this.bw;
     w[0] = f * (n[1] * t[2] - n[2] * t[1]); w[1] = f * (n[2] * t[0] - n[0] * t[2]); w[2] = f * (n[0] * t[1] - n[1] * t[0]);
     this.normal[i3] = n[0]; this.normal[i3 + 1] = n[1]; this.normal[i3 + 2] = n[2];
@@ -291,7 +301,22 @@ export class LeafModel {
       if (p1 < least) { least = p1; leastA = phi + d; }
       if (p2 < least) { least = p2; leastA = phi - d; }
     }
-    return leastA;
+    // acorralada: girar en la página no la saca (una hoja que nace detrás de una tarjeta que
+    // flota y se inclina hacia quien mira entra por su cara de atrás a cualquier giro). Volteada
+    // en z, hacia la pared, sale; se queda así hasta que vuelva a quedar acorralada
+    let bestM = Infinity, bestA = phi;
+    for (let q = 0; q <= 26 && bestM > 0; q++) {
+      const d = q * 0.12;
+      for (const a of q ? [phi + d, phi - d] : [phi]) {
+        const p = blockedLeaf(bx, by, bz, a, L, t, w, g.probes, boxes, circles, -1);
+        if (p < bestM) { bestM = p; bestA = a; if (p === 0) break; }
+      }
+    }
+    if (bestM >= least) return leastA;
+    this.tuck[i] = -this.tuck[i];
+    const N = this.normal, i3 = i * 3;
+    t[2] = -t[2]; w[2] = -w[2]; N[i3] = -N[i3]; N[i3 + 1] = -N[i3 + 1];
+    return bestA;
   }
 
   /**
@@ -382,14 +407,15 @@ function near(x: number, y: number, r: number, boxes: readonly Box[], circles: r
  */
 function blockedLeaf(
   bx: number, by: number, bz: number, phi: number, L: number, t: Float32Array, w: Float32Array,
-  probes: Float32Array, boxes: readonly Box[], circles: readonly Circle[],
+  probes: Float32Array, boxes: readonly Box[], circles: readonly Circle[], zs = 1,
 ) {
   const c = Math.cos(phi), s = Math.sin(phi);
   const tx = t[0] * c - t[1] * s, ty = t[0] * s + t[1] * c, wx = w[0] * c - w[1] * s, wy = w[0] * s + w[1] * c;
+  const tz = zs * t[2], wz = zs * w[2];
   let sum = 0;
   for (let p = 0; p < probes.length; p += 2) {
     const a = probes[p] * L, b = probes[p + 1] * L;
-    const x = bx + a * tx + b * wx, y = by + a * ty + b * wy, z = bz + a * t[2] + b * w[2];
+    const x = bx + a * tx + b * wx, y = by + a * ty + b * wy, z = bz + a * tz + b * wz;
     for (let k = 0; k < boxes.length; k++) sum += penetration3(x, y, z, boxes[k], 0.5);
     for (let k = 0; k < circles.length; k++) {
       const C = circles[k];
@@ -713,6 +739,11 @@ export class FallingLeaves {
     this.lx[i] = this.x[i] - s.ref.x;
     this.ly[i] = this.y[i] - s.ref.y;
     this.vx[i] = 0; this.vy[i] = 0; this.vz[i] = 0; this.age[i] = 0;
+    // sobre una tarjeta que flota, no más adelante que su cara de delante: el prisma le tapa el
+    // sol a esa cara, y una hoja echada a 150 px de la pared le ponía su sombra sobre el texto.
+    // De frente y sin perspectiva, cambiar z no la mueve en la página
+    const front = s.back && s.back > 0 ? s.ref.front ?? s.back : Infinity;
+    if (this.z[i] > front) this.z[i] = Math.max(s.back! + 0.5, front - 0.5);
     this.lie(i);
   }
 

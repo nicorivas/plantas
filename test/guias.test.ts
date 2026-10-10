@@ -9,7 +9,8 @@ import { maskQuads, shadowBelow } from "../src/render3d/renderer3d";
 import { chainsOf } from "../src/render3d/tubes";
 import { fern } from "../src/species/fern";
 import { flowers, grass } from "../src/species/meadow";
-import type { Grown } from "../src/species/types";
+import type { Grown, Species } from "../src/species/types";
+import { SkeletonBuilder } from "../src/skeleton";
 import { vine } from "../src/species/vine";
 import { rng } from "../src/core/rng";
 import { DEFAULT_FALL, FallingLeaves, LeafModel } from "../src/physics/leaves";
@@ -248,6 +249,20 @@ describe("la sombra bajo el sólido en que se apoya", () => {
     expect(shadowBelow([], S, toShadow, F).get(S[0])).toBeGreaterThan(20);
   });
 
+  it("una hoja que se echa sobre una tarjeta que flota no queda delante de su cara (su sombra caería en el texto)", () => {
+    const t = tracked({ x: 0, y: 500, w: 800, h: 90 });
+    t.back = 40; t.front = 44;
+    const S = [{ ...solid(t), back: 40 }];
+    const F = new FallingLeaves({ ...DEFAULT_FALL, depth: 220 }, rng(3));
+    F.spawn(300, 440, 0, 0, 0, 12, null, "#888888", 1, 0, 180);
+    const wind = new Wind(1, { strength: 0 });
+    for (let k = 0; k < 600 && !F.isResting(0); k++) { wind.advance(1 / 60); F.step(1 / 60, wind, S, [], null, { x: 0, y: 0, vx: 0, vy: 0, active: false }); }
+    expect(F.isResting(0)).toBe(true);
+    expect(F.y[0]).toBeLessThan(500);
+    expect(F.z[0]).toBeLessThanOrEqual(44);
+    expect(F.z[0]).toBeGreaterThan(40);
+  });
+
   it("maskQuads agrega el paralelogramo que barre el borde de abajo hacia donde cae la sombra", () => {
     const out = new Float32Array(12 * 4);
     const below = new Map([[floor, 40]]);
@@ -333,5 +348,51 @@ describe("con viento, detrás de la tarjeta que flota", () => {
     expect(r.behind).toBeGreaterThan(10);
     expect(r.nodes).toBeLessThan(0.5);
     expect(r.probes).toBeLessThan(0.5);
+  });
+});
+
+describe("una hoja acorralada detrás de una tarjeta que flota", () => {
+  // una rama que entra por debajo de la tarjeta, por el hueco, con una hoja inclinada hacia quien
+  // mira: girarla en la página no la saca de la cara de atrás; voltearla en z, sí
+  const card: Box = { x: 300, y: 300, w: 200, h: 120, back: 30 };
+  const species = (): Species => ({
+    ...vine(),
+    grow() {
+      const b = new SkeletonBuilder(26);
+      const root = b.node(400, 600, -1, 0, 1, 0, 26);
+      const n1 = b.node(400, 500, root, 0, 1, 0, 26);
+      const n2 = b.node(400, 400, n1, 0, 1, 0, 26);
+      const n3 = b.node(400, 360, n2, 0, 1, 0, 26);
+      const k = b.leaf(n3, 0, 14, 1, 0, 1);
+      b.leafPose(k, [0, -0.6, 0.8], [0, -0.8, -0.6]);
+      return { skeleton: b.build({ radius: "given" }), pins: [{ node: root, side: 0, t: 0.5, off: 0 }] };
+    },
+  });
+
+  it("se voltea hacia la pared y no entra en la tarjeta, quieta y con viento", () => {
+    const sp = species();
+    const { grown, model } = growIn(sp, context(GROUND, 0, 0.3, [GROUND, card], 1));
+    model.rebuild([], []);
+    const leaves = new LeafModel(grown.skeleton.leaves, { ...sp.leaf }, rng(1));
+    dressLeaves(leaves, sp.look(mocha), mocha, 9);
+    const worst = () => { let p = 0; leaves.probes(0, model, (x, y, z) => { p = Math.max(p, penetration3(x, y, z, card, 0)); }); return p; };
+    leaves.pose(model, -Math.PI / 2, [card], []);
+    expect(leaves.tuck[0]).toBe(-1);
+    expect(worst()).toBe(0);
+    // sigue siendo una hoja: punta y normal unitarias y perpendiculares, la punta hacia la pared
+    const t = leaves.tip, n = leaves.normal;
+    expect(Math.hypot(t[0], t[1], t[2])).toBeCloseTo(1, 4);
+    expect(Math.hypot(n[0], n[1], n[2])).toBeCloseTo(1, 4);
+    expect(t[0] * n[0] + t[1] * n[1] + t[2] * n[2]).toBeCloseTo(0, 4);
+    expect(t[2]).toBeLessThan(0);
+    const wind = new Wind(3, { strength: 1 });
+    let most = 0;
+    for (let k = 0; k < 240; k++) {
+      wind.advance(DT);
+      model.step(DT, (_i, x, y, o) => wind.at(x, y, o), [card], []);
+      leaves.step(DT, k * DT, model, -Math.PI / 2, wind, null, [card], [], rng(k), null, null);
+      most = Math.max(most, worst());
+    }
+    expect(most).toBeLessThan(0.5);
   });
 });
