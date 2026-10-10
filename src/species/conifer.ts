@@ -11,7 +11,7 @@ import { mix } from "../render/palette";
 import { SkeletonBuilder } from "../skeleton";
 import { LEAVES, type LeafName, type LeafSpec, resolveLeaf } from "../leaves/spec";
 import { LEAF_ANGLES, branchDir } from "./phyllotaxis";
-import { type ClusterOptions, NEEDLE_CLUSTERS, leafArea, sprout } from "./tree";
+import { type ClusterOptions, NEEDLE_CLUSTERS, crownShade, leafArea, sprout } from "./tree";
 import type { Crown } from "../skeleton";
 import { type ColorOverride, type GrowContext, type Grown, type Palette, type Pin, type Species, edgePoint } from "./types";
 import { clearTurn, elastica, varied } from "./elastica";
@@ -56,7 +56,9 @@ export function conifer(o: ConiferOptions = {}): Species {
     look: (p: Palette) => ({
       // el tronco es corteza; las ramas, del verde de sus agujas
       stems: o.colors?.stems ?? [p.bark, p.needles[p.needles.length - 1]],
-      leaves: o.colors?.leaves ?? p.needles,
+      // las agujas de la paleta llevadas hacia el verde de la sombra: un abeto es una masa oscura
+      // (el turquesa de `needles`, tal cual, se leía celeste)
+      leaves: o.colors?.leaves ?? p.needles.map((c, i) => mix(c, i === 2 ? p.leaves[0] : crownShade(p), 0.45)),
       flowers: o.colors?.flowers ?? p.flowers,
       pollen: o.colors?.pollen ?? p.pollen,
       leaf: LEAVES.needle as LeafSpec,
@@ -151,7 +153,7 @@ export function conifer(o: ConiferOptions = {}): Species {
       // su elipse: se pide la mitad de hoja
       const f0 = Int32Array.from({ length: b.count }, (_, i) => first[i] ?? -1);
       const twigs = o.clusters === false ? null : sprout(b, r, f0, {
-        size: needle, c: { ...NEEDLE_CLUSTERS, fullness: 3.4, lift: 0.25, nearTip: 8, inner: 0, ...o.clusters }, crown,
+        size: needle, c: { ...NEEDLE_CLUSTERS, fullness: 6, lift: 0.1, nearTip: 12, inner: 0, twig: 1.1, size: 1.5, leaves: [16, 24], ...o.clusters }, crown,
         aim: { up, front: 1, outWeight: 0.45, bend: 0.8, angles: LEAF_ANGLES.spherical }, spec: LEAVES.needle as LeafSpec, area,
         height: H, base: [ctx.x, ctx.y], solids: ctx.solids, wall,
       });
