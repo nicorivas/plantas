@@ -41,7 +41,9 @@ const tint = (f: FlowerSpec, name: string, color: Hue, pattern?: PetalPattern, b
 
 /* ─── tulipán ───────────────────────────────────────────────────────────────── */
 
-const TULIP_RED = two((c) => mix(mix(c.red, c.maroon, 0.3), c.base, 0.12), (c) => mix(c.peach, c.red, 0.8));
+/** Un rojo que en mocha no se vuelva rosado ni malva: el rojo de la paleta hacia un granate. */
+const deepRed = (k: number) => (c: Cat) => mix(c.red, "#8c1c32", k);
+const TULIP_RED = two(deepRed(0.25), (c) => mix(c.peach, c.red, 0.8));
 
 /**
  * Tulipán (Tulipa gesneriana): 6 tépalos libres en dos verticilos de 3 (el de adentro girado 60°),
@@ -78,4 +80,212 @@ export const TULIPS: Record<string, FlowerSpec> = {
   // 'Flaming Parrot', o los tulipanes de Rembrandt: amarillo con llamas rojas desde el borde
   flamed: tint(TULIP, "tulipán flameado", two((c) => mix(c.yellow, c.peach, 0.5), () => "#d29a24"),
     { edge: TULIP_RED, edgeWidth: 0.3, veins: 9, veinDark: 0, veinColor: TULIP_RED, eye: two((c) => mix(c.green, c.yellow, 0.5), (c) => mix(c.green, c.yellow, 0.6)), eyeTo: 0.1 }),
+};
+
+/* ─── rosa ──────────────────────────────────────────────────────────────────── */
+
+const ROSE_RED = two((c) => mix(c.red, "#8c1c32", 0.4), (c) => mix(mix(c.yellow, c.red, 0.7), c.text, 0.28));
+
+/** Un pétalo de rosa: obovado y ancho, en taza, aterciopelado, con la uña más clara. */
+const rosePetal = (o: Partial<Whorl["petal"]> = {}): Whorl["petal"] => ({
+  aspect: 1.05, widest: 0.62, claw: 0.3, tip: 0.05, cup: 1.1, curl: 0.15, reflex: 0, wave: 0.02, waves: 2, thickness: 0.017,
+  finish: "velvet", translucency: 0.5, pigment: 0.8, ...o,
+});
+
+/**
+ * Rosa híbrida de té: botón en punta; 5 sépalos angostos que se echan atrás al abrir; unos 30 pétalos
+ * en tres vueltas de espiral: los de afuera abiertos con la punta enrollada hacia atrás (la punta
+ * aguda de la silueta), los del medio en taza y los de adentro apretados y erguidos (el centro alto).
+ * Aterciopelada (Charlie), con la uña más clara. Suelta los pétalos.
+ */
+export const ROSE: FlowerSpec = {
+  name: "rosa", face: "stalk", open: 0.14, last: 0.55, wilt: 0.15, fate: "drop",
+  whorls: [
+    sepals(5, { length: 0.55, radius: 0.12, angle: [0.12, 2.0, 0.2], petal: { aspect: 0.28, widest: 0.25, claw: 0.7, tip: 1, cup: 0.3, curl: 0.5, thickness: 0.02, translucency: 0.3 } }),
+    { organ: "petal", count: 8, spiral: true, length: 1, radius: 0.16, angle: [0.1, 1.2, 0.5], budLength: 0.7, budCurl: 0.4, color: ROSE_RED,
+      petal: rosePetal({ cup: 0.9, reflex: 1.1, curl: 0.2 }) },
+    { organ: "petal", count: 10, spiral: true, length: 0.85, radius: 0.1, height: 0.03, angle: [0.08, 0.72, 0.4], budLength: 0.75, budCurl: 0.3, color: ROSE_RED,
+      petal: rosePetal({ cup: 1.3, reflex: 0.7 }) },
+    { organ: "petal", count: 12, spiral: true, length: 0.62, radius: 0.05, height: 0.08, angle: [0.05, 0.3, 0.4], budLength: 0.85, budCurl: 0.2, color: ROSE_RED,
+      petal: rosePetal({ cup: 1.6, aspect: 1.1, reflex: 0.2, pigment: 0.6 }) },
+  ],
+};
+
+const roseVariety = (name: string, color: Hue, claw?: Hue) =>
+  recolor(ROSE, name, (w) => (corolla(w) ? { color, pattern: claw ? { claw, clawTo: 0.22 } : undefined } : undefined));
+
+/** Rosa mosqueta (Rosa rubiginosa), la silvestre de Chile: 5 pétalos rosados de base blanca, muchos estambres amarillos. */
+export const ROSEHIP: FlowerSpec = {
+  name: "rosa mosqueta", face: "stalk", open: 0.1, last: 0.4, wilt: 0.12, fate: "drop",
+  whorls: [
+    sepals(5, { length: 0.6, radius: 0.1, angle: [0.12, 1.7, 0.2], petal: { aspect: 0.25, widest: 0.25, claw: 0.7, tip: 1, cup: 0.2, curl: 0.4, thickness: 0.02, translucency: 0.3 } }),
+    { organ: "petal", count: 5, length: 1, radius: 0.12, angle: [0.1, 1.38, 0.5], color: two((c) => mix(c.pink, c.red, 0.25), (c) => mix(c.pink, c.flamingo, 0.4)),
+      petal: { aspect: 1.15, widest: 0.62, claw: 0.3, tip: 0, notch: 0.06, cup: 0.5, curl: 0.15, wave: 0.03, thickness: 0.013, finish: "satin", translucency: 0.75, pigment: 0.7,
+        pattern: { claw: PARTS.white, clawTo: 0.4, veins: 7, veinDark: 0.05 } } },
+    stamens(40, { length: 0.3, radius: 0.12, angle: [0.15, 0.7, 0.4], anther: PARTS.pollen, color: pair("#e9d79e", "#d8b54a") }),
+    { organ: "disc", count: 1, color: pair("#c8c38d", "#b1a440"), length: 0.16, radius: 0, height: 0.04, angle: [1.45, 1.5], fuse: 1, budLength: 1,
+      petal: { aspect: 1, claw: 1, widest: 0.5, tip: 0, cup: 0, curl: 0.3, thickness: 0.04, translucency: 0.15, finish: "powder" } },
+  ],
+};
+
+export const ROSES: Record<string, FlowerSpec> = {
+  red: ROSE,
+  pink: roseVariety("rosa rosada", two((c) => mix(mix(c.red, c.pink, 0.55), c.base, 0.12), (c) => mix(mix(c.red, c.pink, 0.75), c.text, 0.25)), two((c) => c.pink, (c) => mix(c.pink, c.base, 0.4))),
+  yellow: roseVariety("rosa amarilla", two((c) => mix(c.yellow, c.peach, 0.45), (c) => mix(c.yellow, c.base, 0.15)), two((c) => mix(c.yellow, c.text, 0.3), (c) => c.yellow)),
+  white: roseVariety("rosa blanca", PARTS.white, two((c) => mix(c.yellow, c.text, 0.6), (c) => mix(c.yellow, c.base, 0.75))),
+  // 'Peace': crema con el borde rosado
+  peace: recolor(ROSE, "rosa Peace", (w) => (corolla(w) ? { color: two((c) => mix(c.yellow, c.rosewater, 0.5), (c) => mix(c.yellow, c.base, 0.45)), pattern: { edge: two((c) => c.pink, (c) => mix(c.pink, c.red, 0.3)), edgeWidth: 0.16 } } : undefined)),
+  wild: ROSEHIP,
+};
+
+/* ─── girasol ───────────────────────────────────────────────────────────────── */
+
+const SUN_YELLOW = two((c) => mix(c.yellow, c.peach, 0.5), (c) => mix(c.yellow, "#f2b705", 0.35));
+/** El disco del girasol: casi negro abierto; cerrado al centro, verde pardo. */
+const SUN_DISC = pair("#5a463f", "#6b4632");
+const SUN_DISC_BUD = pair("#7d7a55", "#6f6a2a");
+
+/**
+ * Girasol (Helianthus annuus): un capítulo grande. Brácteas verdes en dos o tres filas, ovadas con una
+ * punta larga (arista), por detrás; 34 lígulas en espiral áurea, angostas y en punta, abiertas en
+ * plano con la punta algo caída; el disco ancho (más de la mitad de la cabeza) de flores en
+ * filotaxis de Vogel que abren de afuera adentro: el anillo de polen avanza hacia el centro verde.
+ */
+export const SUNFLOWER: FlowerSpec = {
+  name: "girasol", face: "sun", open: 0.14, last: 0.7, wilt: 0.2, fate: "wither",
+  whorls: [
+    { organ: "bract", count: 24, spiral: true, rows: 2, color: PARTS.sepal, length: 0.62, radius: 1.1, height: -0.22, angle: [0.35, 2.0, 0.2], budLength: 1, jitter: 0.1,
+      petal: { aspect: 0.42, widest: 0.32, claw: 0.7, tip: 1, cup: 0.3, curl: 0.35, thickness: 0.03, translucency: 0.3, pigment: 0.5 } },
+    { organ: "ligule", count: 34, spiral: true, length: 1, radius: 1.32, height: 0, angle: [0.15, 1.55, 0.9], jitter: 0.1, budLength: 0.35,
+      color: SUN_YELLOW,
+      petal: { aspect: 0.32, widest: 0.42, claw: 0.55, tip: 0.75, cup: 0.35, curl: 0.18, reflex: 0.15, wave: 0.03, waves: 2, thickness: 0.012, finish: "satin", translucency: 0.7, pigment: 0.6,
+        pattern: { veins: 5, veinDark: 0.08 } } },
+    { organ: "disc", count: 1, color: SUN_DISC, back: SUN_DISC_BUD, length: 1.4, radius: 0, height: 0.06, angle: [1.5, 1.53], fuse: 1, budLength: 1,
+      petal: { aspect: 1, claw: 1, widest: 0.5, tip: 0, cup: 0, curl: 0.25, thickness: 0.06, translucency: 0.1, finish: "powder" } },
+  ],
+};
+
+export const SUNFLOWERS: Record<string, FlowerSpec> = {
+  classic: SUNFLOWER,
+  // 'Velvet Queen': lígulas granate a bronce, con la punta más clara
+  red: recolor(SUNFLOWER, "girasol rojo", (w) => (corolla(w) ? { color: two((c) => mix(mix(c.peach, c.red, 0.45), c.base, 0.35), (c) => mix(mix(c.peach, c.red, 0.5), c.text, 0.45)), pattern: { tip: two((c) => mix(c.peach, c.base, 0.15), (c) => mix(c.peach, c.yellow, 0.5)), tipFrom: 0.82 } } : undefined)),
+  // 'Lemon Queen': amarillo limón pálido y disco pardo claro
+  lemon: recolor(SUNFLOWER, "girasol limón", (w) => (corolla(w) ? { color: two((c) => mix(c.yellow, c.text, 0.25), (c) => mix(c.yellow, "#e8d040", 0.6)) } : w.organ === "disc" ? { color: pair("#7a6248", "#8a6a3a") } : undefined)),
+  // 'Ring of Fire': la mitad de abajo de cada lígula roja
+  fire: recolor(SUNFLOWER, "girasol anillo de fuego", (w) => (corolla(w) ? { pattern: { claw: two((c) => mix(mix(c.peach, c.red, 0.5), c.base, 0.3), (c) => mix(c.red, c.text, 0.35)), clawTo: 0.5 } } : undefined)),
+};
+
+/* ─── dalia ─────────────────────────────────────────────────────────────────── */
+
+/** El centro de una flor doble: las flores del disco todavía cerradas, casi tapadas. */
+const hiddenCenter = (r: number): Whorl => ({ organ: "disc", count: 1, color: PARTS.discBud, length: r, radius: 0, height: 0.1, angle: [1.3, 1.4], fuse: 1, budLength: 1,
+  petal: { aspect: 1, claw: 1, widest: 0.5, tip: 0, cup: 0, curl: 0.9, thickness: 0.05, translucency: 0.15, finish: "powder" } });
+
+/** Una lígula de dalia: ancha, ovada, algo en punta, aterciopelada. */
+const dahliaLigule = (o: Partial<Whorl["petal"]> = {}): Whorl["petal"] => ({
+  aspect: 0.66, widest: 0.55, claw: 0.35, tip: 0.45, cup: 0.7, curl: 0.2, thickness: 0.016, finish: "velvet", translucency: 0.55, pigment: 0.72, ...o,
+});
+const dahliaBracts = sepals(8, { organ: "bract", length: 0.32, radius: 0.12, height: -0.04, angle: [0.25, 1.9, 0.2], color: PARTS.sepal, spiral: true });
+
+/**
+ * Dalia decorativa formal: ~70 lígulas anchas y planas en seis vueltas de espiral, las de afuera
+ * echadas atrás hacia el tallo, las de adentro cada vez más chicas y erguidas, cerrando el centro.
+ * Abre de afuera hacia adentro (el capítulo), aterciopelada.
+ */
+export const DAHLIA: FlowerSpec = {
+  name: "dalia", face: "stalk", open: 0.16, last: 0.6, wilt: 0.18, fate: "drop",
+  whorls: [
+    dahliaBracts,
+    { organ: "ligule", count: 72, spiral: true, rows: 6, length: 1, radius: 0.16, height: 0, angle: [0.08, 1.85, 0.4], jitter: 0.06, budLength: 0.4, budCurl: 0.5,
+      color: two(deepRed(0.3), (c) => mix(mix(c.peach, c.red, 0.6), c.text, 0.32)), petal: dahliaLigule() },
+    hiddenCenter(0.14),
+  ],
+};
+
+/** Dalia pompón: una bola de lígulas enrolladas hacia adentro casi en tubo, en muchas vueltas. */
+export const DAHLIA_POMPON: FlowerSpec = {
+  ...DAHLIA, name: "dalia pompón",
+  whorls: [
+    dahliaBracts,
+    { organ: "ligule", count: 90, spiral: true, rows: 8, length: 1, radius: 0.12, height: 0.05, angle: [0.08, 1.95, 0.3], jitter: 0.04, budLength: 0.45, budCurl: 0.5,
+      color: two((c) => mix(c.mauve, c.pink, 0.45), (c) => mix(c.mauve, c.pink, 0.55)), petal: dahliaLigule({ aspect: 0.55, widest: 0.6, tip: 0, cup: 2.6, curl: 0.15 }) },
+  ],
+};
+
+/** Dalia cactus: lígulas angostas enrolladas hacia atrás a lo largo (en lomo), en punta: una estrella erizada. */
+export const DAHLIA_CACTUS: FlowerSpec = {
+  ...DAHLIA, name: "dalia cactus",
+  whorls: [
+    dahliaBracts,
+    { organ: "ligule", count: 60, spiral: true, rows: 5, length: 1, radius: 0.14, height: 0, angle: [0.08, 1.7, 0.4], jitter: 0.08, budLength: 0.4, budCurl: 0.5,
+      color: two((c) => mix(c.pink, c.red, 0.35), (c) => mix(c.pink, c.red, 0.3)), petal: dahliaLigule({ aspect: 0.32, widest: 0.35, tip: 1, cup: -2.2, curl: 0.25, reflex: 0.2 }) },
+  ],
+};
+
+/** Dalia sencilla ('Bishop of Llandaff'): 8 lígulas escarlata y el disco oscuro a la vista. */
+export const DAHLIA_SINGLE: FlowerSpec = {
+  ...DAHLIA, name: "dalia sencilla",
+  whorls: [
+    dahliaBracts,
+    { organ: "ligule", count: 8, length: 1, radius: 0.32, angle: [0.1, 1.5, 0.6], budLength: 0.4,
+      color: two((c) => mix(mix(c.red, c.peach, 0.35), c.base, 0.12), (c) => mix(c.red, c.peach, 0.25)), petal: dahliaLigule({ aspect: 0.62, widest: 0.6, tip: 0.2, cup: 0.4, curl: 0.12, finish: "satin" }) },
+    { organ: "disc", count: 1, color: PARTS.discDark, back: pair("#6f5a3e", "#7b6031"), length: 0.38, radius: 0, height: 0.06, angle: [1.45, 1.5], fuse: 1, budLength: 1,
+      petal: { aspect: 1, claw: 1, widest: 0.5, tip: 0, cup: 0, curl: 0.6, thickness: 0.05, translucency: 0.15, finish: "powder" } },
+  ],
+};
+
+export const DAHLIAS: Record<string, FlowerSpec> = {
+  red: DAHLIA,
+  orange: tint(DAHLIA, "dalia naranja", two((c) => mix(c.peach, c.base, 0.05), (c) => mix(mix(c.yellow, c.peach, 0.65), c.base, 0.2))),
+  pompon: DAHLIA_POMPON,
+  cactus: DAHLIA_CACTUS,
+  // 'Café au Lait': crema rosada, enorme
+  cafe: tint(DAHLIA, "dalia café au lait", two((c) => mix(c.rosewater, c.peach, 0.25), (c) => mix(mix(c.rosewater, c.peach, 0.3), c.base, 0.45))),
+  single: DAHLIA_SINGLE,
+};
+
+/* ─── peonía ────────────────────────────────────────────────────────────────── */
+
+const PEONY_PINK = two((c) => mix(mix(c.red, c.rosewater, 0.2), c.text, 0.2), (c) => mix(mix(c.pink, c.flamingo, 0.55), c.base, 0.3));
+
+/**
+ * Peonía doble (Paeonia lactiflora 'Sarah Bernhardt'): botón globoso y duro; 5 sépalos redondos;
+ * una vuelta de 8 pétalos de guarda grandes, redondos y en taza honda, y adentro un remolino de ~60
+ * petaloides más chicos, ondulados y apretados que forman la bola. Satinada. La cabeza pesa y cabecea.
+ */
+export const PEONY: FlowerSpec = {
+  name: "peonía", face: "stalk", open: 0.16, last: 0.55, wilt: 0.18, fate: "drop",
+  whorls: [
+    sepals(5, { length: 0.45, radius: 0.12, angle: [0.2, 1.75, 0.2], petal: { aspect: 0.8, widest: 0.5, claw: 0.6, tip: 0.3, cup: 0.8, curl: 0.3, thickness: 0.025, translucency: 0.3 } }),
+    { organ: "petal", count: 8, spiral: true, length: 1, radius: 0.16, angle: [0.12, 1.25, 0.5], budLength: 0.5, budCurl: 0.6, color: PEONY_PINK,
+      petal: { aspect: 1.1, widest: 0.64, claw: 0.25, tip: 0, cup: 1.5, curl: 0.25, wave: 0.05, waves: 3, thickness: 0.014, finish: "satin", translucency: 0.7, pigment: 0.65, pattern: { veins: 9, veinDark: 0.05 } } },
+    { organ: "petal", count: 60, spiral: true, rows: 5, length: 0.72, radius: 0.1, height: 0.04, angle: [0.06, 0.95, 0.4], jitter: 0.12, budLength: 0.55, budCurl: 0.4, color: PEONY_PINK,
+      petal: { aspect: 0.85, widest: 0.62, claw: 0.3, tip: 0.1, cup: 1.7, curl: 0.2, wave: 0.08, waves: 4, thickness: 0.013, finish: "satin", translucency: 0.7, pigment: 0.65 } },
+    // el centro de la bola: los petaloides más chicos, tan apretados que son un domo
+    { ...hiddenCenter(0.12), organ: "petal", color: PEONY_PINK, height: 0.14, fate: "drop" },
+  ],
+};
+
+/** Peonía sencilla: 5–10 pétalos blancos en copa abierta y la corona de estambres amarillos alrededor de los carpelos. */
+export const PEONY_SINGLE: FlowerSpec = {
+  name: "peonía sencilla", face: "stalk", open: 0.14, last: 0.5, wilt: 0.15, fate: "drop",
+  whorls: [
+    sepals(5, { length: 0.42, radius: 0.12, angle: [0.2, 1.6, 0.2], petal: { aspect: 0.8, widest: 0.5, claw: 0.6, tip: 0.3, cup: 0.8, curl: 0.3, thickness: 0.025, translucency: 0.3 } }),
+    { organ: "petal", count: 9, spiral: true, length: 1, radius: 0.14, angle: [0.1, 1.05, 0.5], budLength: 0.5, budCurl: 0.6, color: PARTS.white,
+      petal: { aspect: 1.05, widest: 0.64, claw: 0.25, tip: 0, cup: 1.1, curl: 0.25, wave: 0.06, waves: 3, thickness: 0.013, finish: "satin", translucency: 0.75, pigment: 0.6,
+        pattern: { claw: two((c) => mix(c.pink, c.text, 0.5), (c) => mix(c.pink, c.base, 0.6)), clawTo: 0.2, veins: 9, veinDark: 0.04 } } },
+    stamens(70, { length: 0.3, radius: 0.12, angle: [0.15, 0.85, 0.4], anther: PARTS.pollen, color: pair("#f0d9a0", "#e0b93a") }),
+    { organ: "pistil", count: 5, color: pair("#a6c08e", "#7aa04a"), length: 0.22, radius: 0.04, height: 0.02, angle: [0.15, 0.3], budLength: 1,
+      petal: { aspect: 0.5, widest: 0.5, claw: 0.8, tip: 0.3, cup: 0.6, curl: -0.3, thickness: 0.05, translucency: 0.2, pattern: { tip: PARTS.stigma, tipFrom: 0.8 } } },
+  ],
+};
+
+export const PEONIES: Record<string, FlowerSpec> = {
+  pink: PEONY,
+  white: tint(PEONY, "peonía blanca", PARTS.white),
+  // 'Red Charm': rojo hondo y brillante
+  red: tint(PEONY, "peonía roja", two((c) => mix(mix(c.red, c.maroon, 0.5), c.base, 0.25), (c) => mix(c.red, c.text, 0.25))),
+  // 'Coral Charm': coral, que palidece a durazno
+  coral: tint(PEONY, "peonía coral", two((c) => mix(c.peach, c.red, 0.35), (c) => mix(mix(c.peach, c.red, 0.4), c.base, 0.2))),
+  single: PEONY_SINGLE,
 };

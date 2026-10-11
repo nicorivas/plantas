@@ -10,7 +10,7 @@ import * as F from "../src/flowers/garden";
 import { latte } from "../src/render/palette";
 import { CARDS, GROUND, SCENE, context, growIn } from "./helpers";
 
-const SPECIES: Record<string, G.GardenFlower> = { tulip: G.tulip };
+const SPECIES: Record<string, G.GardenFlower> = { tulip: G.tulip, rose: G.rose, sunflower: G.sunflower, dahlia: G.dahlia, peony: G.peony };
 
 /** Las piezas de la corola (pétalos, tépalos, lígulas) de un genoma. */
 const corolla = (f: FlowerSpec) => f.whorls.filter((w) => w.organ === "petal" || w.organ === "tepal" || w.organ === "ligule");
@@ -34,16 +34,15 @@ describe("cada especie y cada variedad", () => {
       });
     });
 
-    it(`${name}: cada variedad tiene otro color y la misma forma`, () => {
+    it(`${name}: cada variedad tiene otro color o forma`, () => {
       const look = make.varieties.map((v) => make({ variety: v }).look(latte).blooms![0]);
-      const colors = new Set(look.map((f) => JSON.stringify(corolla(f).map((w) => [w.color, w.petal.pattern]))));
+      const colors = new Set(look.map((f) => JSON.stringify(corolla(f).map((w) => [w.count, w.color, w.petal.pattern]))));
       expect(colors.size).toBe(look.length);
-      for (const f of look) expect(f.whorls.map((w) => [w.organ, w.count])).toEqual(look[0].whorls.map((w) => [w.organ, w.count]));
     });
 
     it(`${name}: scale agranda la flor y la vara`, () => {
-      const a = growIn(make(), context(GROUND, 0, 0.5, SCENE, 2)).grown.skeleton;
-      const b = growIn(make({ scale: 2 }), context(GROUND, 0, 0.5, SCENE, 2)).grown.skeleton;
+      const a = growIn(make(), context(GROUND, 0, 0.5, [GROUND], 2)).grown.skeleton;
+      const b = growIn(make({ scale: 2 }), context(GROUND, 0, 0.5, [GROUND], 2)).grown.skeleton;
       const top = (sk: typeof a) => Math.min(...Array.from(sk.y));
       expect(GROUND.y - top(b)).toBeGreaterThan(1.6 * (GROUND.y - top(a)));
       expect(Math.max(...b.flowers.size)).toBeGreaterThan(1.6 * Math.max(...a.flowers.size));

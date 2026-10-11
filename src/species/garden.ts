@@ -10,7 +10,7 @@
  */
 
 import { mix } from "../core/color";
-import { TULIPS } from "../flowers/garden";
+import { DAHLIAS, PEONIES, ROSES, SUNFLOWERS, TULIPS } from "../flowers/garden";
 import type { FlowerSpec } from "../flowers/spec";
 import { LEAVES } from "../leaves/spec";
 import type { InflorescenceSpec } from "../flowers/inflorescence";
@@ -39,15 +39,16 @@ interface GardenDef {
 
 /** Escala lo que mide de una mata (para mirarla de cerca sin cambiar su forma). */
 export function scaleFlowering(m: FloweringOptions, s: number): FloweringOptions {
-  if (s === 1) return m;
   const I: InflorescenceSpec | undefined = m.inflorescence && {
     ...m.inflorescence,
     length: m.inflorescence.length !== undefined ? m.inflorescence.length * s : undefined,
     pedicel: m.inflorescence.pedicel ? [m.inflorescence.pedicel[0] * s, m.inflorescence.pedicel[1] * s] : undefined,
   };
   const H = m.height ?? 90;
+  // la cabeza no cabe si la vara nace más cerca de la pared que su alcance: se achicaría
+  const depth = m.depth ?? Math.round(Math.max(18, Math.min(60, H * 0.22), (m.size ?? 10) * 1.6 + 6));
   return {
-    ...m, inflorescence: I, height: H * s, size: (m.size ?? 10) * s, leafSize: (m.leafSize ?? H * 0.3) * s,
+    ...m, depth: depth * s, inflorescence: I, height: H * s, size: (m.size ?? 10) * s, leafSize: (m.leafSize ?? H * 0.3) * s,
     thickness: (m.thickness ?? 1.4) * Math.sqrt(s), clump: m.clump !== undefined ? m.clump * s : undefined,
   };
 }
@@ -84,4 +85,58 @@ export const tulip = gardenSpecies({
     open: 0.62, birth: 0.3,
   },
   leaves: glaucous(0.45),
+});
+
+/**
+ * Rosa: un arbusto de varas leñosas, gruesas y rígidas, que salen de una corona y se arquean poco,
+ * con hojas compuestas a lo largo (los folíolos aserrados como hojas sueltas) y una flor en la punta
+ * de cada vara. La mosqueta, más alta y abierta, con flores chicas de a una a tres.
+ */
+export const rose = gardenSpecies({
+  flower: ROSES,
+  base: {
+    stems: [3, 5], height: 115, size: 13, lean: 0.28, sag: 0.25, lift: 0.6, thickness: 2.6, clump: 26,
+    leaf: { ...LEAVES.serrate, name: "rosa", aspect: 0.58, defects: 0.15 }, basal: 0, leafSize: 17, stemLeaves: 6, stemLeafSize: 1,
+  },
+  per: { wild: { stems: [4, 6], height: 125, size: 9, lean: 0.4, sag: 0.4, inflorescence: { kind: "corymb", count: [1, 3], length: 8, pedicel: [6, 4], angle: [0.7, 0.4], order: "out", span: 0.15 } } },
+});
+
+/**
+ * Girasol: una vara gruesa y áspera, sin ramas, con hojas grandes acorazonadas alternas a lo largo, y
+ * en la punta un capítulo que pesa: la vara cede y la cabeza cabecea, mirando al sol de la página
+ * (el de la mañana, arriba a la izquierda). El de varias cabezas, más bajo y ramificado.
+ */
+export const sunflower = gardenSpecies({
+  flower: SUNFLOWERS,
+  base: {
+    stems: 1, height: 190, size: 11, lean: 0.05, sag: 0.55, load: 1.6, lift: 0.35, thickness: 4,
+    leaf: { ...LEAVES.cordate, name: "girasol", margin: { type: "serrate", count: 14, depth: 0.02 }, defects: 0.3 }, basal: 0, leafSize: 34, stemLeaves: 7, stemLeafSize: 1,
+  },
+  per: { lemon: { stems: [3, 4], height: 150, size: 8, thickness: 2.6, load: 0.9, stemLeaves: 5 } },
+});
+
+/**
+ * Dalia: varas huecas y firmes de hojas compuestas (folíolos ovados aserrados), una cabeza por vara;
+ * el pompón, más bajo y de cabeza chica; la sencilla, de hojas oscuras.
+ */
+export const dahlia = gardenSpecies({
+  flower: DAHLIAS,
+  base: {
+    stems: [2, 3], height: 115, size: 11, lean: 0.18, sag: 0.35, lift: 0.6, thickness: 2.4,
+    leaf: { ...LEAVES.serrate, name: "dalia", aspect: 0.55, defects: 0.2 }, basal: 0, leafSize: 22, stemLeaves: 5, stemLeafSize: 1,
+  },
+  per: { pompon: { height: 90, size: 8 }, single: { size: 12 } },
+});
+
+/**
+ * Peonía: una mata de varas que salen juntas de la corona, con hojas partidas, brillantes, y una
+ * cabeza grande por vara que la dobla con su peso (las dobles cabecean; la sencilla, no tanto).
+ */
+export const peony = gardenSpecies({
+  flower: PEONIES,
+  base: {
+    stems: [3, 5], height: 105, size: 15, lean: 0.25, sag: 0.6, load: 1.3, lift: 0.45, thickness: 2.4, clump: 30,
+    leaf: { ...LEAVES.lanceolate, name: "peonía", aspect: 0.32, defects: 0.1 }, basal: 0, leafSize: 26, stemLeaves: 5, stemLeafSize: 1,
+  },
+  per: { single: { load: 0.8, sag: 0.4, size: 14 } },
 });

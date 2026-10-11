@@ -2,6 +2,7 @@
  *   jardin.html?especie=rose                arriba sus variedades de cerca, abajo un macizo mezclado
  *   jardin.html?especies=rose,tulip,dahlia  arriba una de cada una, abajo un macizo de todas
  *   &escala=2 (cerca)  &varas=1 (cerca)  &n=12 (plantas del macizo)  &vista=cerca|macizo
+ *   &cerca=rose:red,dahlia:cactus  qué se mira de cerca (especie:variedad)
  *   &vista=etapas      botón, abriendo, abierta y marchita (una fila por especie o variedad)
  *   &tema=latte  &renderer=2d  &crecer=6 (segundos: se ve abrir)  &viento=0.3  &seed=3
  */
@@ -16,9 +17,12 @@ const all = P as unknown as Record<string, GardenFlower>;
 const una = q.get("especie");
 const especies = una ? [una] : (q.get("especies") ?? "tulip").split(",");
 // lo que se mira de cerca: las variedades de una especie, o la primera de cada una
-const cerca: [string, string][] = una
-  ? (q.get("variedades")?.split(",") ?? all[una].varieties).map((v) => [una, v])
-  : especies.map((s) => [s, all[s].varieties[0]]);
+// &cerca=rose:red,dahlia:cactus elige a mano qué se mira de cerca
+const cerca: [string, string][] = q.get("cerca")
+  ? q.get("cerca")!.split(",").map((s) => s.split(":") as [string, string])
+  : una
+    ? (q.get("variedades")?.split(",") ?? all[una].varieties).map((v) => [una, v])
+    : especies.map((s) => [s, all[s].varieties[0]]);
 const vista = q.get("vista") ?? "ambas";
 const escala = +(q.get("escala") ?? 2);
 const crecer = +(q.get("crecer") ?? 0);
@@ -81,7 +85,7 @@ if (vista === "etapas") {
       const s = all[sp]({ ...opts, variety: vs[(k * 7 + Math.floor(k / especies.length)) % vs.length] });
       h = Math.max(h, tall(s));
       const at = (k + 0.5) / n + (((k * 0.618) % 1) - 0.5) * 0.4 / n;
-      g.plant(s, { on: ground, at, seed: seed + 50 + k, growTime: crecer, z: 18 + ((k * 37) % 3) * 22 });
+      g.plant(s, { on: ground, at, seed: seed + 50 + k, growTime: crecer, z: (s.depth ?? 18) + ((k * 37) % 3) * 20 });
     }
     bed.style.gridAutoRows = `${Math.round(h + 40)}px`;
   }
