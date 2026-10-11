@@ -331,9 +331,9 @@ describe("la sombra no cae sobre el contenido", () => {
 
 describe("el registro de dibujos", () => {
   registerBuiltins();
-  it("un cactus no tiene dibujo 3D todavía: va al 2D", () => {
+  it("un cactus tiene su cuerpo 3D, solo (sin las ramas de omisión)", () => {
     const body = { ...OAK, look: { ...OAK.look, body: {} as never }, sk: { ...OAK.sk, body: {} as never } };
-    expect(plantDrawersFor(body).length).toBe(0);
+    expect(plantDrawersFor(body).map((d) => d.name)).toEqual(["cactus"]);
     expect(plantDrawersFor(OAK).map((d) => d.name)).toEqual(["plantas"]);
   });
 

@@ -3,6 +3,7 @@
  *   macetas.html?ver=terminaciones    las terminaciones, repartidas en varias formas
  *   macetas.html?m=hex:copper,urn     una lista propia (forma:terminación)
  *   &tema=latte  &colgar=1  &cols=5  &semilla=2 (otros ejemplares)
+ *   &escala=2 (maceteros del doble, para mirar la terminación de cerca)
  */
 import * as P from "../src";
 import type { PotOptions, PotShape, PotFinish, Species } from "../src";
@@ -57,7 +58,8 @@ lista.forEach(({ shape, finish }, k) => {
   nombre.textContent = finish ? `${shape} · ${finish}` : shape;
   cel.append(repisa, nombre);
   caja.appendChild(cel);
-  const pot: PotOptions = { shape, ...(finish ? { finish } : {}), ...(colgar ? { hang: 120 } : {}) };
+  const esc = +(q.get("escala") ?? 1), base = P.resolvePot(shape);
+  const pot: PotOptions = { shape, ...(finish ? { finish } : {}), ...(colgar ? { hang: 120 } : {}), ...(esc !== 1 ? { width: base.width * esc, height: base.height * esc } : {}) };
   if (colgar) {
     // colgado: del borde de abajo de un riel arriba de la celda
     cel.style.position = "relative";

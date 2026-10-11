@@ -810,6 +810,108 @@ export function paintPot(c: CanvasRenderingContext2D, g: PotGeom, col: PotColors
   }
 }
 
+/**
+ * La piel del macetero para el 3D: lo mismo que pinta `paintPot` sobre el cuerpo (el material, el
+ * relieve, las tablas, el hilo, la banda del borde, la red de un colgado), sin las franjas de luz
+ * y sombra ni la boca: la luz la pone la escena y la boca es geometría. El renderizador 3D la
+ * proyecta de frente sobre el cuerpo de revolución. Con el contexto en la esquina de arriba a la
+ * izquierda del cuerpo (la boca en y = 0; la cúpula de la kokedama sube hasta −cap). En vidrio
+ * pinta lo de adentro (las capas de tierra): el vidrio lo pone el 3D.
+ */
+export function paintPotSkin(c: CanvasRenderingContext2D, g: PotGeom, col: PotColors, hanging: boolean) {
+  const s = g.spec, W = s.width, H = s.height, n = g.half.length - 1;
+  const hf = (y: number) => {
+    const t = Math.max(0, Math.min(n, (y / H) * n)), k = Math.floor(t), f = t - k;
+    return k >= n ? g.half[n] : g.half[k] * (1 - f) + g.half[k + 1] * f;
+  };
+  const X = (f: number, y: number) => W / 2 + (2 * f - 1) * hf(y);
+  const strip: Strip = (f0, f1, y0 = 0, y1 = H) => {
+    const p = new Path2D();
+    const m = 12;
+    for (let k = 0; k <= m; k++) { const y = y0 + ((y1 - y0) * k) / m; (k ? p.lineTo(X(f0, y), y) : p.moveTo(X(f0, y), y)); }
+    for (let k = m; k >= 0; k--) { const y = y0 + ((y1 - y0) * k) / m; p.lineTo(X(f1, y), y); }
+    p.closePath();
+    return p;
+  };
+  const poly: Poly = (pts) => { const p = new Path2D(); pts.forEach(([x, y], i) => (i ? p.lineTo(x, y) : p.moveTo(x, y))); p.closePath(); return p; };
+  if (s.finish === "glass") {
+    // solo lo de adentro: sin el tinte, los reflejos ni el canto (los pone el vidrio 3D)
+    c.save();
+    c.beginPath(); c.rect(-W, -g.cap - 2, W * 3, H + g.cap + 4); c.clip();
+    const a = c.globalAlpha;
+    c.fillStyle = mix(col.soil, col.wood, 0.28);
+    c.fillRect(-4, -g.cap - 4, W + 8, H + g.cap + 8);
+    paintGlassInside(c, g, col, hf);
+    c.globalAlpha = a;
+    c.restore();
+    return;
+  }
+  // un rectángulo más grande que el cuerpo: el filtrado de la textura en la silueta no toma el fondo
+  c.fillStyle = col.body;
+  c.fillRect(-4, -g.cap - 4, W + 8, H + g.cap + 8);
+  c.save();
+  shapeUnder(c, g, col, hf);
+  paintMaterial(c, g, col, strip, poly, hf);
+  shapeOver(c, g, col, strip, hf);
+  if (g.more.twine.length) twine(c, g, col, false);
+  c.restore();
+  if (g.rimH > 0) {
+    const top = hf(0) + g.rimOut, bot = hf(g.rimH) + g.rimOut * 0.9;
+    const rim = poly([[W / 2 - top, 0], [W / 2 - bot, g.rimH], [W / 2 + bot, g.rimH], [W / 2 + top, 0]]);
+    c.fillStyle = s.finish === "wicker" ? shift(col.body, 0, 0, -0.03) : shift(col.body, 0, 0, 0.03);
+    c.fillRect(-4, 0, W + 8, g.rimH);
+    c.save();
+    c.clip(rim);
+    if (s.finish === "wicker") {
+      c.strokeStyle = col.line; c.lineWidth = 0.8;
+      for (let x = W / 2 - top - 4; x < W / 2 + top + 4; x += 3.2) {
+        c.beginPath(); c.moveTo(x, 0.5); c.lineTo(x + 2.2, g.rimH / 2); c.lineTo(x, g.rimH - 0.5); c.stroke();
+      }
+    }
+    if (s.finish === "reactive") { c.fillStyle = mix(col.body, col.third, 0.55); c.fillRect(0, 0, W, g.rimH * 0.45); }
+    if (s.finish === "copper") { c.fillStyle = shift(col.body, 0, 0.05, 0.08); c.fillRect(0, 0, W, g.rimH * 0.4); }
+    c.restore();
+  }
+  if (hanging && g.mouth !== "dome" && g.mouth !== "globe") {
+    // la red de macramé, pegada al cuerpo
+    c.strokeStyle = col.cord; c.lineWidth = 1.1; c.lineCap = "round";
+    const a = [X(0.06, 0), X(0.5, 0), X(0.94, 0)];
+    const mid = H * 0.48, kL = [X(0.28, mid), mid] as const, kR = [X(0.72, mid), mid] as const;
+    c.beginPath();
+    c.moveTo(a[0], 0); c.lineTo(kL[0], kL[1]); c.lineTo(a[1], 0); c.lineTo(kR[0], kR[1]); c.lineTo(a[2], 0);
+    c.moveTo(kL[0], kL[1]); c.lineTo(W / 2, H); c.lineTo(kR[0], kR[1]);
+    c.stroke();
+    c.fillStyle = col.cord;
+    for (const [x, y] of [kL, kR]) { c.beginPath(); c.ellipse(x, y, 1.8, 1.4, 0, 0, Math.PI * 2); c.fill(); }
+  }
+}
+
+/**
+ * La tierra vista desde arriba, para la boca del 3D: un círculo de radio `r` centrado en (0, 0),
+ * con los grumos, la perlita y el musgo del 2D (que están en la elipse de la boca, se estiran a
+ * un círculo).
+ */
+export function paintSoilTop(c: CanvasRenderingContext2D, g: PotGeom, col: PotColors, r: number) {
+  const W = g.spec.width, rx = Math.max(1, g.half[0] - g.wall), ry = Math.max(0.5, g.mouth === "rect" ? g.cap : g.ry);
+  c.fillStyle = col.soil;
+  c.fillRect(-r - 2, -r - 2, 2 * r + 4, 2 * r + 4);
+  c.save();
+  // de la elipse de la boca (centro W/2, ry·0,4) al círculo
+  c.scale(r / rx, r / ry);
+  c.translate(-W / 2, -ry * 0.4);
+  c.fillStyle = col.clump;
+  for (const [x, y, q] of g.soil.clumps) { c.beginPath(); c.ellipse(x, y, q, q * (ry / rx) * 1.6, 0, 0, Math.PI * 2); c.fill(); }
+  c.fillStyle = col.perlite;
+  for (const [x, y, q] of g.soil.perlite) { c.beginPath(); c.ellipse(x, y, q, q * (ry / rx) * 1.6, 0, 0, Math.PI * 2); c.fill(); }
+  if (g.soil.moss) {
+    c.fillStyle = col.moss;
+    const p = new Path2D();
+    g.soil.moss.forEach(([x, y], i) => (i ? p.lineTo(x, y) : p.moveTo(x, y)));
+    c.fill(p);
+  }
+  c.restore();
+}
+
 /** La bola de la kokedama: la cúpula sobre la tierra y el cuerpo debajo, en un solo contorno. */
 function ball(g: PotGeom, hf: (y: number) => number): Path2D {
   const s = g.spec, W = s.width, H = s.height, p = new Path2D(), m = 16;
@@ -1287,7 +1389,7 @@ function shade(c: CanvasRenderingContext2D, g: PotGeom, strip: Strip) {
 }
 
 /** El hilo de la kokedama: círculos máximos de la bola, solo la mitad de adelante. */
-function twine(c: CanvasRenderingContext2D, g: PotGeom, col: PotColors) {
+function twine(c: CanvasRenderingContext2D, g: PotGeom, col: PotColors, shaded = true) {
   const s = g.spec, W = s.width, H = s.height, cx = W / 2, cy = H * 0.34, Rx = W / 2, Ry = H * 0.68;
   c.lineCap = "round";
   for (const [phi, alpha] of g.more.twine) {
@@ -1300,8 +1402,8 @@ function twine(c: CanvasRenderingContext2D, g: PotGeom, col: PotColors) {
     c.save(); c.translate(0.4, 0.6); c.strokeStyle = "rgba(0,0,0,0.28)"; c.lineWidth = 1.3; c.stroke(p); c.restore();
     c.strokeStyle = col.second; c.lineWidth = 0.9; c.stroke(p);
   }
-  // el hilo también queda en sombra del lado derecho
-  c.fillStyle = "rgba(0,0,0,0.16)"; c.fillRect(W * 0.8, -g.cap, W * 0.2, H + g.cap);
+  // el hilo también queda en sombra del lado derecho (en 3D la sombra la pone la luz)
+  if (shaded) { c.fillStyle = "rgba(0,0,0,0.16)"; c.fillRect(W * 0.8, -g.cap, W * 0.2, H + g.cap); }
 }
 
 /** Vidrio: apenas teñido, con la tierra por capas a la vista (grava, carbón, tierra), reflejos y el canto. */
@@ -1309,6 +1411,21 @@ function paintGlass(c: CanvasRenderingContext2D, g: PotGeom, col: PotColors, str
   const s = g.spec, W = s.width, H = s.height, m = g.more, w = g.wall;
   const body = strip(0, 1);
   c.fillStyle = col.body; c.globalAlpha = 0.14; c.fill(body); c.globalAlpha = 1;
+  paintGlassInside(c, g, col, hf);
+  // reflejos y el canto del vidrio
+  c.save(); c.clip(body);
+  c.fillStyle = col.second; c.globalAlpha = 0.4; c.fill(strip(0.1, 0.17, 1, H * 0.85));
+  c.globalAlpha = 0.2; c.fill(strip(0.84, 0.88, 1, H * 0.7));
+  c.globalAlpha = 1; c.restore();
+  const k = 16, p = new Path2D();
+  for (let j = 0; j <= k; j++) { const y = (H * j) / k; p[j ? "lineTo" : "moveTo"](W / 2 - hf(y) + 0.5, y); }
+  for (let j = k; j >= 0; j--) { const y = (H * j) / k; p.lineTo(W / 2 + hf(y) - 0.5, y); }
+  c.strokeStyle = col.body; c.lineWidth = 1.1; c.stroke(p);
+}
+
+/** Lo de adentro de un macetero de vidrio: las capas de tierra, el carbón y la grava, recortadas por la pared. */
+function paintGlassInside(c: CanvasRenderingContext2D, g: PotGeom, col: PotColors, hf: (y: number) => number) {
+  const s = g.spec, W = s.width, H = s.height, m = g.more, w = g.wall;
   const inner = new Path2D(), k = 16;
   for (let j = 0; j <= k; j++) { const y = ((H - w) * j) / k; inner[j ? "lineTo" : "moveTo"](W / 2 - Math.max(0, hf(y) - w), y); }
   for (let j = k; j >= 0; j--) { const y = ((H - w) * j) / k; inner.lineTo(W / 2 + Math.max(0, hf(y) - w), y); }
@@ -1333,13 +1450,4 @@ function paintGlass(c: CanvasRenderingContext2D, g: PotGeom, col: PotColors, str
     c.beginPath(); c.ellipse(x, y, r, r * 0.8, 0, 0, Math.PI * 2); c.fill();
   });
   c.restore();
-  // reflejos y el canto del vidrio
-  c.save(); c.clip(body);
-  c.fillStyle = col.second; c.globalAlpha = 0.4; c.fill(strip(0.1, 0.17, 1, H * 0.85));
-  c.globalAlpha = 0.2; c.fill(strip(0.84, 0.88, 1, H * 0.7));
-  c.globalAlpha = 1; c.restore();
-  const p = new Path2D();
-  for (let j = 0; j <= k; j++) { const y = (H * j) / k; p[j ? "lineTo" : "moveTo"](W / 2 - hf(y) + 0.5, y); }
-  for (let j = k; j >= 0; j--) { const y = (H * j) / k; p.lineTo(W / 2 + hf(y) - 0.5, y); }
-  c.strokeStyle = col.body; c.lineWidth = 1.1; c.stroke(p);
 }

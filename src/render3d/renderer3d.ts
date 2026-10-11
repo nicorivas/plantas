@@ -232,7 +232,7 @@ export class Renderer3D {
     // las plantas
     const used = new Set<Skeleton>();
     const fallback: PlantFrame[] = [];
-    const frame = { time: f.time, palette: f.palette };
+    const frame = { time: f.time, palette: f.palette, solids: f.solids };
     for (const pf of f.plants) {
       for (const v of pf.ghost ? [pf.ghost, pf.view] : [pf.view]) {
         if (v.alpha <= 0) continue;
