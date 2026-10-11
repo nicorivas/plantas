@@ -707,13 +707,16 @@
   // (ancho y alto) y cuánto ocupa la planta crecida (alto y ancho, en cm), para hacerle lugar.
   // Por ahora, el roble y la Monstera; las demás siguen con su tamaño de siempre y sin regla.
   // Medidas: hoja del roble de 7 a 14 cm; Monstera de interior con láminas de 20 a 55 cm según la
-  // edad, juvenil casi sin cortes; un roble joven crece 30 a 60 cm por año.
+  // edad, juvenil casi sin cortes; un roble joven crece 30 a 60 cm por año. El roble crece solo,
+  // como en un vivero o en un parque: el de 1 m todavía sigue su modelo, con líder (Hallé y otros:
+  // un árbol templado reitera de adulto); el de 3 m empieza a abrirse; el de 6 m ya es copa de copas,
+  // casi tan ancha como alta (estimado).
   const PX_CM = 2;
   const REAL = {
     roble: { def: "3m", tamanos: [
-      { id: "1m", nombre: "1 m", cm: { height: 100, width: 50, leafSize: 10 }, o: { scaffolds: 4 }, alto: 105, ancho: 55 },
-      { id: "3m", nombre: "3 m", cm: { height: 300, width: 170, leafSize: 10 }, o: { scaffolds: 6 }, alto: 305, ancho: 210 },
-      { id: "6m", nombre: "6 m", cm: { height: 600, width: 440, leafSize: 10 }, o: {}, alto: 610, ancho: 540 },
+      { id: "1m", nombre: "1 m", cm: { height: 100, width: 55, leafSize: 10 }, o: { excurrent: true, reiteration: 0, scaffolds: 5, slender: 30 }, alto: 105, ancho: 60 },
+      { id: "3m", nombre: "3 m", cm: { height: 300, width: 240, leafSize: 10 }, o: { scaffolds: 5, forks: 3, trunkTop: 0.2, reiteration: 0.5, slender: 22 }, alto: 305, ancho: 280 },
+      { id: "6m", nombre: "6 m", cm: { height: 600, width: 560, leafSize: 10 }, o: { slender: 20 }, alto: 610, ancho: 640 },
     ] },
     monstera: { def: "85cm", tamanos: [
       { id: "40cm", nombre: "40 cm", cm: { height: 40, size: 20 }, o: { count: 6, maturity: 0.3, spread: 0.45 }, maceta: [15, 11.5], alto: 41, ancho: 64 },

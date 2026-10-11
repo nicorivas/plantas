@@ -7,21 +7,25 @@
 
 import { conifer, type ConiferOptions } from "./conifer";
 import { type TreeOptions, tree } from "./tree";
-import { TREES, type TreeId, coniferOptionsFrom, optionsFrom } from "./tree-table";
+import { type Habit, TREES, type TreeId, coniferOptionsFrom, optionsFrom } from "./tree-table";
 import type { Species } from "./types";
 
-/** El árbol de la tabla `id`, con lo que se quiera pisar. */
-export function fromTable(id: TreeId) {
+/**
+ * El árbol de la tabla `id`, con lo que se quiera pisar. `habit`: crecido solo (`open`, por omisión)
+ * o en bosque (`forest`, más angosto y de ramas que suben); si la tabla no tiene la forma de bosque
+ * de la especie, sale el solitario.
+ */
+export function fromTable(id: TreeId, habit: Habit = "open") {
   const r = TREES[id];
   if (r.generator === "conifer") return (o: ConiferOptions = {}): Species => conifer({ ...coniferOptionsFrom(r), ...o });
-  const base = optionsFrom(r);
+  const base = optionsFrom(r, habit);
   return (o: TreeOptions = {}): Species => tree({ ...base, ...o, bend: { ...base.bend, ...o.bend } });
 }
 
 /**
- * Roble (Quercus robur): copa ancha decurrente, corteza de surcos hondos. H/D 28. Las ramas madre
- * salen casi horizontales y suben en la punta, con un giro de 90° entre una y la siguiente:
- * calibrado con 19 robles escaneados (tree-table.ts).
+ * Roble (Quercus robur) solitario: el tronco, corto y grueso, se abre bajo en cuatro ramas gruesas,
+ * y cada una lleva su propia cúpula; la copa sale más ancha que alta, de bultos. Corteza de surcos
+ * hondos. El de arboleda, calibrado con 19 robles escaneados: `fromTable("oak", "forest")`.
  */
 export const oak = fromTable("oak");
 /** Abedul (Betula pendula): esbelto, con líder casi hasta arriba, ramitas colgantes y corteza blanca. H/D 38. */
@@ -44,7 +48,7 @@ export const quillay = fromTable("quillay");
 export const peumo = fromTable("peumo");
 /** Plátano oriental (Platanus orientalis): copa grande redonda, corteza que se descascara en parches. H/D 30. */
 export const planeTree = fromTable("planeTree");
-/** Haya (Fagus sylvatica): corteza lisa y gris, copa ovalada con líder. H/D 32. Ramas calibradas con 15 hayas escaneadas (tree-table.ts). */
+/** Haya (Fagus sylvatica): corteza lisa y gris, copa ovalada con líder. H/D 32. La de bosque, calibrada con 15 hayas escaneadas: `fromTable("beech", "forest")`. */
 export const beech = fromTable("beech");
 /**
  * Secuoya costera (Sequoia sempervirens), un gigante: 2.400 px por omisión. Cono angosto

@@ -3,8 +3,8 @@
 import { describe, expect, it } from "vitest";
 import { conifer } from "../src/species/conifer";
 import { tree } from "../src/species/tree";
-import { TREES, type TreeRecord } from "../src/species/tree-table";
-import { cherry, japaneseMaple, silverFir } from "../src/species/trees";
+import { TREES, type TreeRecord, optionsFrom } from "../src/species/tree-table";
+import { cherry, fromTable, japaneseMaple, silverFir } from "../src/species/trees";
 import { GROUND, context, growIn } from "./helpers";
 
 const RECORDS = Object.values(TREES) as TreeRecord[];
@@ -19,7 +19,25 @@ describe("la tabla de árboles", () => {
         // lo que viene de la literatura trae la cita
         if (s!.confidence === "source" || s!.confidence === "genus" || s!.confidence === "measured") expect(s!.ref, `${r.id}.${k}`).toBeTruthy();
       }
+      // la forma de bosque, igual
+      for (const k of Object.keys(r.forest?.form ?? {}) as (keyof TreeRecord["sources"])[]) {
+        const s = r.forest!.sources[k as keyof NonNullable<TreeRecord["forest"]>["sources"]] ?? r.sources[k];
+        expect(s, `${r.id}.forest.${k}`).toBeDefined();
+      }
     }
+  });
+
+  it("el roble solitario es más ancho y más bajo de ramas que el de arboleda", () => {
+    const span = (sp: ReturnType<typeof tree>) => {
+      const s = growIn(sp, context(GROUND, 0, 0.5, [GROUND], 5)).grown.skeleton;
+      let x0 = Infinity, x1 = -Infinity;
+      for (let i = 0; i < s.count; i++) { x0 = Math.min(x0, s.x[i]); x1 = Math.max(x1, s.x[i]); }
+      return x1 - x0;
+    };
+    const open = fromTable("oak")({ height: 200 }), forest = fromTable("oak", "forest")({ height: 200 });
+    expect(span(open)).toBeGreaterThan(span(forest) * 1.6);
+    expect(optionsFrom(TREES.oak).reiteration).toBeGreaterThan(0);
+    expect(optionsFrom(TREES.oak, "forest").reiteration).toBe(0);
   });
 
   it("la arquitectura es coherente con su modelo de Hallé y Oldeman", () => {

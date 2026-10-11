@@ -116,7 +116,9 @@ el giro entre ramas, con su refinamiento alrededor de la mejor (`test/zz-calibra
 | Segundo orden: largo sobre la madre | 0,28 (0,25–0,31) | 0,36 | 0,41 |
 | Distancia total | | 19,4 | 8,4 |
 
-**Los valores nuevos**, marcados como medidos en la tabla, con lo que daban antes:
+**Los valores nuevos**, marcados como medidos en la tabla, con lo que daban antes (desde la parte 3
+ya no son los del roble y la haya que dibuja la librería, sino los de su forma de bosque, y se
+volvieron a calibrar con el ancho de bosque):
 
 | | Roble | Haya |
 |---|---|---|
@@ -135,7 +137,8 @@ el giro entre ramas, con su refinamiento alrededor de la mejor (`test/zz-calibra
   colonización lo cambian después. Por eso se busca el valor que da la medida, y no se copia la
   medida.
 - **Robles de arboleda.** Uno solitario de parque tiene las ramas bajas más largas y caídas (la S
-  que tenía antes el nuestro). Si se quiere esa S, la tabla guarda los valores de antes.
+  que tenía antes el nuestro). Si se quiere esa S, la tabla guarda los valores de antes. *Esto
+  quedó corto: ver la parte 3.*
 
 Penetración 0 en el vivero, la demo y `comparar.html`; vistos desde arriba, el roble y la haya
 siguen redondos (fondo / ancho 0,90). `capturas/roble-antes-y-despues.jpg` y
@@ -147,4 +150,78 @@ con la vista de costado). `medidas/`: la comparación de los árboles calibrados
     python3 informes/2026-10-11-tabla-de-arboles/rzip.py <url del zip> list > lista.txt
     python3 informes/2026-10-11-tabla-de-arboles/rget.py <url del zip> <carpeta> <nombres dentro del zip>
     python3 informes/2026-10-11-tabla-de-arboles/qsm_a_json.py <roble.json> <archivos .mat>
-    CALIB=<carpeta> CALIB_ARBOL=oak CALIB_DATOS=<roble.json> [CALIB_BUSCAR=1] npx vitest run test/zz-calibrar.test.ts
+    CALIB=<carpeta> CALIB_ARBOL=oak CALIB_DATOS=<roble.json> [CALIB_HABITO=forest] [CALIB_BUSCAR=1] npx vitest run test/zz-calibrar.test.ts
+
+## 3. Solitario y de bosque (11-oct, tarde)
+
+Nico, con una foto de un roble de campo al lado del nuestro: «el roble es muy circular… pero los
+robles no se parecen a eso. ¿Qué está pasando?». Era una pelota en un palo.
+
+**El error fue de criterio, y fue mío.** La calibración de la parte 2 llevó al roble del vivero los
+ángulos de robles de arboleda: ramas madre que suben y casi no caen. La forma de un árbol depende de
+dónde crece (Hallé y otros): en bosque compite por luz, y sale angosto, alto y de ramas que suben; solo,
+en un parque o un potrero, el tronco es corto y grueso, se abre bajo en tres a cinco ramas gruesas, y
+cada una arma su propia copa (la reiteración: el adulto repite su modelo desde las ramas gruesas). El
+generador, además, llenaba una sola envolvente pareja, sin copas dentro de la copa, y con un tronco
+delgado y un líder. Nico: «sí, dale con 1 y 2».
+
+**1. La tabla separa la forma por ambiente.**
+- **Solitario y bosque.** `form` es la del árbol que crece solo, la que dibuja la librería. `forest`,
+  si está, guarda lo que cambia en el de bosque, con su fuente. `fromTable(id, "forest")` lo arma.
+  `optionsFrom(r, habit)` y `formOf(r, habit)` hacen lo mismo con las opciones.
+- **Lo medido va a bosque.** Lo de Wytham va a la forma de bosque del roble, y lo de Demol a la de la
+  haya.
+- **Se volvió a calibrar con las proporciones de bosque.** La forma de bosque trae también lo que la
+  parte 2 no calibraba, por depender del ambiente: el ancho de la copa, la esbeltez y, en la haya,
+  el fuste. Con ese ancho, los ángulos de antes se alejaban de lo medido (en el roble, el error subía
+  de 5,9 a 14,7). La misma búsqueda, con las proporciones de bosque, da:
+
+| De bosque | Ángulos | Caída | Vuelta | Giro | Error (antes → ahora) |
+|---|---|---|---|---|---|
+| Roble (ancho 172 px por 360, esbeltez 33) | 63° y 80° | 0,37 | 0,45 | 90° | 14,7 → 7,2 |
+| Haya (ancho 106 px por 380, fuste 0,46, esbeltez 68) | 55° y 50° | 0,62 | 1,45 | 110° | 10,0 → 9,5 |
+
+  Lo que sigue lejos: en el roble, el fuste medido sale de 0,27 (real 0,16) y el segundo orden, largo;
+  en la haya, las puntas suben 51° (real 23°). `medidas/calib-*-forest.txt`.
+- **La haya solitaria vuelve a ser la de antes de calibrar** (ángulos 70° y 40°, caída 0,55, vuelta
+  0,4): la huella con semilla fija sale idéntica a la de antes de la parte 2.
+- **El roble solitario.** Copa extendida y más ancha que alta (470 px por 360), fuste 0,2, esbeltez 16
+  (estimada: uno de campo de 20 m y 1,2 m de diámetro da 17), cuatro ramas madre bajas casi
+  horizontales que caen y vuelven (la S), y el tronco abierto bajo en cuatro horquetas, a 22–55° de la
+  vertical, con reiteración 0,6. Medido contra los robles de Wytham, queda lejos a propósito: ancho
+  0,90 del alto contra 0,31 (`medidas/calib-oak-open.txt`).
+
+**2. Reiteración en el generador** (`src/species/architecture.ts`; opciones de `tree()`: `forks`,
+`forkAngle`, `trunkTop`, `reiteration`).
+- **Cúpulas.** Cada horqueta de un decurrente, y cada rama madre larga, deja una cúpula en su punta:
+  un elipsoide aplastado abajo, un poco afuera y arriba de la punta. `reiteration` es la parte de los
+  atractores de la copa que va a las cúpulas (repartidos por su tamaño); el resto llena la copa
+  entera, que cubre los huecos. Con 0 no hay cúpulas y el árbol crece como antes.
+- **Hacia el borde de la copa.** Las horquetas que reiteran apuntan al borde de la copa (una elipse de
+  costado) y se quedan a dos tercios. La que sube derecho llega más alto, y las abiertas, más afuera y
+  más abajo, así que las cúpulas juntas dibujan una copa redonda de bultos. Con el mismo alto para
+  todas, salía una caja de techo plano. La primera sube más derecho (sin ella, el centro quedaba
+  hueco y de costado se veía un corazón), y el giro entre ellas es más disparejo (parejas, desde
+  arriba, eran un trébol).
+- **Lo que una rama sube al crecer**, ahora en fracción del árbol pasados los 600 px. Medido en px, el
+  roble de 6 m del vivero curvaba sus ramas gruesas el doble que uno de 3 m y las paraba en V. Hasta
+  600 px queda como era.
+- **Tamaños del vivero**, en el roble solitario (estimados): 1 m con líder y 55 cm de copa (de joven
+  todavía sigue su modelo); 3 m que empieza a abrirse (2,4 m de copa, tres horquetas); 6 m con copa de
+  copas de 5,6 m.
+
+**Comprobado.**
+- **Pruebas.** Las 693 pasan, con dos nuevas: que cada valor de bosque diga de dónde sale, y que el
+  roble solitario sea más de 1,6 veces más ancho que el de arboleda.
+- **Los demás árboles.** A su tamaño por omisión, la huella de los otros catorce no cambió. Los de
+  más de 600 px sí cambian, por lo que sube una rama al crecer. Son la secuoya y el fresno de
+  `gigante.html`, de 2.400 px: la secuoya sale algo más llena y de ramas más horizontales
+  (`capturas/secuoya-gigante-antes-y-despues.jpg`, a la izquierda antes); el fresno casi no cambia.
+  Penetración 0 en los dos.
+- **Penetración 0** en el vivero (1, 3 y 6 m), la demo, `comparar.html` y el laboratorio.
+- **Tiempo.** El roble solitario tarda 59 ms en crecer a 360 px y 182 ms a 6 m, contra 27 y 142 del
+  de arboleda con el mismo ancho, con casi los mismos nodos y hojas.
+- **Capturas.** `capturas/roble-solitario-y-de-arboleda.jpg`: arriba, solitario; abajo, de arboleda
+  (laboratorio, tres semillas; `lab.html?especie=oak&habito=forest`).
+  `capturas/roble-6m-frente-costado-arriba.jpg`: el de 6 m del vivero, de frente, girado 90° y
+  desde arriba.

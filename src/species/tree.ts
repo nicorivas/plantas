@@ -71,6 +71,16 @@ export interface TreeOptions {
   /** Giro entre ramas madre seguidas alrededor del tronco, en grados (137,5 en casi todas las copas). */
   divergence?: number;
   whorl?: number;
+  /** Decurrente: en cuántas ramas gruesas se abre el tronco, y su ángulo con la vertical (grados, de–a). */
+  forks?: number;
+  forkAngle?: [number, number];
+  /** Dónde termina el tronco de un decurrente, en fracción de la copa sobre su base. Por omisión, 0,32. */
+  trunkTop?: number;
+  /**
+   * Reiteración, de 0 a 1: qué parte de la copa va en cúpulas propias de las ramas gruesas (un
+   * roble viejo es una copa de copas, abollada). Por omisión, 0: una sola copa lisa.
+   */
+  reiteration?: number;
   /** Cuánto bajan las ramas largas por su peso (radianes en el largo del radio de la copa). */
   droop?: number;
   /** Cuánto vuelven las puntas hacia la luz; negativo, cuelgan. */
@@ -121,7 +131,7 @@ export interface TreeOptions {
 }
 
 /** La arquitectura por omisión de cada copa (referencias/arboles-y-tallos.md, §4). */
-const CROWNS: Record<CrownShape, Omit<Architecture, "shape"> & { w: number }> = {
+const CROWNS: Record<CrownShape, Omit<Architecture, "shape" | "forkLow" | "forkHigh" | "reiteration"> & { w: number }> = {
   round: { w: 0.85, bole: 0.26, crownBase: 0.3, excurrent: false, angleLow: 62, angleHigh: 32, scaffolds: 6, whorl: 1, divergence: 137.5, reach: 0.95, rise: 0.0035, droop: 0.6, upturn: 0.6, zigzag: 0.07, forks: 2 },
   spreading: { w: 1.2, bole: 0.2, crownBase: 0.26, excurrent: false, angleLow: 72, angleHigh: 42, scaffolds: 6, whorl: 1, divergence: 140, reach: 1, rise: 0.003, droop: 0.5, upturn: 0.5, zigzag: 0.08, forks: 3 },
   weeping: { w: 0.85, bole: 0.2, crownBase: 0.24, excurrent: false, angleLow: 55, angleHigh: 35, scaffolds: 6, whorl: 1, divergence: 120, reach: 0.95, rise: 0.002, droop: 0.45, upturn: -0.4, zigzag: 0, forks: 2 },
@@ -154,6 +164,8 @@ export function tree(o: TreeOptions = {}): Species {
     angleLow: (o.angles?.[0] ?? C.angleLow) * DEG, angleHigh: (o.angles?.[1] ?? C.angleHigh) * DEG,
     scaffolds: o.scaffolds ?? C.scaffolds, whorl: o.whorl ?? C.whorl, divergence: (o.divergence ?? C.divergence) * DEG,
     droop: o.droop ?? C.droop, upturn: o.upturn ?? C.upturn, zigzag: o.zigzag ?? C.zigzag,
+    forks: o.forks ?? C.forks, forkLow: o.forkAngle ? o.forkAngle[0] * DEG : 0.3, forkHigh: o.forkAngle ? o.forkAngle[1] * DEG : 0.55,
+    reiteration: Math.max(0, Math.min(1, o.reiteration ?? 0)),
   };
   const barkSpec = resolveBark(o.bark, "oak");
   const slender = o.slender ?? 30;
@@ -196,20 +208,20 @@ export function tree(o: TreeOptions = {}): Species {
       const b = new SkeletonBuilder(ctx.z);
       b.node(ctx.x, ctx.y, -1, 0);
       const crownBase = arch.crownBase * H;
-      const top = arch.excurrent ? H * 0.96 : crownBase + (H - crownBase) * 0.32;
+      const top = arch.excurrent ? H * 0.96 : crownBase + (H - crownBase) * (o.trunkTop ?? 0.32);
       const tr = growTrunk(b, r, ctx, step, top, reach, rTrunk, o.gnarl ?? 0, cz, crownBase);
       const T = b.count;
       const lateral = (tr.x - ctx.x) * -ctx.uy + (tr.y - ctx.y) * ctx.ux;
       const frame: Frame = { trunk: T, H, ra, step, lateral, scaffoldR: rTrunk * 0.55, cz, kz: rz / ra, wall };
       // después las ramas madre, y la colonización llena la copa desde ellas
-      const b0 = growScaffolds(b, r, ctx, arch, frame);
+      const { birth: b0, domes } = growScaffolds(b, r, ctx, arch, frame);
       // en volumen hacen falta más atractores que en el plano, pero no tantos como pide el
       // mismo espaciado en 3D (decenas de veces más): la copa se vería igual de llena en la
       // página y costaría varias veces los nodos. Por lo mismo una rama consume la luz desde
       // más lejos (`kill`): en 3D barre un tubo y no una franja
       const area = H * (1 - arch.crownBase) * ra * 1.6;
       const count = Math.round((((o.density ?? 1) * area * 0.75) / (step * step * 0.9)) * (1 + DEPTH_ATTRACTORS * kz));
-      const [ax, ay, az] = sowCrown(r, ctx, arch, frame, count, reach);
+      const [ax, ay, az] = sowCrown(r, ctx, arch, frame, count, reach, domes);
       const hBole = arch.bole * H;
       const iters = colonize(b, ax, ay, {
         step, influence: step * (o.influence ?? 6.5), kill: step * (o.kill ?? KILL_3D), tropism: 0.16, ux: ctx.ux, uy: ctx.uy, uz: 0.04, jitter: 0.25, inertia: 0.6,

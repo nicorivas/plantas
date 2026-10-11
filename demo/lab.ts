@@ -1,6 +1,7 @@
 /* Laboratorio: una especie, varias semillas lado a lado, para afinar parámetros mirando.
  *   lab.html?especie=tree&n=3&opts={"crown":"round"}&viento=0
  *   &tema=latte para verlo en la paleta clara
+ *   &habito=forest: un árbol de la tabla crecido en bosque (lab.html?especie=oak&habito=forest)
  */
 import * as P from "../src";
 import type { Species } from "../src";
@@ -16,7 +17,8 @@ lab.style.setProperty("--n", String(n));
 document.getElementById("titulo")!.textContent = varias ? varias.join(" · ") : `${especie} ${JSON.stringify(opts)}`;
 for (let k = 0; k < n; k++) { const d = document.createElement("div"); d.dataset.solid = ""; lab.appendChild(d); }
 
-const make = (P as unknown as Record<string, (o: unknown) => Species>)[especie];
+const habito = q.get("habito") as "open" | "forest" | null;
+const make = habito ? (P.fromTable(especie as P.TreeId, habito) as (o: unknown) => Species) : (P as unknown as Record<string, (o: unknown) => Species>)[especie];
 const tema = q.get("tema") === "latte" ? "latte" : "mocha";
 document.documentElement.className = tema;
 const renderer = q.get("renderer") as "2d" | "3d" | null;

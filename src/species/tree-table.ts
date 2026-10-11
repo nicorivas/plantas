@@ -11,7 +11,11 @@
  *   templado sigue su modelo de joven; de adulto lo reitera desde yemas dormidas y deja de
  *   parecerse a él (Hallé, Oldeman y Tomlinson 1978, p. 226; Tomlinson 1983). Por ahora la
  *   arquitectura documenta y ordena; del generador solo mueve `adult` (excurrente) y `tier`.
- * - `form`: la forma, sin unidades: fracciones del alto y grados. Es lo que mueve el generador.
+ * - `form`: la forma, sin unidades: fracciones del alto y grados. Es lo que mueve el generador. Es
+ *   la del árbol que crece solo (de parque, de jardín, en un potrero), la que dibuja la librería.
+ *   `forest`, si está, es la del mismo árbol crecido en bosque o en arboleda: compite por luz, y
+ *   su copa es angosta, alta y de ramas que suben (Hallé y otros: la arquitectura cambia con el
+ *   ambiente). Lo medido en árboles escaneados, que crecieron así, va ahí.
  * - `look`: lo que es del dibujo y no del árbol (corteza, hoja, racimos, colores, movimiento) y el
  *   tamaño del ejemplar por omisión, en px.
  *
@@ -76,7 +80,17 @@ export interface Form {
   leonardo?: number;
   /** Tronco torcido, de 0 a 1. */
   gnarl?: number;
+  /** Decurrente: en cuántas ramas gruesas se abre el tronco, y su ángulo con la vertical (grados, de–a). */
+  forks?: number;
+  forkAngle?: [number, number];
+  /** Dónde termina el tronco de un decurrente, en fracción de la copa sobre su base. */
+  trunkTop?: number;
+  /** Reiteración: qué parte de la copa va en cúpulas propias de las ramas gruesas (0 a 1). */
+  reiteration?: number;
 }
+
+/** Cómo creció: solo (`open`, por omisión) o en bosque (`forest`). */
+export type Habit = "open" | "forest";
 
 export type Confidence = "measured" | "source" | "genus" | "estimate";
 export interface Source { confidence: Confidence; ref?: string; note?: string }
@@ -93,6 +107,8 @@ export interface TreeRecord {
   look: TreeOptions & { height: number };
   /** De dónde sale cada valor (claves: las de `architecture` y `form`). */
   sources: Partial<Record<keyof Architecture | keyof Form, Source>>;
+  /** El mismo árbol crecido en bosque: lo que cambia de la forma y del ejemplar, y de dónde sale. */
+  forest?: { form: Partial<Form>; look?: Partial<TreeOptions>; sources: Partial<Record<keyof Form, Source>> };
 }
 
 /* ── fuentes que se repiten ─────────────────────────────────────────────── */
@@ -139,18 +155,36 @@ export const TREES = {
   oak: {
     id: "oak", name: "Roble", latin: "Quercus robur", generator: "tree",
     architecture: { model: "Rauh", trunk: "monopodial", axes: "orthotropic", growth: "rhythmic", flowering: "lateral", adult: "decurrent", tier: 1 },
-    // calibrado con robles escaneados (antes: ángulos 66° y 24°, caída 0,75, vuelta 0,65, giro 137,5°)
-    form: { crown: "spreading", bole: 0.16, angles: [92, 65], scaffolds: 7, divergence: 90, droop: 0, upturn: 1.45, zigzag: 0.12, slender: 28 },
-    look: { height: 360, width: 400, leafAngles: LEAF_ANGLES.oak, bark: "oak", leaf: "oak", leafSize: 18 },
+    // solitario: el tronco se divide bajo en cuatro ramas gruesas que suben abiertas, y cada una (y
+    // cada rama madre larga) carga su cúpula: una copa de copas, más ancha que alta
+    form: {
+      crown: "spreading", bole: 0.2, angles: [70, 40], scaffolds: 4, droop: 0.7, upturn: 0.6, zigzag: 0.12, slender: 16,
+      forks: 4, forkAngle: [22, 55], trunkTop: 0.06, reiteration: 0.6,
+    },
+    look: { height: 360, width: 470, leafAngles: LEAF_ANGLES.oak, bark: "oak", leaf: "oak", leafSize: 18 },
     sources: {
       ...FORM_EST, model: gen(HOT, "p. 227: «probablemente la mayoría de las especies de Quercus tienen este modelo»; PR2000 también"),
       trunk: gen(HOT, "definición de Rauh, p. 221"), axes: gen(HOT, "p. 221"), growth: gen(HOT, "p. 221"), flowering: gen(HOT, "p. 221: flor siempre lateral"),
       adult: src(HOT, "p. 226: «casi imposible encontrar un fresno, roble o arce que siga exacto el modelo»: el adulto se bifurca y reitera"), tier: gen(HOT, "p. 221"),
-      angles: meas(WYTHAM, "da ramas madre a 64° del tronco abajo y 69° arriba; los robles medidos, 67° y 81° (antes 40° y 71°)"),
-      divergence: meas(WYTHAM, "da 85° entre ramas madre seguidas; los medidos, 92° (antes 130°)"),
-      droop: meas(WYTHAM, "con la vuelta: las puntas de las ramas madre suben 17°; las medidas, 19° (antes bajaban 26°). Son robles de arboleda: uno solitario puede tener las bajas más caídas"),
-      upturn: meas(WYTHAM, "ver `droop`; en el borde de la búsqueda (hasta 1,45)"),
-      slender: src(WP1995, "roble negro de California: Ratio 0,015 → H/D 28; los de Wytham dan 33 (27–40)"),
+      angles: est("solitario: las ramas madre bajas casi horizontales"), droop: est("la S de las ramas bajas de un roble solitario"), upturn: est("ver `droop`"),
+      slender: est("más grueso que el 28 de Weber y Penn (roble negro de California): un roble solitario engruesa (uno de campo de 20 m y 1,2 m de diámetro da 17; uno viejo, ~8)"),
+      forks: est("el tronco de un roble solitario se abre bajo en 3 a 5 ramas gruesas (decurrente por reiteración, HOT p. 226)"), forkAngle: est(), trunkTop: est(),
+      reiteration: src(HOT, "p. 226: el adulto reitera el modelo; la parte de la copa, estimada"),
+    },
+    forest: {
+      // calibrado con robles de arboleda escaneados, con su ancho y su esbeltez (informes/2026-10-11-tabla-de-arboles/)
+      form: { angles: [63, 80], scaffolds: 7, divergence: 90, droop: 0.37, upturn: 0.45, slender: 33, forks: 3, forkAngle: [17, 31], trunkTop: 0.32, reiteration: 0 },
+      look: { width: 172 },
+      sources: {
+        angles: meas(WYTHAM, "da ramas madre a 59° del tronco abajo y 79° arriba; los robles medidos, 67° y 81°"),
+        divergence: meas(WYTHAM, "da 82° entre ramas madre seguidas; los medidos, 92°"),
+        droop: meas(WYTHAM, "con la vuelta: las puntas de las ramas madre suben 30°; las medidas, 19°"),
+        upturn: meas(WYTHAM, "ver `droop`"),
+        slender: meas(WYTHAM, "33 (27–40)"),
+        crown: meas(WYTHAM, "copa de 0,31 del alto: el ancho de 172 px para 360 de alto da 0,34 en la medida"),
+        scaffolds: est("los de antes de calibrar"), forks: est("las de la copa extendida"), forkAngle: est("las de la copa extendida"), trunkTop: est("el de la copa extendida"),
+        reiteration: est("sin cúpulas: así estaba calibrado; en bosque reitera menos"),
+      },
     },
   },
   birch: {
@@ -267,8 +301,7 @@ export const TREES = {
   beech: {
     id: "beech", name: "Haya", latin: "Fagus sylvatica", generator: "tree",
     architecture: { model: "Troll", trunk: "sympodial", axes: "plagiotropic", growth: "rhythmic", flowering: "lateral", adult: "excurrent", tier: 1 },
-    // calibrado con hayas escaneadas (antes: ángulos 70° y 40°, caída 0,55, vuelta 0,4, giro 137,5°)
-    form: { crown: "round", bole: 0.2, angles: [85, 50], scaffolds: 9, divergence: 90, droop: 0, upturn: 1.45, zigzag: 0.1, slender: 32 },
+    form: { crown: "round", bole: 0.2, angles: [70, 40], scaffolds: 9, droop: 0.55, upturn: 0.4, zigzag: 0.1, slender: 32 },
     look: {
       height: 380, width: 300, leafAngles: LEAF_ANGLES.beech, phyllotaxis: 180, bark: "beech", leaf: "serrate", leafSize: 9, density: 1.8,
       // las ramitas en planos horizontales, con las hojas en dos filas: los pisos del haya
@@ -278,13 +311,20 @@ export const TREES = {
       ...FORM_EST, model: src(HOT, "p. 250, en la lista de Troll: «Fagus sylvatica L., beech, Europe, Rauh 1939a»; Letort y otros (https://arxiv.org/pdf/1010.5145)"),
       trunk: src(HOT, "definición de Troll, p. 242: el tronco se arma superponiendo ejes"), axes: src(HOT, "p. 242: todos los ejes plagiótropos, la base se endereza después"),
       growth: est(), flowering: est(), adult: est("copa ovalada con líder"), tier: est(),
-      angles: meas(DEMOL, "da ramas madre a 67° del tronco abajo y 49° arriba; las hayas medidas, 65° y 42° (antes 62° y 44°)"),
-      divergence: meas(DEMOL, "da 93° entre ramas madre seguidas; las medidas, 97° (antes 131°)"),
-      droop: meas(DEMOL, "con la vuelta: las puntas suben 12°; las medidas, 23° (antes bajaban 7°)"),
-      upturn: meas(DEMOL, "ver `droop`; en el borde de la búsqueda (hasta 1,45)"),
-      bole: est("las hayas medidas crecieron en bosque: fuste de 0,46 del alto y copa angosta (0,19 del alto); esto es una de jardín"),
-      crown: est("ver `bole`"),
-      slender: est("las hayas medidas, de bosque, dan 68; una de jardín, crecida sola, es mucho menos esbelta"),
+      slender: est("una haya solitaria; las de bosque medidas dan 68"),
+    },
+    forest: {
+      // calibrado con hayas de bosque escaneadas, con su ancho, su fuste y su esbeltez (informes/2026-10-11-tabla-de-arboles/)
+      form: { angles: [55, 50], divergence: 110, droop: 0.62, upturn: 1.45, bole: 0.46, slender: 68 },
+      look: { width: 106 },
+      sources: {
+        angles: meas(DEMOL, "da ramas madre a 60° del tronco abajo y 47° arriba; las hayas medidas, 65° y 42°"),
+        divergence: meas(DEMOL, "da 110° entre ramas madre seguidas; las medidas, 97°"),
+        droop: meas(DEMOL, "con la vuelta: las puntas suben 51°; las medidas, 23°. Lo que peor sale"),
+        upturn: meas(DEMOL, "ver `droop`; en el borde de la búsqueda (hasta 1,45)"),
+        bole: meas(DEMOL, "0,46 (0,37–0,53); da 0,51 en la medida"), slender: meas(DEMOL, "68 (64–76)"),
+        crown: meas(DEMOL, "copa de 0,19 del alto: el ancho de 106 px para 380 de alto da 0,17 en la medida"),
+      },
     },
   },
   sequoia: {
@@ -382,13 +422,20 @@ export const TREES = {
 
 export type TreeId = keyof typeof TREES;
 
+/** La forma de un registro según cómo creció (la de bosque, si la tiene, pisa la del solitario). */
+export function formOf(r: TreeRecord, habit: Habit = "open"): Form {
+  return habit === "forest" && r.forest ? { ...r.form, ...r.forest.form } : r.form;
+}
+
 /** Las opciones de `tree()` que salen de un registro (las de `look` más las de la forma y la arquitectura). */
-export function optionsFrom(r: TreeRecord): TreeOptions {
-  const f = r.form, a = r.architecture;
+export function optionsFrom(r: TreeRecord, habit: Habit = "open"): TreeOptions {
+  const f = formOf(r, habit), a = r.architecture;
+  const look = habit === "forest" && r.forest?.look ? { ...r.look, ...r.forest.look } : r.look;
   return {
-    ...r.look,
+    ...look,
     crown: f.crown, bole: f.bole, angles: f.angles, scaffolds: f.scaffolds, divergence: f.divergence, droop: f.droop, upturn: f.upturn,
     zigzag: f.zigzag, pendulous: f.pendulous, slender: f.slender, leonardo: f.leonardo, gnarl: f.gnarl,
+    forks: f.forks, forkAngle: f.forkAngle, trunkTop: f.trunkTop, reiteration: f.reiteration,
     excurrent: a.adult === "excurrent", whorl: a.tier,
   };
 }

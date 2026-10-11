@@ -170,13 +170,14 @@ colonización solo llena la copa desde ella. Los números salen de `referencias/
 
 | Qué | Cómo |
 |---|---|
-| Fuste limpio | Ninguna rama bajo `bole` (fracción del alto: 0,15 en el roble, 0,58 en el piñonero). La colonización no ramifica desde ahí |
-| Ramas madre | Salen del tronco con un ángulo que se cierra con la altura (`angles`, en grados: 66° abajo y 24° arriba en el roble) y un azimut que gira 137,5° (`whorl: 5` en la araucaria, en pisos). Se ven de perfil: la que apunta hacia quien mira se ve corta y empinada |
-| Excurrente o decurrente | En las coníferas el tronco llega a la punta (`excurrent`); en las frondosas se abre en dos o tres horquetas |
-| Peso y luz | Después de crecer, cada rama baja según cuán horizontal está y cuánto cuelga de ella (`droop`), y las puntas vuelven hacia arriba (`upturn`, negativo para que cuelguen). En el roble y la haya, calibrados con árboles escaneados (ver «La tabla de árboles»), las ramas madre casi no caen y las puntas suben; antes el roble hacía una S, con las bajas caídas. Las bajas caen más; cada rama con su azar (±50 %). Lo que el peso metería en un div no se dobla |
+| Fuste limpio | Ninguna rama bajo `bole` (fracción del alto: 0,2 en el roble, 0,58 en el piñonero). La colonización no ramifica desde ahí |
+| Ramas madre | Salen del tronco con un ángulo que se cierra con la altura (`angles`, en grados: 70° abajo y 40° arriba en el roble) y un azimut que gira 137,5° (`whorl: 5` en la araucaria, en pisos). Se ven de perfil: la que apunta hacia quien mira se ve corta y empinada |
+| Excurrente o decurrente | En las coníferas el tronco llega a la punta (`excurrent`); en las frondosas se abre en dos o tres horquetas (`forks`, a `forkAngle` de la vertical, donde termina el tronco: `trunkTop`) |
+| Reiteración | Un árbol templado adulto repite su modelo desde las ramas gruesas: cada horqueta, y cada rama madre larga, arma su propia cúpula (`reiteration`: la parte de la copa que va a las cúpulas; 0 por omisión). Las horquetas que reiteran apuntan al borde de la copa y se quedan a dos tercios, así que las cúpulas juntas dibujan una copa redonda de bultos. Es lo que hace el roble solitario: tronco corto y grueso que se abre bajo en cuatro, y una copa de copas más ancha que alta |
+| Peso y luz | Después de crecer, cada rama baja según cuán horizontal está y cuánto cuelga de ella (`droop`), y las puntas vuelven hacia arriba (`upturn`, negativo para que cuelguen). El roble solitario hace la S, con las bajas caídas; en el roble y la haya de bosque, calibrados con árboles escaneados (ver «La tabla de árboles»), las ramas caen menos y las puntas suben más. Las bajas caen más; cada rama con su azar (±50 %). Lo que el peso metería en un div no se dobla |
 | Ramitas | Laterales espaciadas (dos nodos de aire a cada lado) y zigzag simpodial (`zigzag`). La luz de la copa es más densa en la cáscara, pero el interior no queda vacío, y cada rama ve la luz a 6,5 pasos (`influence`) y la consume a 1,4 (`kill`): con el interior vacío y una vista corta, las laterales cruzaban derechas hasta la cáscara, paralelas, como un peine |
-| Grosor | Alometría: el diámetro de la base es `H / slender` (esbeltez; 28 el roble, 38 el abedul, 9 un olivo viejo, 24 la secuoya). Los radios de Leonardo se escalan por un solo factor, así que la regla se conserva con su exponente (`leonardo`, 1,8 a 2,3) |
-| Gigantes | El paso de crecimiento crece con el alto (`8 · (H/600)^0,42` px), así que una secuoya de 2.400 px tiene unos 1.200 nodos y no diez veces los de un árbol de jardín. Lo que queda fuera de la ventana no se dibuja (ramas, corteza ni hojas) |
+| Grosor | Alometría: el diámetro de la base es `H / slender` (esbeltez; 16 el roble solitario, 33 el de arboleda, 38 el abedul, 9 un olivo viejo, 24 la secuoya). Los radios de Leonardo se escalan por un solo factor, así que la regla se conserva con su exponente (`leonardo`, 1,8 a 2,3) |
+| Gigantes | Pasados los 600 px, lo que una rama sube al crecer se mide en fracción del árbol, no en px (si no, un roble de 6 m paraba sus ramas gruesas en V). El paso de crecimiento crece con el alto (`8 · (H/600)^0,42` px), así que una secuoya de 2.400 px tiene unos 1.200 nodos y no diez veces los de un árbol de jardín. Lo que queda fuera de la ventana no se dibuja (ramas, corteza ni hojas) |
 | Color | Seis tonos de tallo por grosor y altura: el pie, el tronco, las ramas, el tronco alto (el rojizo del pino), las ramitas y los brotes verdes |
 
 **Corteza** (`bark`, `src/render/bark.ts`). Ocho familias: fisuras (roble, quillay), fibras
@@ -205,6 +206,14 @@ género, o estimado a ojo, con la cita. Los modelos salen de Hallé, Oldeman y T
 listas por modelo se leyeron en el original. De la arquitectura, el generador solo usa la forma
 adulta (excurrente) y las ramas por piso; lo demás documenta. Un árbol templado sigue su modelo
 solo de joven: de adulto lo reitera.
+
+La forma depende de dónde creció el árbol. `form` es la del que crece solo, en un parque o un potrero,
+y es la que dibuja la librería. `forest`, si está, es la del mismo árbol en bosque: compite por luz, y
+sale angosto, alto y de ramas que suben. `fromTable("oak", "forest")` lo arma (`lab.html?especie=oak&habito=forest`).
+Los árboles escaneados crecieron en bosque, así que lo medido va ahí: el roble y la haya de bosque
+están calibrados contra ellos, con su ancho y su esbeltez reales. Al principio se calibró con ellos el
+roble que dibuja la librería, y salió una pelota en un palo
+(`informes/2026-10-11-tabla-de-arboles/informe.md`, parte 3).
 
 `demo/gigante.html` es un artículo largo con una secuoya (o un fresno de montaña) de 2.400 px
 que crece a su lado y esquiva los párrafos y las notas al margen.
@@ -811,7 +820,7 @@ la elección en ese navegador. Las dos vistas siguen el tema claro u oscuro de q
 **A escala (desde el 11-oct, por ahora el roble y la Monstera).** Pedido de Nico: que la escala
 del vivero sea consistente y real, y que se pueda elegir el tamaño. Las plantas que traen tamaños
 reales (`REAL` en `demo/index.html`) van en la vitrina a una sola escala, **1 px = 0,5 cm**, como en
-un vivero de verdad: el roble de 1, 3 o 6 m (copa de 0,5, 1,7 y 4,4 m; la hoja, siempre de 10 cm) y
+un vivero de verdad: el roble de 1, 3 o 6 m (copa de 0,55, 2,4 y 5,6 m, el de 1 m todavía con líder; la hoja, siempre de 10 cm) y
 la Monstera de 40 cm, 85 cm o 1,45 m (lámina de 20, 35 y 55 cm, juvenil casi sin cortes; maceta de
 15, 25 y 35 cm). Cada tamaño se escribe en cm y de ahí salen los px de la especie y de la maceta.
 Al principio la vitrina crecía hacia arriba si la planta no cabía y ocupaba todo el ancho si era
@@ -819,7 +828,7 @@ ancha, y el tamaño que no cabía en la pantalla se deshabilitaba; desde la noch
 vista de alto fijo con zoom (abajo). Una regla a la izquierda marca cada 10 cm. Las demás plantas
 siguen con su tamaño de antes, sin regla, y los catálogos no cambian. El
 roble de 6 m pesa: el vivero con él, con scroll y el laptop cargado, da 4,4 / 9,4 ms de CPU (mediana
-/ p90) con 15.300 hojas.
+/ p90) con 15.300 hojas; el solitario, desde la tarde del 11-oct, 5,6 / 9,3 ms con 19.400 (carga 4,4).
 
 **De pie y de costado (desde el 11-oct, tarde).** En la vitrina cada planta va de pie en medio de la
 mesa (`z: "free"`), no con el macetero contra el fondo, y bajo ella un recuadro la muestra de

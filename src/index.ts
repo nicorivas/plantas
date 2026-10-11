@@ -12,7 +12,7 @@ export { POT_SHAPES, POT_FINISHES } from "./pot";
 export { resolvePot } from "./pot";
 export { tree, bush, type TreeOptions, type BushOptions, type ClusterOptions } from "./species/tree";
 export { oak, birch, olive, stonePine, cypress, araucaria, quillay, peumo, planeTree, beech, sequoia, mountainAsh, willow, japaneseMaple, cherry, silverFir, fromTable } from "./species/trees";
-export { TREES, optionsFrom, coniferOptionsFrom, type TreeRecord, type TreeId, type Architecture, type Form, type HalleModel, type Source, type Confidence } from "./species/tree-table";
+export { TREES, optionsFrom, coniferOptionsFrom, type TreeRecord, type TreeId, type Habit, formOf, type Architecture, type Form, type HalleModel, type Source, type Confidence } from "./species/tree-table";
 export { BARKS, type BarkSpec, type BarkName, type BarkPattern } from "./render/bark";
 export { conifer, fern, type ConiferOptions, type FernOptions } from "./species/conifer";
 export { grass, flowers, type GrassOptions, type FlowersOptions } from "./species/meadow";

@@ -1,0 +1,18 @@
+beech: 15 árboles reales; error antes 10.01, después 9.46 con {"angles":[55,50],"droop":0.62,"upturn":1.45,"divergence":110}
+widthRatio    real 0.19 (0.17–0.22)  antes 0.15  después 0.17
+bole          real 0.46 (0.37–0.53)  antes 0.55  después 0.51
+angleLow      real 65 (19–86)  antes 77  después 60  ← se calibra
+angleHigh     real 42 (33–57)  antes 35  después 47  ← se calibra
+divergence    real 97 (72–109)  antes 92  después 110  ← se calibra
+tipElevation  real 23 (20–42)  antes 44  después 51  ← se calibra
+dominance     real 1.75 (1.41–2.07)  antes 1.61  después 1.65  ← se calibra
+order2Angle   real 55 (49–59)  antes 76  después 68  ← se calibra
+order2Ratio   real 0.28 (0.25–0.31)  antes 0.34  después 0.36  ← se calibra
+leonardo      real 3.50 (3.40–3.58)  antes 2.30  después 2.30
+areaRatio     real 1.75 (1.71–1.76)  antes 1.09  después 1.09
+slender       real 68 (64–76)  antes 68  después 68
+length0       real 0.24 (0.14–0.31)  antes 0.19  después 0.18
+length1       real 0.26 (0.21–0.27)  antes 0.21  después 0.21
+length2       real 0.17 (0.12–0.18)  antes 0.16  después 0.16
+shape0        real 1.02 (0.65–1.29)  antes 0.91  después 0.82  ← se calibra
+shape2        real 0.69 (0.52–0.76)  antes 0.76  después 0.84  ← se calibra

@@ -72,7 +72,19 @@ export interface Architecture {
   zigzag: number;
   /** Decurrente: en cuántas ramas se abre la punta del tronco. */
   forks: number;
+  /** Ángulo de esas ramas con la vertical, de–a, en radianes. */
+  forkLow: number;
+  forkHigh: number;
+  /**
+   * Reiteración (Hallé y Oldeman): qué parte de la copa se siembra en cúpulas propias alrededor de
+   * la punta de cada rama gruesa, de 0 a 1. Un roble viejo es una copa de copas: cada rama madre
+   * repite el árbol y carga su cúpula, y el contorno queda abollado, con huecos. 0, una sola copa lisa.
+   */
+  reiteration: number;
 }
+
+/** La cúpula de una rama gruesa que reitera: su centro y sus radios (de costado y de alto). */
+export interface Dome { x: number; y: number; z: number; r: number; ry: number }
 
 export interface Frame {
   /** El tronco son los nodos 0..trunk-1, cada uno hijo del anterior. */
@@ -102,12 +114,16 @@ const heightOf = (ctx: GrowContext, x: number, y: number) => (x - ctx.x) * ctx.u
  * más angosta en profundidad (`kz`): una rama que va hacia quien mira o hacia la pared llega
  * menos lejos. Devuelve el mayor `birth` que dejó.
  */
-export function growScaffolds(b: SkeletonBuilder, r: Rng, ctx: GrowContext, a: Architecture, f: Frame): number {
+export function growScaffolds(b: SkeletonBuilder, r: Rng, ctx: GrowContext, a: Architecture, f: Frame): { birth: number; domes: Dome[] } {
   const { ux, uy, solids, bounds: B } = ctx;
   const px = -uy, py = ux;
   const up: Vec3 = [ux, uy, 0];
   const { H, ra, step } = f;
   const top = H;
+  // lo que sube una rama por largo crecido, en fracción del árbol: medido en px, un roble de 6 m
+  // curvaba sus ramas gruesas el doble que uno de 3 y las paraba en V. Hasta 600 px queda como era
+  // (es el tamaño al que se afinó, y el mismo de `step`)
+  const rise = a.rise * Math.min(1, 600 / H);
   const hs = new Float32Array(f.trunk);
   for (let i = 0; i < f.trunk; i++) hs[i] = heightOf(ctx, b.x(i), b.y(i));
   const trunkTop = hs[f.trunk - 1];
@@ -115,6 +131,16 @@ export function growScaffolds(b: SkeletonBuilder, r: Rng, ctx: GrowContext, a: A
   const h1 = a.excurrent ? Math.min(trunkTop, H * 0.9) : trunkTop - step;
   let maxBirth = b.birthOf(f.trunk - 1);
   const margin = (s: number) => Math.max(2, Math.min(f.scaffoldR * (1 - s * 0.08), 12));
+  // las cúpulas de las ramas gruesas que reiteran: alrededor de su punta, un poco afuera y arriba
+  const domes: Dome[] = [];
+  const dome = (i: number, from: number, R: number) => {
+    const dx = b.x(i) - b.x(from), dy = b.y(i) - b.y(from), dz = b.z(i) - b.z(from);
+    const hu = dx * ux + dy * uy, hx = dx - hu * ux, hy = dy - hu * uy, hl = Math.hypot(hx, hy, dz) || 1;
+    // que no pase del alto del árbol: la de una rama que sube derecho queda más chica
+    const room = (top - heightOf(ctx, b.x(i), b.y(i))) / 1.1;
+    R = Math.max(ra * 0.25, Math.min(R, room));
+    domes.push({ x: b.x(i) + (hx / hl) * R * 0.25 + ux * R * 0.3, y: b.y(i) + (hy / hl) * R * 0.25 + uy * R * 0.3, z: b.z(i) + (dz / hl) * R * 0.25, r: R, ry: R * 0.8 });
+  };
 
   const grow = (from: number, dir0: Vec3, length: number) => {
     let i = from, x = b.x(i), y = b.y(i), z = b.z(i), d = norm(dir0);
@@ -123,7 +149,7 @@ export function growScaffolds(b: SkeletonBuilder, r: Rng, ctx: GrowContext, a: A
     for (let s = 0; s < n; s++) {
       // las ramas suben hacia la luz mientras crecen; las más horizontales, más
       const c = dot(d, up), sn = Math.sqrt(Math.max(0, 1 - c * c));
-      if (sn > 1e-4) d = rotateAxis(d, norm(cross(d, up)), Math.min(0.12, a.rise * step * sn));
+      if (sn > 1e-4) d = rotateAxis(d, norm(cross(d, up)), Math.min(0.12, rise * step * sn));
       d = norm([d[0] + gauss(r, 0.03), d[1] + gauss(r, 0.03), d[2] + gauss(r, 0.03)]);
       const m = margin(s);
       const bad = (X: number, Y: number, Z: number) =>
@@ -148,6 +174,7 @@ export function growScaffolds(b: SkeletonBuilder, r: Rng, ctx: GrowContext, a: A
       x = nx; y = ny; z = nz;
     }
     if (birth > maxBirth) maxBirth = birth;
+    return i;
   };
 
   // niveles repartidos entre el fuste y la punta del tronco
@@ -173,24 +200,45 @@ export function growScaffolds(b: SkeletonBuilder, r: Rng, ctx: GrowContext, a: A
       if (vz > 0.15) L3 = Math.min(L3, ((top - hs[k]) / vz) * 1.02);
       const hx = sA * e * ca, hz = sA * e * sa;
       const dir: Vec3 = [px * hx + ux * vz, py * hx + uy * vz, hz];
-      grow(k, dir, L3 * Math.hypot(sA * e, vz));
+      const len = L3 * Math.hypot(sA * e, vz);
+      const end = grow(k, dir, len);
+      // una rama madre larga también reitera: su cúpula, más chica que la de las horquetas
+      if (a.reiteration > 0 && len > ra * 0.45 && end !== k) dome(end, k, ra * 0.42);
     }
   }
 
-  // decurrente: la punta del tronco se abre en dos o tres ramas casi iguales, alrededor
+  // decurrente: la punta del tronco se abre en ramas casi iguales, alrededor
   if (!a.excurrent && a.forks > 0) {
     const tip = f.trunk - 1;
     const rest = Math.max(step * 3, top - trunkTop);
     const az0 = r() * Math.PI * 2;
+    // la copa como elipse de costado: su centro a media copa, su medio alto y su radio
+    const hb = a.crownBase * H, rh = Math.max(step, (top - hb) / 2), v0 = trunkTop - (hb + rh);
     for (let k = 0; k < a.forks; k++) {
-      const beta = range(r, 0.3, 0.55) + gauss(r, 0.08);
-      const az = az0 + (k * Math.PI * 2) / a.forks + gauss(r, 0.3);
+      // de las que reiteran, la primera sube más derecho: sin ella, el centro de la copa quedaba hueco
+      // y de costado se veía un corazón
+      const beta = range(r, a.forkLow, a.reiteration > 0 && k === 0 ? (a.forkLow + a.forkHigh) / 2 : a.forkHigh) + gauss(r, 0.08);
+      // las que reiteran, más desparejas alrededor: parejas, vistas desde arriba, eran un trébol
+      const az = az0 + (k * Math.PI * 2) / a.forks + gauss(r, a.reiteration > 0 ? 0.5 : 0.3);
       const e = 1 / Math.sqrt(Math.cos(az) ** 2 + (Math.sin(az) / f.kz) ** 2);
+      if (a.reiteration > 0) {
+        // las que reiteran van hacia el borde de la copa y se quedan a dos tercios, y ahí arman su
+        // cúpula: la que sube derecho llega más alto y las abiertas, más afuera y más abajo, así que
+        // las cúpulas juntas dibujan una copa redonda de bultos (con el mismo alto daban una caja)
+        const sb = Math.sin(beta), cb = Math.cos(beta), A = ra * e;
+        const qa = (sb / A) ** 2 + (cb / rh) ** 2, qb = (2 * v0 * cb) / (rh * rh), qc = (v0 / rh) ** 2 - 1;
+        const t = (-qb + Math.sqrt(Math.max(0, qb * qb - 4 * qa * qc))) / (2 * qa);
+        const frac = range(r, 0.58, 0.7);
+        const end = grow(tip, [px * sb * Math.cos(az) + ux * cb, py * sb * Math.cos(az) + uy * cb, sb * Math.sin(az)], t * frac);
+        if (end !== tip) dome(end, tip, Math.min(ra * 0.6, t * (1 - frac) * 1.15));
+        continue;
+      }
       const hx = Math.sin(beta) * Math.cos(az) * e, hz = Math.sin(beta) * Math.sin(az) * e;
-      grow(tip, [px * hx + ux * Math.cos(beta), py * hx + uy * Math.cos(beta), hz], (rest * range(r, 0.7, 0.95)) / Math.max(0.5, Math.cos(beta)));
+      const len = (rest * range(r, 0.7, 0.95)) / Math.max(0.5, Math.cos(beta));
+      grow(tip, [px * hx + ux * Math.cos(beta), py * hx + uy * Math.cos(beta), hz], len);
     }
   }
-  return maxBirth;
+  return { birth: maxBirth, domes };
 }
 
 /**
@@ -199,14 +247,37 @@ export function growScaffolds(b: SkeletonBuilder, r: Rng, ctx: GrowContext, a: A
  * (Runions 2007: así salen ramas madre claras y follaje afuera), fuera de los sólidos y de la
  * sombra.
  */
-export function sowCrown(r: Rng, ctx: GrowContext, a: Architecture, f: Frame, count: number, reach: number): [number[], number[], number[]] {
+export function sowCrown(r: Rng, ctx: GrowContext, a: Architecture, f: Frame, count: number, reach: number, domes: readonly Dome[] = []): [number[], number[], number[]] {
   const { ux, uy, solids, bounds: B } = ctx;
   const px = -uy, py = ux;
   const hb = a.crownBase * f.H, ht = f.H;
   const ax: number[] = [], ay: number[] = [], az: number[] = [];
+  const keep = (x: number, y: number, z: number) => {
+    if (z < f.wall + f.step) return false;
+    if (x < B.x || x > B.x + B.w || y < B.y || y > B.y + B.h) return false;
+    if (insideAny3(x, y, z, solids, f.step * 2)) return false;
+    return lightAt(x, y, ux, uy, solids, reach, z) >= 0.3;
+  };
+  // la reiteración: esa parte de la luz va a las cúpulas de las ramas gruesas, más densa en su
+  // cáscara de arriba; el resto, a la copa entera, que llena los huecos de adentro
+  const W = domes.reduce((s, d) => s + d.r * d.r, 0);
   let tries = 0;
   while (ax.length < count && tries < count * 30) {
     tries++;
+    if (W > 0 && r() < a.reiteration) {
+      let pick = r() * W, d = domes[0];
+      for (const q of domes) { pick -= q.r * q.r; if (pick <= 0) { d = q; break; } }
+      const s = r() * 2 - 1, v = r() * 2 - 1, u = r() * 2 - 1;
+      const rho2 = s * s + v * v + u * u;
+      if (rho2 > 1 || (rho2 < 0.35 && r() > 0.4)) continue;
+      // una cúpula: la mitad de abajo, aplastada (las ramitas cuelgan menos de lo que suben)
+      const vv = v > 0 ? v * 0.55 : v;
+      const x = d.x + px * s * d.r - ux * vv * d.ry, y = d.y + py * s * d.r - uy * vv * d.ry, z = d.z + u * d.r * f.kz;
+      const h = (x - ctx.x) * ux + (y - ctx.y) * uy;
+      if (h < hb || h > ht * 1.04) continue;
+      if (keep(x, y, z)) { ax.push(x); ay.push(y); az.push(z); }
+      continue;
+    }
     const h = hb + r() * (ht - hb);
     const hf = (h - hb) / Math.max(1, ht - hb);
     const w = f.ra * crownWidth(a.shape, hf);
@@ -217,10 +288,7 @@ export function sowCrown(r: Rng, ctx: GrowContext, a: Architecture, f: Frame, co
     const rho = Math.hypot(sw, uw, (hf - 0.5) * 1.4);
     if (rho < 0.5 && r() > 0.55) continue;
     const x = ctx.x + px * (s + f.lateral) + ux * h, y = ctx.y + py * (s + f.lateral) + uy * h, z = f.cz + u;
-    if (z < f.wall + f.step) continue;
-    if (x < B.x || x > B.x + B.w || y < B.y || y > B.y + B.h) continue;
-    if (insideAny3(x, y, z, solids, f.step * 2)) continue;
-    if (lightAt(x, y, ux, uy, solids, reach, z) < 0.3) continue;
+    if (!keep(x, y, z)) continue;
     ax.push(x); ay.push(y); az.push(z);
   }
   return [ax, ay, az];

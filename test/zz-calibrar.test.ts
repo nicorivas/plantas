@@ -2,7 +2,8 @@ import { it } from "vitest";
 // Una sonda, no una prueba: compara la arquitectura de árboles reales escaneados (convertidos con
 // informes/2026-10-11-tabla-de-arboles/qsm_a_json.py) con la de un árbol de la tabla, y busca los
 // parámetros de su forma que más se le acercan. Corre con CALIB=<carpeta> CALIB_ARBOL=<id de la
-// tabla> CALIB_DATOS=<json de árboles reales> [CALIB_BUSCAR=1]; deja calib-<id>.json y .txt.
+// tabla> CALIB_DATOS=<json de árboles reales> [CALIB_HABITO=forest] [CALIB_BUSCAR=1]; deja
+// calib-<id>[-<hábito>].json y .txt.
 import * as T from "../src/species/trees";
 import { hashSeed } from "../src/core/rng";
 import { type Metrics, type Tree3, fromSkeleton, measure } from "./medidas-arbol";
@@ -28,7 +29,8 @@ const FIT: [string, number][] = [["angleLow", 1 / 10], ["angleHigh", 1 / 10], ["
 it.skipIf(!env)("calibrar", async () => {
   const fs = "node:fs";
   const { writeFileSync, readFileSync } = await import(/* @vite-ignore */ fs);
-  const id = P.CALIB_ARBOL as string, make = (T as any)[id] as (o?: object) => any;
+  const id = P.CALIB_ARBOL as string, habit = P.CALIB_HABITO as "open" | "forest" | undefined;
+  const make = (habit ? T.fromTable(id as never, habit) : (T as any)[id]) as (o?: object) => any;
   const reales = JSON.parse(readFileSync(P.CALIB_DATOS, "utf8")) as (Tree3 & { archivo: string })[];
   const mr = reales.map((t) => measure(t));
   const real = stats(mr);
@@ -58,6 +60,6 @@ it.skipIf(!env)("calibrar", async () => {
     const r = real[k], a = antes[k], d = mejor.s[k];
     lines.push(`${k.padEnd(13)} real ${f(r[1])} (${f(r[0])}–${f(r[2])})  antes ${f(a[1])}  después ${f(d[1])}${FIT.some(([x]) => x === k) ? "  ← se calibra" : ""}`);
   }
-  writeFileSync(`${env}/calib-${id}.json`, JSON.stringify({ id, n: reales.length, real, antes, despues: mejor.s, opciones: mejor.o, error: [err(antes), mejor.e] }, null, 1));
-  writeFileSync(`${env}/calib-${id}.txt`, lines.join("\n"));
+  writeFileSync(`${env}/calib-${id}${habit ? "-" + habit : ""}.json`, JSON.stringify({ id, n: reales.length, real, antes, despues: mejor.s, opciones: mejor.o, error: [err(antes), mejor.e] }, null, 1));
+  writeFileSync(`${env}/calib-${id}${habit ? "-" + habit : ""}.txt`, lines.join("\n"));
 });
