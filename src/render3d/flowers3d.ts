@@ -31,6 +31,9 @@ import type { Frame3D, Part3D } from "./registry";
 /** Desde cuántos píxeles de dispositivo de diámetro una cabeza va pieza por pieza. */
 export const MESH_MIN_PX = 28;
 
+/** Tramos de la malla de una pieza: a lo largo (el meridiano, las ondas) y a lo ancho (la taza, el tubo). */
+export const PIECE_GRID = [8, 4] as const;
+
 export interface FlowerPlan {
   /** Los genomas de la planta (los de `look.blooms` y los simples de las flores de siempre). */
   genomes: FlowerSpec[];
@@ -300,7 +303,8 @@ export class FlowerMesh implements Part3D {
     this.atlas = tex;
     const I = buildFlowerInstances(v, this.plan, A);
     this.instances = I.count;
-    const g = petalGrid(8, 4);
+    // una planta de solo tarjetas (un prado) no necesita la malla de una pieza: un cuadro
+    const g = this.plan.mesh.some((m) => m === 1) ? petalGrid(PIECE_GRID[0], PIECE_GRID[1]) : petalGrid(1, 1);
     const at = (name: string, arr: Float32Array, size: number) => g.setAttribute(name, new InstancedBufferAttribute(arr, size));
     at("aRig", I.rig, 3); at("aAxis", I.axis, 3); at("aRho", I.rho, 3); at("aBase", I.base, 4); at("aBend", I.bend, 4);
     at("aBody", I.body, 4); at("aTime", I.time, 4); at("aTime2", I.time2, 4); at("aCellF", I.cellF, 4); at("aCellB", I.cellB, 4);
