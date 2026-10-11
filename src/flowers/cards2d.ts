@@ -52,7 +52,7 @@ export function drawBlooms2D(c: CanvasRenderingContext2D, v: PlantView, here: (k
     let ax = [F.axis[j * 3], F.axis[j * 3 + 1], F.axis[j * 3 + 2]];
     if (Number.isNaN(ax[0])) {
       const p = sk.parent[k];
-      ax = facingAxis(spec.face, p >= 0 ? [sk.x[k] - sk.x[p], sk.y[k] - sk.y[p], sk.z[k] - sk.z[p]] : [0, -1, 0]);
+      ax = facingAxis(spec.face, p >= 0 ? [sk.x[k] - sk.x[p], sk.y[k] - sk.y[p], sk.z[k] - sk.z[p]] : [0, -1, 0], spec.droop);
     }
     // la flor gira con su vara: el giro en la página del nodo (la física) sobre el eje en reposo
     const q = B.q, k4 = k * 4, turn = 2 * Math.atan2(q[k4 + 2], q[k4 + 3]);

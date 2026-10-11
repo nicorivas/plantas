@@ -9,7 +9,8 @@ y en los informes de cada pista; el porqué de cada técnica, en `referencias/re
 de abajo son de ahí).
 
 Para empezar: `demo/comparar.html` (el mismo árbol en 2D y en 3D), `demo/flota.html` (una tarjeta
-que flota con un árbol que pasa por detrás) y `src/render3d/`, que se lee en este orden:
+que flota con un árbol que pasa por detrás), `demo/flores.html` (el banco de flores, §9) y
+`src/render3d/`, que se lee en este orden:
 `renderer3d.ts` → `registry.ts` → `builtin.ts` → `plant3d.ts` → `tubes.ts`, `leaves3d.ts`,
 `atlas.ts`, `materials.ts`.
 
@@ -77,7 +78,7 @@ omisión (ramas + hojas + flores) dibuja cualquier especie que no sea un cuerpo.
 | `leaves.node, length, width, birth, age, maturity` | `leaf()` | La instancia de cada hoja; edad y madurez eligen su variante del atlas |
 | `leaves.tip, normal` (reposo) | `leafPose()` | La orientación de la hoja en 3D. Sin ella (NaN), la hoja queda en el plano de su planta, como en 2D: se ve de frente, con luz |
 | `crown` | Árbol y arbusto | Normales esféricas, oscurecer el interior, el sol a través de la copa (§2–§3). Sin copa se usa un elipsoide alrededor de las hojas con un fondo mínimo |
-| `flowers` | `flower()` | Instancias en el mismo atlas (una celda por color), mirando hacia donde apunta su vara, llevada hacia quien mira; la corola es una taza (doblez 0,3 y curvatura 0,75), no un disco |
+| `flowers` | `flower()` (la de siempre) o `bloom()` (con genoma, `look.blooms`) | El motor de flores (§9): cada pieza (sépalo, pétalo, estambre, disco…) en una malla de instancias propia, con su forma, su tiempo y su luz; de lejos, una tarjeta |
 | `body` + `look.body` | Cactus | El cuerpo de costillas en estrella, areolas, espinas, lana y flores (`CactusMesh`, §5). Cada parte (tallo, brazo, paleta, eslabón) es rígida y gira con la cuerda de su eje |
 | `clusters` (`ClusterSet`) | Árboles, arbusto, conífera (`clusters` en las opciones; `species/twigs.ts`) | Racimos: ramitas de 5 a 24 hojas que viajan rígidas con la pose de su nodo, dibujadas como instancias aparte (`clusters.ts`). No se simulan ni caen; cada racimo cabe en una esfera de radio `radius` que la física mantiene libre de todo prisma (`fitClusters` la ciñe a las hojas vestidas). Son lo que hace que una copa sea una masa (§4) |
 | `look.leaf.fleshy` | Suculentas | La hoja carnosa en malla (`succulent3d.ts`, §5): ya no es una lámina |
@@ -175,9 +176,9 @@ Lo que hay que saber del modelo (está repartido en `README.md` «En 3D: el mode
 
 ## 4. Lo que dibuja el 3D de omisión
 
-Una planta son tres mallas (`PlantMesh`, `plant3d.ts`): ramas, hojas y flores (instancias) y
+Una planta son tres mallas (`PlantMesh`, `plant3d.ts`): ramas, hojas (instancias) y
 las hojas que cayeron de ella; cuatro llamadas de dibujo con la pasada de sombras (las caídas,
-solo cuando hay). Un árbol con racimos suma una cuarta malla (`clusterMesh`, dos llamadas más). Todo lo que se arma es **puro** (arreglos, sin three.js) y se prueba en node;
+solo cuando hay). Si tiene flores, una más con su sombra (`FlowerMesh`, §9). Un árbol con racimos suma una cuarta malla (`clusterMesh`, dos llamadas más). Todo lo que se arma es **puro** (arreglos, sin three.js) y se prueba en node;
 `plant3d.ts` solo lo sube.
 
 **La pose en una textura** (`pose.ts`). Una `DataTexture` RGBA32F por planta, `POSE_W` = 512
@@ -416,3 +417,104 @@ en (centro de `pv.box`, `pv.z`) y la boca en `pv.box.y`.
 - Las espinas de la base de un cactus y las flores de la Schlumbergera pueden dibujarse 1 a 3 px
   sobre el sólido en que se apoyan (igual que en 2D): les falta ceñirse como `fitFleshy`.
 - La compilación de los programas de sombras (`customDepthMaterial`) al armar de antemano (§2).
+
+## 9. Flores
+
+El motor de flores (f1-motor, 11-oct-2026; el detalle en `informes/2026-10-flores/f1-motor/informe.md`,
+el porqué en `referencias/flores-morfologia.md`, `flores-especies.md` y `flores-render.md`). Una
+flor ya no es una imagen sobre una instancia: es un **genoma de flor** (verticilos de piezas con su
+**genoma de pétalo**), puesto en una **inflorescencia**, con su **tiempo** (botón, apertura, flor,
+marchitez, caída), que el 3D arma pieza por pieza o, si se ve chica, como una tarjeta.
+
+| Archivo | Qué |
+|---|---|
+| `flowers/petal.ts` | `PetalSpec`: silueta (`aspect`, `widest`, `claw`, `tip`, `notch`, `teeth`), cuerpo (`cup`, `curl`, `reflex`, `wave`, `thickness`), `finish`, `translucency`, `pigment` y el dibujo (`pattern`: uña, mancha basal, venas, borde, puntos con halo, rayas, punta) |
+| `flowers/spec.ts` | `FlowerSpec` y `Whorl`; piezas de uso común (`sepals`, `stamens`, `pistil`) y `simpleFlower` (la flor de siempre) |
+| `flowers/colors.ts` | `Hue` (un hex, o uno por paleta), `cat()` para recetas sobre Catppuccin entera, `PARTS` (sépalo, polen, discos, blanco de pétalo, marchito) |
+| `flowers/geometry.ts` | La forma de cada pieza en TS (la misma cuenta que el sombreador): `layoutFlower`, `pieceNow`, `piecePoint`, `headReach`, `facingAxis` |
+| `flowers/phenology.ts` | El reloj y las etapas (`flowerStage`), en TS y en GLSL |
+| `flowers/inflorescence.ts` | `growInflorescence` (solitaria, racimo, espiga, umbela, corimbo, panícula, bola), `placeBloom`, `scape` (una vara), `unitReach` |
+| `flowers/catalog.ts` | Los genomas del motor: amapola, campanula, margarita, dedalera, cerezo, orquídea, espata, las cinco del prado |
+| `flowers/paint.ts`, `flowers/cards2d.ts` | El dibujo en lienzo: cada pieza en su celda, el disco de Vogel, la tarjeta (la flor proyectada desde una inclinación); y las flores en el 2D |
+| `flowers/probes.ts` | Las piezas en este cuadro, para `penetration().flowers` |
+| `species/blooms.ts` | `flowering()`: cómo se declara una especie de flor; `poppy`, `bellflower`, `daisy`, `foxglove` |
+| `render3d/flowers3d.ts`, `render3d/petalmat.ts` | El plan (genoma, eje, malla o tarjeta), el atlas, las instancias y el material |
+
+### Cómo se declara una especie de flor
+
+Casi siempre es un genoma y un llamado a `flowering()`:
+
+```ts
+import { flowering, sepals, stamens, cat, PARTS, type FlowerSpec } from "plantas";
+
+const TULIP: FlowerSpec = {
+  name: "tulipán", face: "up", open: 0.12, last: 0.5, wilt: 0.15, fate: "wither",
+  whorls: [
+    // dos verticilos de tres tépalos; el de adentro girado 60° (el giro por omisión es media pieza)
+    { organ: "tepal", count: 3, color: cat((c) => c.red), length: 1, radius: 0.1, angle: [0.1, 0.45, 0.4],
+      petal: { aspect: 0.62, widest: 0.6, claw: 0.4, tip: 0.3, cup: 0.9, curl: 0.25, finish: "satin", pigment: 0.6,
+        pattern: { eye: PARTS.discDark, eyeTo: 0.15 } } },
+    { organ: "tepal", count: 3, color: cat((c) => c.red), length: 0.95, radius: 0.08, angle: [0.08, 0.38, 0.4], petal: { /* … */ aspect: 0.6 } },
+    stamens(6, { anther: PARTS.anther }),
+  ],
+};
+export const tulip = (o = {}) => flowering({ flower: TULIP, stems: [1, 3], height: 110, size: 16, leaf: "lanceolate", basal: 3, ...o });
+```
+
+- **El tamaño** (`size`) es el largo de la pieza mayor en px; todo largo del genoma va en fracción de él.
+- **Los ángulos** son con el eje de la flor: 0 a lo largo del eje, π/2 abierto en plano, más de π/2
+  echado atrás. `angle: [botón, abierta, lo que agrega marchita]`. La curva (`curl`) se suma a lo
+  largo; el reflejo (`reflex`), en la punta y solo al abrir.
+- **Soldadas** (`fuse` de 0 a 1): hasta esa fracción del largo, las piezas del verticilo cierran un
+  tubo (el ancho pasa a ser un ángulo alrededor del eje: cada pieza cubre su sector); de ahí sale el
+  lóbulo libre. Campana: `fuse` 0,7 con un ángulo chico y curva hacia afuera; tubo: 0,85. Una pieza
+  sola con `fuse: 1` da la vuelta entera: un disco (`organ: "disc"`, con `angle` cerca de π/2 y
+  curva, un domo), un espádice (ángulo 0, reflejo negativo: la punta cierra), una cápsula.
+- **Compuestas**: lígulas con `spiral: true` (filotaxis de 137,5°) insertas en el borde del disco
+  (`radius`) y un disco `organ: "disc"` con `color` (las flores abiertas) y `back` (las cerradas):
+  abren de afuera hacia adentro mientras la flor dura. **Dobles**: `spiral` con `rows` (las de adentro
+  más chicas y erguidas). **Zigomorfas**: `zygo` por pieza desde la de arriba (largo, ángulo, color).
+- **Hacia dónde mira** (`face`): `stalk` (su pedicelo, algo hacia quien mira), `up`, `out`, `down`
+  (cuelga; `droop` dice cuánto hacia abajo y no hacia afuera), `viewer`, `sun` (al sol de la página).
+  Una especie puede dar el eje de cada flor (`placeBloom(…, axis)` o `b.bloom(…, axis)`).
+- **El tiempo**, en el reloj de flores de la planta (`PlantView.bloom`: el de las hojas mientras
+  crece, de 0 a 1,12): cada flor nace como botón (`birth`), abre en `open` durante `spec.open`, dura
+  `last` y se marchita en `wilt`; `fate` dice cómo termina (`drop` suelta los pétalos, `wither` se
+  seca pegada, `curl` se enrolla; un verticilo puede tener el suyo: los sépalos de la amapola, `open`,
+  caen al abrir). Una flor que abre después de 1,12 queda en botón al terminar de crecer (las de
+  arriba de un racimo). `budNod` cuelga el botón de un gancho del pedicelo que se endereza al abrir.
+  Con `bloomSpeed` en la especie el reloj sigue después de crecer y cada flor vuelve a empezar
+  (`period`).
+- **La inflorescencia** (`InflorescenceSpec`): tipo, cuántas, largo del eje, pedicelo, ángulo y
+  tamaño abajo y arriba (interpolados), `divergence`, `secund` (todas hacia un lado: el que mira a
+  quien mira), `order` (`up`, `down`, `out`, `random`) y `span` (cuánto reloj entre la primera y la
+  última en abrir), `sterileTip`, `branches` (panícula), `cap` (umbela), `rise` (el eje se endereza).
+- **Una especie que no es una mata** (un árbol con flores, una enredadera, una roseta con varas):
+  pone sus genomas en `look.blooms` y llama a `b.bloom(node, genome, size, birth, open, reach, axis?)`
+  o, para una inflorescencia entera, a `growInflorescence(b, cx, top, dir, I, target, rng)`. `reach`
+  es `unitReach(spec) * size`: la esfera de la cabeza que la física deja libre (`setClearance`).
+- **La flor de siempre** (`b.flower(node, size, petals, tone, birth)`) sigue andando: el motor la
+  traduce a `simpleFlower(petals, look.flowers[tone], look.pollen)`, que abre rápido y no se marchita.
+
+### Cómo se dibuja
+
+| Qué | Cómo |
+|---|---|
+| Una malla por planta | `FlowerMesh` (dentro de `PlantMesh`): una instancia por pieza, por gancho y por tarjeta, sobre un cuadro de 8 × 4 tramos en dos capas (el grosor, nunca cero); 1 × 1 si la planta es solo tarjetas (un prado). Dos llamadas de dibujo (con la sombra) |
+| Nada por cuadro | Las instancias son fijas en el marco de su nodo; el vértice lee la pose (`nodePos`, `nodeRot`, la textura de las ramas) y el reloj (`uClock`). Arma el meridiano en 8 pasos, la soldadura, la taza, las ondas (crecen con la apertura: Liang y Mahadevan 2011), la normal de las derivadas, y gira el botón por su gancho |
+| Atributos | `aRig` (nodo, nacimiento, largo del gancho), `aAxis`, `aRho`, `aBase` (r0, h0, largo, medio ancho), `aBend` (ángulos y curva), `aBody` (reflejo, taza, ondas, piezas del tubo + soldadura), `aTime`, `aTime2` (período, destino + curva del botón, cabeceo, largo en botón), `aCellF`, `aCellB`, `aLook` (translucidez, acabado, pigmento, tipo: 0 pieza, 1 disco, 2 tarjeta, 3 gancho), `aMisc`. Lo empacado se prueba contra lo que desempaca el sombreador (`flores3d.test.ts`) |
+| El atlas | Por planta: cada verticilo de cada genoma en su celda, de adentro y de afuera (el envés sale del pigmento, A^((1−s)/s), si el verticilo no da `back`); el disco de frente en filotaxis de Vogel, abierto y cerrado; las tarjetas de 64² |
+| La luz | Lambert con el sol de las plantas (`SUN_DIR`), envolvente; contraluz con el color que cruza el pigmento (A^(1/2s)); la taza que se enciende por dentro; acabados: terciopelo (lóbulo de Charlie), satín y cera (reflejo ancho), espejo (Schlick), papel (arrugas en relieve), polvo; el adentro de un tubo más oscuro hacia el fondo; la marchitez hacia `PARTS.wilted` |
+| Nivel de detalle | Al crecer, por el tamaño en pantalla (la cámara es ortográfica: no cambia con la distancia): una cabeza de `MESH_MIN_PX` = 28 px de dispositivo o más va pieza por pieza; menos, una tarjeta: la flor pintada desde la inclinación más cercana a la suya (0°, 45°, 90°, 135°, 180°), abierta y en botón, girada en la imagen hacia donde apunta su eje. `spec.lod` lo fuerza |
+| 2D | Las flores con genoma se estampan con su tarjeta (`cards2d.ts`), con el mismo tiempo; las de siempre y la tinta, como antes |
+| Contra el DOM | La cabeza es una esfera de radio `reach` alrededor de su nodo que la física deja libre; `penetration().flowers` mide las piezas de las flores cercanas a un sólido (en botón colgante, su nodo). Las piezas no salen de esa esfera (la prueban `flores.test.ts` y `flores3d.test.ts`) |
+
+### Lo que falta (para las pistas de especies y la integración)
+
+- Las tarjetas se iluminan con una normal de domo, no con una normal horneada (flores-render.md §7).
+- Un pétalo que cae se desvanece en su lugar: todavía no pasa a las hojas que caen.
+- No hay nutación ni cierre de noche, ni color que vira con la edad (la hortensia, el lupino) más
+  allá de la marchitez; ni girasoles que sigan al sol en el tiempo (`face: "sun"` es fijo).
+- El racimo pone una flor por nodo: una espiga de lavanda de 100 flores son 100 nodos (aguanta, pero
+  la física paga). Para inflorescencias de flores de 1 a 3 px, mejor la tarjeta de la inflorescencia
+  entera (flores-especies.md §5.6).

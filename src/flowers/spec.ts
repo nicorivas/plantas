@@ -71,7 +71,7 @@ export interface Whorl {
   budCurl?: number;
 }
 
-export type Facing = "stalk" | "up" | "out" | "down" | "viewer";
+export type Facing = "stalk" | "up" | "out" | "down" | "viewer" | "sun";
 
 export interface FlowerSpec {
   name: string;
@@ -79,9 +79,13 @@ export interface FlowerSpec {
   /**
    * Hacia dónde mira la flor abierta: `stalk`, hacia donde apunta su pedicelo; `up`, al cielo;
    * `out`, de costado y hacia quien mira; `down`, cuelga (el copihue, la campanula); `viewer`, de
-   * frente. La especie que da el eje de cada flor (`axis` en `bloom`) manda sobre esto.
+   * frente; `sun`, hacia el sol de la página (arriba a la izquierda y de frente: el girasol joven, que
+   * sigue al sol; Kutschera y Briggs 2016). La especie que da el eje de cada flor (`axis` en
+   * `bloom`) manda sobre esto.
    */
   face?: Facing;
+  /** Una flor que cuelga (`face: "down"`): cuánto mira hacia abajo y no hacia afuera, de 0 a 1. Por omisión, 0,8. */
+  droop?: number;
   /** El botón cuelga tanto bajo su posición de abierta y se endereza al abrir (la amapola: ~2,4). */
   budNod?: number;
   /** Cuánto tarda en abrir, cuánto dura abierta y cuánto en marchitarse, en reloj de flores. */

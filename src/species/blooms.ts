@@ -16,7 +16,7 @@ import { type Vec3, cross, norm } from "../core/quat";
 import { gauss, range } from "../core/rng";
 import { type BloomTarget, type InflorescenceContext, type InflorescenceSpec, growInflorescence, scape } from "../flowers/inflorescence";
 import { BELLFLOWER, DAISY, FOXGLOVE, POPPY } from "../flowers/catalog";
-import type { FlowerSpec } from "../flowers/spec";
+import { FLOWER_DEFAULTS, type FlowerSpec } from "../flowers/spec";
 import { type LeafName, type LeafSpec, resolveLeaf } from "../leaves/spec";
 import { type BendParams, DEFAULT_BEND } from "../physics/bend";
 import { DEFAULT_LEAF, type LeafParams } from "../physics/leaves";
@@ -60,7 +60,11 @@ export interface FloweringOptions {
   thickness?: number;
   /** Profundidad a la que nace sin macetero, en px desde la pared. */
   depth?: number;
-  /** Si la planta sigue floreciendo después de crecer: reloj de flores por segundo (0, no). */
+  /**
+   * Si la planta sigue floreciendo después de crecer: reloj de flores por segundo (0, no). Con esto
+   * cada flor vuelve a empezar (su `period`, si el genoma no lo trae: 1,6 veces lo que dura), y en
+   * una mata unas se van mientras otras abren. 0,02 es una flor de amapola cada ~40 s.
+   */
   bloomSpeed?: number;
   colors?: ColorOverride;
   bend?: Partial<BendParams>;
@@ -69,7 +73,11 @@ export interface FloweringOptions {
 
 /** Una mata con flores, desde su genoma y su inflorescencia. */
 export function flowering(o: FloweringOptions = {}): Species {
-  const spec = o.flower ?? POPPY;
+  const base = o.flower ?? POPPY;
+  // si sigue floreciendo después de crecer, cada flor vuelve a empezar: botón, flor, marchita
+  const spec: FlowerSpec = o.bloomSpeed && !base.period
+    ? { ...base, period: 1.6 * ((base.open ?? FLOWER_DEFAULTS.open) + (base.last ?? FLOWER_DEFAULTS.last) + (base.wilt ?? FLOWER_DEFAULTS.wilt)) }
+    : base;
   const I: InflorescenceSpec = o.inflorescence ?? { kind: "solitary" };
   const H = o.height ?? 90, size = o.size ?? 10;
   const lspec = resolveLeaf(o.leaf, "lanceolate");

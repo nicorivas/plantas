@@ -152,8 +152,9 @@ export function spatheFlower(spathe: string | { mocha: string; latte: string }, 
   return {
     name: "espata", face: "out", open: 0.12, last: 3, wilt: 0.3, fate: "never",
     whorls: [
-      { organ: "spathe", count: 1, color: spathe, length: 1, radius: 0.04, height: -0.05, angle: [0.05, 0.42, 0.2], turn: Math.PI, budLength: 0.7, budCurl: 0.2,
-        petal: { aspect: 0.62, widest: 0.38, claw: 0.25, tip: 0.85, cup: 1.4, curl: -0.15, reflex: 0.25, thickness: 0.02, finish: "wax", translucency: 0.45, pigment: 0.5, pattern: { veins: 7, veinDark: 0.05 } } },
+      // la espata detrás del espádice: hacia lo dorsal, que en una flor que mira arriba es la pared
+      { organ: "spathe", count: 1, color: spathe, length: 1, radius: 0.04, height: -0.05, angle: [0.05, 0.5, 0.2], turn: 0, budLength: 0.7, budCurl: 0.5,
+        petal: { aspect: 0.58, widest: 0.4, claw: 0.25, tip: 0.85, cup: 0.6, curl: -0.2, reflex: 0.25, thickness: 0.02, finish: "wax", translucency: 0.45, pigment: 0.5, pattern: { veins: 7, veinDark: 0.05 } } },
       { organ: "spadix", count: 1, color: spadix, length: 0.42, radius: 0.07, height: 0, angle: [0.05, 0.12], fuse: 1, budLength: 0.8,
         petal: { aspect: 1, claw: 1, widest: 0.5, tip: 0, cup: 0, curl: 0, reflex: -1.6, thickness: 0.04, finish: "powder", translucency: 0.15 } },
     ],

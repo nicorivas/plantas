@@ -77,7 +77,7 @@ export function planFlowers(v: PlantView, dpr: number): FlowerPlan {
     if (Number.isNaN(ax[0])) {
       const p = sk.parent[k];
       const st: [number, number, number] = p >= 0 ? [sk.x[k] - sk.x[p], sk.y[k] - sk.y[p], sk.z[k] - sk.z[p]] : [0, -1, 0];
-      ax = facingAxis(spec.face, Math.hypot(...st) > 1e-6 ? st : [0, -1, 0]);
+      ax = facingAxis(spec.face, Math.hypot(...st) > 1e-6 ? st : [0, -1, 0], spec.droop);
     }
     plan.axis.set(ax, j * 3);
     const D = 2 * F.reach[j] * dpr;

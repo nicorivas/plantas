@@ -174,3 +174,16 @@ describe("las especies de prueba", () => {
     expect(F.reach[0]).toBeGreaterThan(5);
   });
 });
+
+describe("el ciclo después de crecer", () => {
+  it("con bloomSpeed el reloj sigue y cada flor vuelve a empezar", async () => {
+    const { bloomAt } = await import("../src/plant");
+    expect(bloomAt(1.12, 10, 4, 0)).toBe(1.12);
+    // 4 s de crecer: termina de abrir a los 5,6 s; después, 0,1 por segundo
+    expect(bloomAt(1.12, 7.6, 4, 0.1)).toBeCloseTo(1.32, 5);
+    const sp = poppy({ bloomSpeed: 0.05 });
+    const spec = sp.look({ name: "mocha" } as never).blooms![0];
+    expect(spec.period).toBeGreaterThan(0);
+    expect(poppy().look({ name: "mocha" } as never).blooms![0].period ?? 0).toBe(0);
+  });
+});

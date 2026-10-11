@@ -78,7 +78,10 @@ void pieceNow() {
   pReflex = aBody.x * gE;
   pCup = aBody.y + (1.0 - gE) * budCurl * 1.2;
 }
-// el punto (v, u) de la pieza en el marco de su flor: (ρ, τ, a)
+// el punto (v, u) de la pieza en el marco de su flor: (ρ, τ, a); deja en gN la normal de la cara
+// de adentro, de las derivadas del meridiano y del ancho (sin los términos de segundo orden: la
+// curva de la normal del meridiano y lo que cambia la mezcla del tubo)
+vec3 gN;
 vec3 piecePoint(float v, float u) {
   float mr = 0.0, ma = 0.0, ds = v / ${MERIDIAN_STEPS.toFixed(1)};
   for (int i = 0; i < ${MERIDIAN_STEPS}; i++) {
@@ -86,19 +89,32 @@ vec3 piecePoint(float v, float u) {
     mr += sin(a) * ds * pL; ma += cos(a) * ds * pL;
   }
   float av = pAb + pCurl * v + pReflex * sstep(0.35, 1.0, v);
+  float sa = sin(av), ca = cos(av);
   float R = pR0 + mr, H = aBase.y + ma;
   // en el botón las piezas que crecen van arrugadas, más angostas
   float hw = aBase.w * pL / max(aBase.z, 1e-4) * (aTime2.w < 0.999 ? 0.45 + 0.55 * gE : 1.0);
   float waves = floor(aBody.z), amp = aBody.z - waves;
-  float bump = hw * u * u * (0.5 * pCup + amp * gE * sin(6.2831853 * waves * v + 1.7 * float(gl_InstanceID % 7)));
-  vec3 p = vec3(R - bump * cos(av), u * hw, H + bump * sin(av));
+  float ph = 6.2831853 * waves * v + 1.7 * float(gl_InstanceID % 7);
+  float k = 0.5 * pCup + amp * gE * sin(ph);
+  float bump = hw * u * u * k;
+  vec3 nm = vec3(-ca, 0.0, sa);
+  vec3 p = vec3(R, u * hw, H) + bump * nm;
+  // derivadas: a lo largo, el meridiano y lo que cambian las ondas; a lo ancho, el ancho y la taza
+  vec3 dv = pL * vec3(sa, 0.0, ca) + hw * u * u * amp * gE * 6.2831853 * waves * cos(ph) * nm;
+  vec3 du = vec3(0.0, hw, 0.0) + 2.0 * hw * u * k * nm;
   float sectors = floor(aBody.w), fuse = aBody.w - sectors;
   if (sectors > 0.5 && fuse > 0.0) {
-    float phi = u * (3.14159265 / sectors) * 1.04;
-    vec3 q = vec3(R * cos(phi), R * sin(phi), H);
+    float kk = (3.14159265 / sectors) * 1.04, phi = u * kk, cp = cos(phi), sp = sin(phi);
+    vec3 q = vec3(R * cp, R * sp, H);
     float f = fuse > 0.985 ? 1.0 : 1.0 - sstep(fuse - 0.07, fuse + 0.07, v);
     p = mix(p, q, f);
+    dv = mix(dv, pL * vec3(cp * sa, sp * sa, ca), f);
+    // en el centro de un disco (R = 0) el ancho no tiene largo: la normal es la del meridiano, girada
+    du = mix(du, R > 1e-3 ? R * kk * vec3(-sp, cp, 0.0) : vec3(-sp, cp, 0.0) * 1e-3, f);
+    if (R <= 1e-3 && f > 0.5) { gN = vec3(-ca * cp, -ca * sp, sa); return p; }
   }
+  vec3 n = cross(dv, du);
+  gN = length(n) > 1e-8 ? normalize(n) : nm;
   return p;
 }
 `;
@@ -168,11 +184,7 @@ void petalPose() {
     return;
   }
   float v = position.x, u = position.y * 2.0 - 1.0;
-  vec3 l = piecePoint(v, u);
-  float dv = v < 0.95 ? 0.04 : -0.04, du = u < 0.9 ? 0.08 : -0.08;
-  vec3 lv = (piecePoint(v + dv, u) - l) * sign(dv), lu = (piecePoint(v, u + du) - l) * sign(du);
-  vec3 n = cross(lv, lu);
-  n = length(n) > 1e-6 ? normalize(n) : vec3(0.0, 0.0, 1.0);
+  vec3 l = piecePoint(v, u), n = gN;
   vec3 N = n.x * Rh + n.y * T + n.z * A;
   gPos = C + l.x * Rh + l.y * T + l.z * A + N * (0.5 * aMisc.z * position.z);
   gNrm = N;

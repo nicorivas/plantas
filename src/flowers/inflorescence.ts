@@ -101,7 +101,7 @@ export function placeBloom(b: SkeletonBuilder, cx: InflorescenceContext, node: n
   } else size = Math.min(size, free / reach);
   // cada flor algo distinta de la regla: ninguna mira exacto a donde miran las demás
   const r = rng(t.seed ^ 0xa715);
-  const f = axis ?? facingAxis(t.spec.face, dir);
+  const f = axis ?? facingAxis(t.spec.face, dir, t.spec.droop);
   const a: Vec3 = norm([f[0] + gauss(r, 0.12), f[1] + gauss(r, 0.08), f[2] + gauss(r, 0.12)]);
   const birth = t.birth + (open - t.open) * 0.5;
   const petals = t.spec.whorls.find((w) => w.organ === "petal" || w.organ === "tepal" || w.organ === "ligule")?.count ?? 5;
@@ -274,7 +274,8 @@ export function growInflorescence(
         const down: Vec3 = [-U[0], -U[1], -U[2]];
         const d2 = hang ? norm([pd[0] * 0.6 + down[0], pd[1] * 0.6 + down[1], pd[2] * 0.6 + down[2] + 0.2]) : pd;
         const p2 = segment(b, cx, p1, d2, pl * 0.45, 0.25, tone, t.birth);
-        put(p2, d2, orderOf(I.order, u, r), k);
+        // una flor que cuelga mira según su pedicelo (hacia afuera) y su `droop`
+        put(p2, hang ? pd : d2, orderOf(I.order, u, r), k);
       }
     }
   }

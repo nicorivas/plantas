@@ -126,14 +126,19 @@ export function toPage(P: Piece, l: readonly number[], out: number[]): number[] 
 
 /**
  * El marco de una flor: su eje y la referencia dorsal (lo de arriba de la flor, perpendicular al
- * eje: hacia donde apunta el labio de arriba de una zigomorfa). Arriba en la página es −y.
+ * eje: hacia donde apunta el labio de arriba de una zigomorfa). Arriba en la página es −y. Una flor
+ * que mira de costado (una orquídea) tiene lo dorsal arriba; una que mira arriba o abajo, hacia la
+ * pared: es su lado de atrás (la espata detrás del espádice, el labio de abajo de una dedalera
+ * hacia quien mira). Entre las dos, se mezclan.
  */
 export function flowerFrame(axis: Vec3): { A: Vec3; B: Vec3; C: Vec3 } {
   const A = norm(axis);
-  let up: Vec3 = [0, -1, 0];
-  if (Math.abs(dot(up, A)) > 0.97) up = [0, 0, 1];
-  const d = dot(up, A);
-  const B = norm([up[0] - d * A[0], up[1] - d * A[1], up[2] - d * A[2]]);
+  const vert = Math.abs(A[1]);
+  const ref: Vec3 = [0, -(1 - vert), -vert];
+  const d = dot(ref, A);
+  let B: Vec3 = [ref[0] - d * A[0], ref[1] - d * A[1], ref[2] - d * A[2]];
+  if (Math.hypot(B[0], B[1], B[2]) < 1e-4) B = [1, 0, 0];
+  B = norm(B);
   return { A, B, C: cross(A, B) };
 }
 
@@ -228,13 +233,16 @@ export function headReach(pieces: readonly Piece[]): number {
 }
 
 /** El eje de una flor que no dice el suyo: hacia donde apunta su pedicelo, según cómo mira la especie. */
-export function facingAxis(face: FlowerSpec["face"], stalk: Vec3): Vec3 {
+export function facingAxis(face: FlowerSpec["face"], stalk: Vec3, droop = 0.8): Vec3 {
   const s = norm(stalk);
   switch (face) {
     case "up": return norm([0.2 * s[0], -1, 0.45]);
-    case "down": return norm([0.2 * s[0], 1, 0.2]);
+    // cuelga: entre su pedicelo (hacia afuera) y abajo, según `droop`, y algo hacia quien mira
+    case "down": return norm([s[0] * (1 - droop), s[1] * (1 - droop) + droop, s[2] * (1 - droop) + 0.2]);
     case "out": return norm([s[0] * 0.8, -0.25, 0.8]);
     case "viewer": return [0, 0, 1];
+    // hacia el sol de la página (light.ts, `toSun`), con algo de su vara
+    case "sun": return norm([-0.5 + 0.25 * s[0], -0.62 + 0.2 * s[1], 0.6]);
     default: return norm([0.45 * s[0], 0.45 * s[1] - 0.1, 0.45 * s[2] + 0.95]);
   }
 }
