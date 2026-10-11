@@ -50,11 +50,47 @@ interface Pending {
   face: number;
   curl: number;
   z: number;
+  /** La orientación 3D de verdad (punta y normal de la cara de arriba); con ella, `length` es el largo real. */
+  tip?: V3;
+  nrm?: V3;
 }
+
+type V3 = [number, number, number];
 
 function emit(b: SkeletonBuilder, leaves: Pending[]) {
   leaves.sort((a, c) => a.z - c.z);
-  for (const l of leaves) b.leaf(l.node, l.angle, l.length, l.width, l.tone, l.birth, l.age, l.face, l.curl);
+  for (const l of leaves) {
+    const k = b.leaf(l.node, l.angle, l.length, l.width, l.tone, l.birth, l.age, l.face, l.curl);
+    if (l.tip && l.nrm) b.leafPose(k, l.tip, l.nrm);
+  }
+}
+
+/**
+ * El ancho que se le pide al genoma para el dibujo 2D, que proyecta la pose 3D: lo que
+ * mostraba antes (`apparent` veces su ancho), pero nunca más ancho que el genoma. Agrandarlo
+ * para que una hoja de canto se viera gruesa en 2D ensanchaba las sondas de la física, y una
+ * tarjeta que bajaba sobre la echeveria o el agave dejaba hojas apoyadas entrando 0,2–14 px. El
+ * 3D no usa este ancho: dibuja el grosor. Es la misma cuenta que `project` en physics/leaves.ts
+ * (con su mínimo de 0,08).
+ */
+function fit2D(d: V3, n: V3, apparent: number): number {
+  const wx = n[1] * d[2] - n[2] * d[1], wy = n[2] * d[0] - n[0] * d[2];
+  const f = Math.hypot(d[0], d[1]), fo = Math.max(0.25, f);
+  const pw = f > 1e-6 ? Math.abs(wx * -d[1] + wy * d[0]) / f : Math.hypot(wx, wy);
+  const ws = Math.min(1.6, Math.max(0.08, pw / fo));
+  return Math.min(1.0, apparent / ws);
+}
+
+/**
+ * Una hoja que no pasa detrás de la pared: si la punta quedaría a menos de 2 px de ella, la
+ * parte de la dirección que va hacia atrás se achica (la hoja se abre más hacia el costado).
+ */
+function keepFront(d: V3, z0: number, L: number): V3 {
+  const zt = z0 + d[2] * L;
+  if (d[2] >= 0 || zt >= 2) return d;
+  const want = -Math.max(0, z0 - 2) / L, side = Math.hypot(d[0], d[1]) || 1e-6;
+  const k = Math.sqrt(Math.max(0, 1 - want * want)) / side;
+  return [d[0] * k, d[1] * k, want];
 }
 
 /** El marco de una planta: dónde nace, hacia dónde es arriba y el ancho de la tierra. */
@@ -107,6 +143,8 @@ interface Ring {
   distich?: boolean;
   /** Profundidad del centro de la roseta, px: un hijuelo de atrás se pinta antes que la madre. */
   zc: number;
+  /** La z de su eje (la de la base más zc). */
+  z: number;
   birth0: number;
 }
 
@@ -120,7 +158,7 @@ function ring(b: SkeletonBuilder, f: Frame, o: Ring, r: Rng, out: Pending[]) {
   const axis = [o.root];
   for (let k = 1; k <= segs; k++) {
     const h = low ? low + ((H - low) * (k - 1)) / Math.max(1, segs - 1) : (H * k) / segs;
-    axis.push(b.node(o.x + f.ux * h, o.y + f.uy * h, axis[k - 1], o.birth0 * 0.5, 1.6, 1));
+    axis.push(b.node(o.x + f.ux * h, o.y + f.uy * h, axis[k - 1], o.birth0 * 0.5, 1.6, 1, o.z));
   }
   const n = o.count, phase = r() * Math.PI * 2;
   for (let k = 0; k < n; k++) {
@@ -132,13 +170,12 @@ function ring(b: SkeletonBuilder, f: Frame, o: Ring, r: Rng, out: Pending[]) {
     const L = o.length * (1 - o.shrink * Math.pow(t, 1.2)) * range(r, 0.9, 1.08);
     const sx = Math.cos(e) * Math.sin(phi), sy = Math.sin(e);
     const z = Math.cos(e) * Math.cos(phi);
-    // el largo y el ancho aparentes: la proyección del largo, del ancho y del grosor
+    // el ancho aparente que dibujaba el 2D: la proyección del largo, del ancho y del grosor (una
+    // hoja de canto se ve más ancha que su grosor: es cóncava y se curva en la punta)
     const lp = Math.max(1e-3, Math.hypot(sx, sy));
-    const W = o.aspect, T = o.thick * W;
-    const A = (W * Math.abs(Math.cos(phi) * Math.sin(e)) + T * Math.abs(Math.sin(phi) * Math.cos(2 * e))) / lp;
-    const Lp = L * Math.max(0.3, lp);
-    // una hoja de canto se ve más ancha que su grosor: es cóncava y se curva en la punta
-    const width = Math.max(0.62, Math.min(2.4, (A * L) / (W * Lp)));
+    const Wa = o.aspect, Ta = o.thick * Wa;
+    const Aa = (Wa * Math.abs(Math.cos(phi) * Math.sin(e)) + Ta * Math.abs(Math.sin(phi) * Math.cos(2 * e))) / lp;
+    const apparent = Math.max(0.62, Math.min(2.4, Aa / (Wa * Math.max(0.3, lp))));
     // la dirección en pantalla, desde el eje
     const dx = f.px * sx + f.ux * sy, dy = f.py * sx + f.uy * sy;
     const ang = Math.atan2(dy, dx);
@@ -147,9 +184,16 @@ function ring(b: SkeletonBuilder, f: Frame, o: Ring, r: Rng, out: Pending[]) {
     const down = Math.sign(-f.uy * Math.cos(ang) + f.ux * Math.sin(ang)) || 1;
     const curl = down * o.arch * (0.3 + 0.7 * age) * range(r, 0.8, 1.2);
     const tone = t > 0.75 ? 1 : z < -0.3 ? 2 : 0;
+    // en 3D: la dirección de verdad (el azimut áureo y la elevación) y la normal de la cara de
+    // arriba, que mira al centro y al cielo. El largo es el real: la proyección la hace quien dibuja
+    const hx = f.px * Math.sin(phi), hy = f.py * Math.sin(phi), hz = Math.cos(phi);
+    const d = keepFront([Math.cos(e) * hx + Math.sin(e) * f.ux, Math.cos(e) * hy + Math.sin(e) * f.uy, Math.cos(e) * hz], o.z, L);
+    const up: V3 = [f.ux, f.uy, 0];
+    const du = d[0] * up[0] + d[1] * up[1];
+    const nrm: V3 = [up[0] - du * d[0], up[1] - du * d[1], -du * d[2]];
     out.push({
-      node: axis[Math.min(segs, Math.max(1, Math.round(Math.pow(t, 0.8) * segs)))], angle: wrap(ang - f.up), length: Lp, width, tone,
-      birth: Math.min(1, o.birth0 + 0.6 * t * range(r, 0.9, 1.05)), age, face, curl, z: o.zc + z * L,
+      node: axis[Math.min(segs, Math.max(1, Math.round(Math.pow(t, 0.8) * segs)))], angle: wrap(ang - f.up), length: L, width: fit2D(d, nrm, apparent), tone,
+      birth: Math.min(1, o.birth0 + 0.6 * t * range(r, 0.9, 1.05)), age, face, curl, z: o.zc + z * L, tip: d, nrm,
     });
   }
   return axis[axis.length - 1];
@@ -202,6 +246,8 @@ function rosetteSpecies(K: RosetteKind, o: SucculentOptions): Species {
   return {
     kind: K.kind,
     reach: size * 0.75 + stalkH + 30,
+    // en 3D la roseta es un volumen: las hojas de atrás llegan a la pared si nace pegada a ella
+    depth: K.length * size * Math.cos(K.e0) + 3,
     bend: { ...STIFF, ...o.bend },
     leaf: { ...STIFF_LEAF, ...o.leafMotion },
     look: (p: Palette) => ({
@@ -220,9 +266,10 @@ function rosetteSpecies(K: RosetteKind, o: SucculentOptions): Species {
       const base = soil(ctx, f, 0);
       const root = b.node(base.x, base.y, -1, 0, 2, 0);
       pins.push({ node: root, side: ctx.side, t: base.t, off: 0 });
+      const z0 = b.z0;
       const top = ring(b, f, {
         root, x: base.x, y: base.y, count, length: L, shrink: K.shrink, e0: K.e0, e1: K.e1, height: K.height * size,
-        thick, aspect: spec.aspect, arch: K.arch, ePow: K.ePow, zc: 0, birth0: 0.05,
+        thick, aspect: spec.aspect, arch: K.arch, ePow: K.ePow, zc: 0, z: z0, birth0: 0.05,
       }, r, leaves);
       // hijuelos: rosetas chicas a los lados, dentro de la tierra
       const nPups = Math.max(0, Math.round(o.pups ?? K.pups));
@@ -232,13 +279,15 @@ function rosetteSpecies(K: RosetteKind, o: SucculentOptions): Species {
         // alternan de lado; del tercero en adelante, más cerca de la madre
         const off = (k % 2 === 0 ? s0 : -s0) * Math.min(room, size * range(r, 0.32, 0.5)) * (k < 2 ? 1 : 0.55);
         const at = soil(ctx, f, off);
-        const pr = b.node(at.x, at.y, -1, 0.3, 1.5, 0);
-        pins.push({ node: pr, side: ctx.side, t: at.t, off: 0 });
         const sc = range(r, 0.75, 1.15);
+        // el hijuelo, delante o detrás de la madre, sin que sus hojas de atrás pasen la pared
+        const zc = Math.max(-(z0 - 2 - L * K.pupLength * sc * 0.5), Math.min(size * 0.4, gauss(r, size * 0.25)));
+        const pr = b.node(at.x, at.y, -1, 0.3, 1.5, 0, z0 + zc);
+        pins.push({ node: pr, side: ctx.side, t: at.t, off: 0 });
         ring(b, f, {
           root: pr, x: at.x, y: at.y, count: Math.max(3, Math.round(count * K.pupCount * sc)), length: L * K.pupLength * sc,
           shrink: K.shrink, e0: K.e0 + 0.1, e1: K.e1, height: K.height * size * 0.4, thick, aspect: spec.aspect,
-          arch: K.arch * 0.6, ePow: K.ePow, distich: K.pupDistich, zc: gauss(r, size * 0.25), birth0: 0.35,
+          arch: K.arch * 0.6, ePow: K.ePow, distich: K.pupDistich, zc, z: z0 + zc, birth0: 0.35,
         }, r, leaves);
       }
       // la vara floral: sale del centro y se arquea hacia un lado, con flores en la punta
@@ -336,6 +385,8 @@ export function jade(o: JadeOptions = {}): Species {
   return {
     kind: "jade",
     reach: H + LS + 30,
+    // los pares que van hacia atrás necesitan su largo entre el tallo y la pared
+    depth: LS + 3,
     bend: { ...STIFF, bend: 0.09, sway: 4, swayTrunk: 2.2, damping: 0.35, stiffness: 1.6, ...o.bend },
     leaf: { ...STIFF_LEAF, flutter: 0.06, ...o.leafMotion },
     look: (p: Palette) => {
@@ -405,16 +456,26 @@ export function jade(o: JadeOptions = {}): Species {
           const phi = phi0 + j * Math.PI / 2;
           const L = LS * Math.min(1, 0.5 + 0.25 * j) * range(r, 0.88, 1.1);
           const age = Math.min(1, j / 2.5), birth = Math.min(1, 0.55 + 0.3 * (1 - age));
-          if (Math.abs(Math.sin(phi)) > 0.6) {
-            // de costado: las dos enteras, abiertas
-            const open = Math.min(1.3, 0.55 + 0.22 * j) + gauss(r, 0.06);
-            for (const s of [1, -1]) leaves.push({ node, angle: s * open, length: L, width: range(r, 0.92, 1.05), tone: Math.floor(r() * 3), birth, age, face: 0.72, curl: NaN, z: tip.z + s * 0.1 * LS });
-          } else {
-            // de frente: una adelante, que muestra el envés, y otra atrás
-            for (const s of [1, -1]) leaves.push({
-              node, angle: s * (0.18 + 0.08 * j) + gauss(r, 0.05), length: L * 0.62, width: 1.25, tone: s > 0 ? 0 : 2, birth, age,
-              face: s > 0 ? 0.25 : 0.85, curl: NaN, z: tip.z + s * LS,
-            });
+          // en 3D: el par se abre en el plano que forman el tallo y su azimut (pares decusados:
+          // uno de costado, el siguiente hacia quien mira y hacia atrás), con la cara de arriba
+          // hacia el tallo
+          const pp = b.parentOf(node);
+          let tx = pp >= 0 ? b.x(node) - b.x(pp) : f.ux, ty = pp >= 0 ? b.y(node) - b.y(pp) : f.uy;
+          const tl = Math.hypot(tx, ty) || 1;
+          tx /= tl; ty /= tl;
+          // el costado del tallo, en la página
+          const sx = -ty, sy = tx;
+          const open = Math.min(1.3, 0.55 + 0.22 * j) + gauss(r, 0.06);
+          const side = Math.abs(Math.sin(phi)) > 0.6;
+          for (const s of [1, -1]) {
+            const hx = Math.sin(phi) * sx, hy = Math.sin(phi) * sy, hz = Math.cos(phi);
+            const d0: V3 = [Math.cos(open) * tx + s * Math.sin(open) * hx, Math.cos(open) * ty + s * Math.sin(open) * hy, s * Math.sin(open) * hz];
+            const d = keepFront(d0, b.z(node), L);
+            const dt = d[0] * tx + d[1] * ty;
+            const nrm: V3 = [tx - dt * d[0], ty - dt * d[1], -dt * d[2]];
+            leaves.push(side
+              ? { node, angle: s * open, length: L, width: fit2D(d, nrm, range(r, 0.92, 1.05)), tone: Math.floor(r() * 3), birth, age, face: 0.72, curl: NaN, z: tip.z + s * 0.1 * LS, tip: d, nrm }
+              : { node, angle: s * (0.18 + 0.08 * j) + gauss(r, 0.05), length: L, width: fit2D(d, nrm, 1.25), tone: s > 0 ? 0 : 2, birth, age, face: s > 0 ? 0.25 : 0.85, curl: NaN, z: tip.z + s * LS, tip: d, nrm });
           }
         });
         const fl = typeof o.flowers === "boolean" ? (o.flowers ? 1 : 0) : o.flowers ?? 0;
@@ -461,6 +522,7 @@ function trailing(K: TrailKind, o: TrailOptions): Species {
   return {
     kind: K.kind,
     reach: LEN + LS * 2 + 40,
+    depth: LS * 1.4 + 3,
     bend: { ...DEFAULT_BEND, bend: 0.3, sway: 2.6, swayTrunk: 2, damping: 0.3, stiffness: 1, ...o.bend },
     leaf: { ...STIFF_LEAF, flutter: 0.06, ...o.leafMotion },
     look: (p: Palette) => ({
@@ -491,6 +553,8 @@ function trailing(K: TrailKind, o: TrailOptions): Species {
         let a = off, h = 0, th = Math.atan2(rim - s * off, lift), node = root, x = at.x, y = at.y, used = 0;
         const nodes: number[] = [root];
         const dz = gauss(r, LS);
+        // en 3D cada cola cuelga a su profundidad (unas delante de otras), sin pasar la pared
+        const zs = Math.max(LS * 1.1 + 2, b.z0 + Math.max(-LS, Math.min(LS * 1.5, dz)));
         while (used < total) {
           // sube, se tiende sobre la tierra hasta pasar el borde y ahí cae
           // la dirección que quiere: hacia un punto sobre el borde, a la altura `lift`; pasado
@@ -507,7 +571,7 @@ function trailing(K: TrailKind, o: TrailOptions): Species {
             if (segmentHitsAny(x, y, nx, ny, ctx.solids, clear)) break;
           }
           a += da; h += dh; used += step;
-          node = b.node(nx, ny, node, Math.min(1, 0.05 + 0.85 * (used / LEN)), K.stem * (1 - 0.3 * used / total), 1);
+          node = b.node(nx, ny, node, Math.min(1, 0.05 + 0.85 * (used / LEN)), K.stem * (1 - 0.3 * used / total), 1, b.z0 + (zs - b.z0) * Math.min(1, used / (clear * 2)));
           nodes.push(node);
           x = nx; y = ny;
         }
@@ -520,17 +584,38 @@ function trailing(K: TrailKind, o: TrailOptions): Species {
           const taper = Math.min(1, (1 - t) / 0.2) * 0.55 + 0.45;
           const age = 1 - t;
           const birth = Math.min(1, 0.08 + 0.85 * (d / LEN));
+          // el tallo en ese nodo y su costado, en la página: las hojas giran alrededor de él en 3D
+          const pp = b.parentOf(node);
+          let tx = pp >= 0 ? b.x(node) - b.x(pp) : f.ux, ty = pp >= 0 ? b.y(node) - b.y(pp) : f.uy;
+          const tl = Math.hypot(tx, ty) || 1;
+          tx /= tl; ty /= tl;
+          const around = (al: number, phi: number, L: number): { tip: V3; nrm: V3 } => {
+            const hx = -ty * Math.sin(phi), hy = tx * Math.sin(phi), hz = Math.cos(phi);
+            const d = keepFront([Math.cos(al) * tx + Math.sin(al) * hx, Math.cos(al) * ty + Math.sin(al) * hy, Math.sin(al) * hz], b.z(node), L);
+            // la cara de arriba mira al tallo y hacia la punta de la cola
+            const dt = d[0] * tx + d[1] * ty;
+            return { tip: d, nrm: [tx - dt * d[0], ty - dt * d[1], -dt * d[2]] };
+          };
           if (K.beads) {
             const side = q % 2 ? 1 : -1;
-            leaves.push({ node, angle: side * range(r, 0.85, 1.35), length: LS * range(r, 0.85, 1.1) * (0.7 + 0.3 * taper), width: 1, tone: Math.floor(r() * 3), birth, age, face: 0.8, curl: NaN, z: dz + gauss(r, 1) });
+            const L = LS * range(r, 0.85, 1.1) * (0.7 + 0.3 * taper), al = range(r, 0.85, 1.35);
+            // de a una, alternadas alrededor del hilo (no solo a los costados)
+            // una perla es casi una esfera: su normal, hacia quien mira (la ventana de media luna a la vista)
+            const P = around(al, (side > 0 ? Math.PI / 2 : -Math.PI / 2) + gauss(r, 0.7), L);
+            const dn = P.tip[2];
+            P.nrm = [-dn * P.tip[0], -dn * P.tip[1], 1 - dn * P.tip[2]];
+            leaves.push({ node, angle: side * al, length: L, width: fit2D(P.tip, P.nrm, 1), tone: Math.floor(r() * 3), birth, age, face: 0.8, curl: NaN, z: dz + gauss(r, 1), ...P });
           } else {
-            // una trenza: hojas en espiral que apuntan hacia la punta, vistas de perfil
+            // una trenza: hojas en espiral que apuntan hacia la punta
             const phi = q * GOLDEN + gauss(r, 0.1), al = 0.5 + gauss(r, 0.05);
+
+            const L = LS * taper * range(r, 0.9, 1.08);
             const lp = Math.hypot(Math.cos(al), Math.sin(al) * Math.sin(phi));
+            const P = around(al, phi, L);
             leaves.push({
-              node, angle: Math.atan2(Math.sin(al) * Math.sin(phi), Math.cos(al)), length: LS * taper * Math.max(0.5, lp) * range(r, 0.9, 1.08),
-              width: Math.max(0.85, Math.min(1.6, 0.95 / lp)), tone: Math.cos(phi) < -0.3 ? 2 : Math.floor(r() * 2), birth, age,
-              face: 0.5 - 0.3 * Math.cos(phi), curl: NaN, z: dz + Math.sin(al) * Math.cos(phi) * LS,
+              node, angle: Math.atan2(Math.sin(al) * Math.sin(phi), Math.cos(al)), length: L,
+              width: fit2D(P.tip, P.nrm, Math.max(0.85, Math.min(1.6, 0.95 / lp))), tone: Math.cos(phi) < -0.3 ? 2 : Math.floor(r() * 2), birth, age,
+              face: 0.5 - 0.3 * Math.cos(phi), curl: NaN, z: dz + Math.sin(al) * Math.cos(phi) * LS, ...P,
             });
           }
         }
@@ -569,6 +654,7 @@ export function lithops(o: LithopsOptions = {}): Species {
   return {
     kind: "lithops",
     reach: S * 4 + 30,
+    depth: S * 0.7 + 3,
     bend: { ...STIFF, bend: 0.02, ...o.bend },
     leaf: { ...STIFF_LEAF, flutter: 0.01, ...o.leafMotion },
     look: (p: Palette) => ({
@@ -589,15 +675,22 @@ export function lithops(o: LithopsOptions = {}): Species {
       for (let k = 0; k < n; k++) {
         const off = (n === 1 ? 0 : (k / (n - 1) - 0.5) * clump) + gauss(r, S * 0.12);
         const at = soil(ctx, f, off);
-        const root0 = b.node(at.x, at.y, -1, 0, 1, 0);
+        const L = S * range(r, 0.75, 1.15), tilt = range(r, 0.16, 0.3), tone = Math.floor(r() * 4), zc = gauss(r, S);
+        // en 3D la mata tiene fondo: cada par a su profundidad, sin tocar la pared
+        const zp = b.z0 + Math.max(-(b.z0 - L * 0.5 - 1), Math.min(S, zc));
+        const root0 = b.node(at.x, at.y, -1, 0, 1, 0, zp);
         pins.push({ node: root0, side: ctx.side, t: at.t, off: 0 });
         // el par nace de la tierra: casi enterrado, sin tallo que asome (§4). Sale 1,2 px
         // arriba, lo justo para que la esquina de su base inclinada no entre al macetero
-        const root = b.node(at.x + f.ux * 1.2, at.y + f.uy * 1.2, root0, 0, 1, 0);
-        const L = S * range(r, 0.75, 1.15), tilt = range(r, 0.16, 0.3), tone = Math.floor(r() * 4), zc = gauss(r, S);
-        for (const s of [-1, 1]) leaves.push({ node: root, angle: s * tilt + gauss(r, 0.03), length: L * range(r, 0.92, 1.05), width: range(r, 0.85, 1), tone, birth: 0.1 + 0.3 * r(), age: 0.5, face: 0.6, curl: 0, z: zc + s * 0.2 });
+        const root = b.node(at.x + f.ux * 1.2, at.y + f.uy * 1.2, root0, 0, 1, 0, zp);
+        for (const s of [-1, 1]) {
+          // las dos mitades, de cara a quien mira, abiertas hacia los lados por la fisura
+          const a = s * tilt + gauss(r, 0.03), c = Math.cos(a), sn = Math.sin(a);
+          const tip: V3 = [c * f.ux + sn * f.px, c * f.uy + sn * f.py, 0];
+          leaves.push({ node: root, angle: a, length: L * range(r, 0.92, 1.05), width: range(r, 0.85, 1), tone, birth: 0.1 + 0.3 * r(), age: 0.5, face: 0.6, curl: 0, z: zc + s * 0.2, tip, nrm: [0, 0, 1] });
+        }
         if (r() < fl) {
-          const top = b.node(at.x + f.ux * L * 0.95, at.y + f.uy * L * 0.95, root, 0.7, 0.8, 1);
+          const top = b.node(at.x + f.ux * L * 0.95, at.y + f.uy * L * 0.95, root, 0.7, 0.8, 1, zp);
           // la margarita tapa el par, pero no lo dobla: 1,3–4 cm sobre un cuerpo de 2,5–7,5 (§4)
           b.flower(top, L * range(r, 0.36, 0.48), 16, Math.floor(r() * 3), 0.85);
         }
