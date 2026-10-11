@@ -17,4 +17,7 @@ de maneras realistas, que se vean realistas y que haya mucha variedad.
 - `f3-silvestres-revision/`: su revisión (el copihue que entraba en la repisa con viento, su rojo
   en mocha y la capucha del capachito, arreglados).
 
+- `fusion.md` y `fusion-capturas/`: la fusión de `f2-jardin` y `f3-silvestres` en `main` (el
+  conflicto de `src/index.ts`, pruebas, medidas y lo que queda para la integración).
+
 Cada agente agrega aquí su carpeta o su nota (fusiones, integración, revisión final).
