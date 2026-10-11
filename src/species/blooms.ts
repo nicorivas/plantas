@@ -53,6 +53,8 @@ export interface FloweringOptions {
   /** Hojas de la roseta basal y su largo en px. */
   basal?: number;
   leafSize?: number;
+  /** Cuánto se tienden las hojas basales desde la vertical, en radianes (de–a). Por omisión, 0,95–1,35; erguidas (iris, tulipán), 0,2–0,6. */
+  basalLean?: [number, number];
   /** Hojas a lo largo de cada vara (en la mitad de abajo), y su largo en veces el de las basales. */
   stemLeaves?: number;
   stemLeafSize?: number;
@@ -130,7 +132,7 @@ export function flowering(o: FloweringOptions = {}): Species {
         const az0 = r() * Math.PI * 2;
         for (let q = 0; q < nb; q++) {
           const az = az0 + q * 2.39996;
-          const pDir = basalDir(up, lat, az, range(r, 0.95, 1.35), bz - zMin);
+          const pDir = basalDir(up, lat, az, range(r, o.basalLean?.[0] ?? 0.95, o.basalLean?.[1] ?? 1.35), bz - zMin);
           const [tp, nm] = aimLeaf(r, up, pDir, aim);
           const L = leafL * range(r, 0.75, 1.1);
           const leaf = b.leaf(root, signedAngle(up, tp), L, range(r, 0.9, 1.15), Math.floor(r() * 4), 0.05 + 0.25 * (q / Math.max(1, nb)), 0.8 - 0.5 * (q / Math.max(1, nb)));
@@ -161,7 +163,8 @@ export function flowering(o: FloweringOptions = {}): Species {
         const top = nodes[nodes.length - 1];
         const target: BloomTarget = {
           genome: 0, spec, size: size * range(r, 0.9, 1.1),
-          open: open0 + 0.08 * k + gauss(r, 0.02), birth: birth0 + 0.05 * k, seed: ctx.rng() * 1e9,
+          // las varas abren de a una, pero en una mata de muchas (la lavanda) todas alcanzan a abrir
+          open: open0 + Math.min(0.08, 0.36 / ns) * k + gauss(r, 0.02), birth: birth0 + Math.min(0.05, 0.22 / ns) * k, seed: ctx.rng() * 1e9,
         };
         growInflorescence(b, cx, top, dirAt(b, top), I, target, r, w0 * 0.55, 1);
       }

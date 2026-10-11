@@ -47,6 +47,11 @@ export interface InflorescenceSpec {
   cap?: number;
   /** El eje florido se endereza hacia arriba: 0 sigue derecho, 1 termina vertical (la espiga que se levanta). */
   rise?: number;
+  /**
+   * El ápice apretado (racimo, espiga): las flores se juntan hacia la punta, donde los entrenudos
+   * todavía no se alargan (la dedalera, el lupino). 1 parejo; 1,5–2 los botones de arriba juntos.
+   */
+  crowd?: number;
 }
 
 export interface BloomTarget {
@@ -236,9 +241,15 @@ export function growInflorescence(
       const nb = panicle ? Math.max(2, I.branches ?? 5) : n;
       for (let k = 0; k < nb; k++) {
         const u = nb === 1 ? 0 : k / (nb - 1);
-        const at = Math.min(rachis.length - 1, Math.floor(u * (1 - tipFree) * (rachis.length - 0.001)));
+        // con `crowd` la posición en el eje se aprieta hacia la punta (la derivada se anula arriba)
+        const pu = I.crowd && I.crowd !== 1 ? 1 - Math.pow(1 - u, I.crowd) : u;
+        const at = Math.min(rachis.length - 1, Math.floor(pu * (1 - tipFree) * (rachis.length - 0.001)));
         const h = dirs[at];
         let az = k * div;
+        // corimbo: las dos primeras a uno y otro lado de quien mira, no una hacia la cámara y otra
+        // detrás (con 2 o 3 cabezas y la cámara de frente se tapaban: un cosmos salía como un ramo
+        // apretado), y ninguna de las de abajo hacia la pared, donde la cabeza no cabe
+        if (corymb) az += frontAzimuth(h, U) - div / 2;
         if (sec > 0) {
           // todas hacia el lado que mira a quien mira: el desvío de cada una se achica
           const f = frontAzimuth(h, U), dd = ((((az - f) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;

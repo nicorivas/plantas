@@ -502,13 +502,24 @@ export const tulip = (o = {}) => flowering({ flower: TULIP, stems: [1, 3], heigh
   hoja angosta, `strap` o `willow`), `basal` (roseta) y `stemLeaves` con `stemLeafSize`. Una
   variedad de color es el mismo genoma con otro `color` en sus verticilos
   (`{ ...TULIP, whorls: TULIP.whorls.map(…) }`); en mocha cuidar que no salga rosado lo que es
-  rojo (la paleta no tiene rojo oscuro).
+  rojo (la paleta no tiene rojo oscuro), ni crema lo que es amarillo (el amarillo de mocha es pastel:
+  llevarlo hacia un dorado, como `GOLD` en `flowers/garden.ts`).
 - **El orden de apertura** sale de la posición: 0 es abajo en un eje (racimo, espiga, panícula,
   corimbo: lo de abajo es también lo de afuera del techo) y el borde en una umbela; `order: "up"` u
   `"out"` abren eso primero, `"down"` al revés. Los botones aparecen con su tramo del eje (el ápice
-  los arma mientras se alarga) y abren cuando les toca. Lo prueba `flores-revision.test.ts`.
+  los arma mientras se alarga) y abren cuando les toca. Lo prueba `flores-revision.test.ts`. En un
+  corimbo las dos primeras cabezas salen a uno y otro lado de quien mira (con la cámara de frente,
+  una que apunta a la cámara tapa a la de atrás: un cosmos se veía como un ramo apretado).
 - **La flor de siempre** (`b.flower(node, size, petals, tone, birth)`) sigue andando: el motor la
   traduce a `simpleFlower(petals, look.flowers[tone], look.pollen)`, que abre rápido y no se marchita.
+
+- **Las de jardín** (f2-jardin: `flowers/garden.ts`, `species/garden.ts`). Una especie con variedades
+  es `gardenSpecies({ flower: { roja: GENOMA, blanca: … }, base: { …opciones de flowering() }, per, leaves })`:
+  devuelve una función que acepta `variety` y `scale` (todo más grande, para mirarla de cerca) y trae
+  `.varieties`. Una variedad de color sale de `recolor(genoma, nombre, (verticilo) => cambios)`.
+  Opciones que agregó la pista: `basalLean` en la mata (hojas basales erguidas: iris, tulipán) y `crowd`
+  en la inflorescencia (el ápice apretado de un racimo: dedalera, lupino). La mata nace tan lejos de la
+  pared como pide su cabeza (si no, `placeBloom` la achica). Las 17 se ven en `demo/jardin.html`.
 
 ### Cómo se dibuja
 
