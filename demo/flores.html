@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="es" class="mocha">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>plantas · flores</title>
+  <link rel="stylesheet" href="./style.css" />
+  <style>
+    .banco { display: grid; grid-template-columns: repeat(var(--n, 4), 1fr); grid-auto-rows: var(--alto, 420px); padding: 40px 24px 0; }
+    .banco > div { position: relative; display: flex; align-items: flex-end; }
+    .banco > div > .suelo { width: 100%; height: 18px; border-top: 1px solid var(--linea); background: var(--tarjeta); }
+    .banco > div > .nombre { position: absolute; left: 8px; bottom: 22px; font: 11px ui-monospace, monospace; color: var(--tenue); }
+    .titulo { position: fixed; top: 10px; left: 16px; font: 12px ui-monospace, monospace; color: var(--tenue); }
+  </style>
+</head>
+<body>
+  <div class="titulo" id="titulo"></div>
+  <div class="banco" id="banco"></div>
+  <script type="module" src="./flores.ts"></script>
+</body>
+</html>

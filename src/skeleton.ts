@@ -54,11 +54,29 @@ export interface Crown {
 export interface FlowerSet {
   count: number;
   node: Int32Array;
+  /** El largo de la pieza más grande, en px (lo que antes se llamaba el radio de la flor). */
   size: Float32Array;
+  /** Pétalos de la flor de siempre (`flower()`); en una con genoma, los de su corola. */
   petals: Uint8Array;
+  /** El color de la flor de siempre, en `look.flowers`. */
   tone: Uint8Array;
+  /** Cuándo aparece el botón (reloj de flores). */
   birth: Float32Array;
+  /**
+   * El genoma de la flor: su índice en `look.blooms` (flowers/spec.ts), o `LEGACY` para la flor de
+   * siempre (`petals` pétalos del color `tone`), que el motor traduce a un genoma simple.
+   */
+  genome: Uint8Array;
+  /** Cuándo empieza a abrir. En la flor de siempre, 0,08 después de nacer (a más tardar en 1). */
+  open: Float32Array;
+  /** Hacia dónde mira la flor abierta, de a tres, en reposo; NaN: la deduce el dibujo de su pedicelo. */
+  axis: Float32Array;
+  /** Hasta dónde llega la cabeza desde su nodo, en px: la esfera que la física deja libre. */
+  reach: Float32Array;
 }
+
+/** El genoma de una flor de las de siempre (`SkeletonBuilder.flower`). */
+export const LEGACY = 255;
 
 export interface Skeleton {
   count: number;
@@ -136,7 +154,7 @@ export class SkeletonBuilder {
   private pb: number[] = [];
   private pt: number[] = [];
   private lf: number[][] = Array.from({ length: 15 }, () => []);
-  private fl: number[][] = [[], [], [], [], []];
+  private fl: number[][] = [[], [], [], [], [], [], [], [], [], [], []];
 
   /** `z0`: el plano en que nace lo que no dice su z (la base de la planta). */
   constructor(readonly z0 = 0) {}
@@ -198,6 +216,24 @@ export class SkeletonBuilder {
   flower(node: number, size: number, petals: number, tone: number, birth: number) {
     const F = this.fl;
     F[0].push(node); F[1].push(size); F[2].push(petals); F[3].push(tone); F[4].push(birth);
+    F[5].push(LEGACY); F[6].push(Math.min(birth + 0.08, 1)); F[7].push(NaN); F[8].push(NaN); F[9].push(NaN); F[10].push(size * 1.15);
+  }
+
+  /**
+   * Una flor con genoma (flowers/spec.ts): en el nodo, el genoma `genome` (su índice en
+   * `look.blooms`), del tamaño `size` (el largo de su pieza mayor, en px), cuyo botón aparece en
+   * `birth` y empieza a abrir en `open` (reloj de flores). `axis`, hacia dónde mira abierta
+   * (página, unitario); sin él, lo deduce el dibujo de su pedicelo. `reach`, cuánto ocupa la cabeza
+   * (`headReach`); `petals`, para el dibujo 2D de tinta. Devuelve su índice.
+   */
+  bloom(node: number, genome: number, size: number, birth: number, open: number, reach: number, axis?: readonly number[], petals = 5): number {
+    const F = this.fl;
+    F[0].push(node); F[1].push(size); F[2].push(petals); F[3].push(0); F[4].push(Math.min(birth, open));
+    F[5].push(genome); F[6].push(open);
+    if (axis) { const l = Math.hypot(axis[0], axis[1], axis[2]) || 1; F[7].push(axis[0] / l); F[8].push(axis[1] / l); F[9].push(axis[2] / l); }
+    else { F[7].push(NaN); F[8].push(NaN); F[9].push(NaN); }
+    F[10].push(reach);
+    return F[0].length - 1;
   }
 
   build(o: BuildOptions): Skeleton {
@@ -229,6 +265,8 @@ export class SkeletonBuilder {
         count: F[0].length,
         node: Int32Array.from(F[0]), size: Float32Array.from(F[1]), petals: Uint8Array.from(F[2]),
         tone: Uint8Array.from(F[3]), birth: Float32Array.from(F[4]),
+        genome: Uint8Array.from(F[5]), open: Float32Array.from(F[6]),
+        axis: Float32Array.from(F[7].flatMap((x, i) => [x, F[8][i], F[9][i]])), reach: Float32Array.from(F[10]),
       },
     };
   }

@@ -8,6 +8,7 @@ import type { BarkColors, BarkSpec } from "../render/bark";
 import type { BodyLook } from "../render/body";
 import type { LeafParams } from "../physics/leaves";
 import type { Skeleton } from "../skeleton";
+import type { FlowerSpec } from "../flowers/spec";
 
 /** 0 arriba, 1 derecha, 2 abajo, 3 izquierda: el borde del ancla. */
 export type Side = 0 | 1 | 2 | 3;
@@ -72,6 +73,11 @@ export interface Look {
   /** Un cuerpo de cactus en vez de ramas (render/body.ts). */
   body?: BodyLook;
   /**
+   * Los genomas de sus flores (flowers/spec.ts): una flor con genoma (`SkeletonBuilder.bloom`)
+   * guarda su índice aquí. Las flores de siempre (`flower()`) no lo necesitan.
+   */
+  blooms?: FlowerSpec[];
+  /**
    * Desde qué tono los tallos son hojas planas (el pasto): en 3D se dibujan como cintas dobladas
    * en V (render3d/grass3d.ts) y no como tubos. Sin valor, todo son tubos.
    */
@@ -104,6 +110,11 @@ export interface Species {
    * en un macetero: un árbol, cerca de la pared para apartar su copa; una enredadera, pegada.
    */
   depth?: number;
+  /**
+   * Si sigue floreciendo después de crecer: cuánto avanza el reloj de sus flores por segundo
+   * (`PlantView.bloom`). Sin valor, las flores quedan como estaban al terminar de crecer.
+   */
+  bloomSpeed?: number;
 }
 
 export interface Palette {

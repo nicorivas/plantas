@@ -13,6 +13,9 @@ import { type Rng, gauss, range } from "../core/rng";
 import { type BendParams, DEFAULT_BEND } from "../physics/bend";
 import { DEFAULT_LEAF, type LeafParams } from "../physics/leaves";
 import { type Crown, SkeletonBuilder, crownShell } from "../skeleton";
+import { CHERRY } from "../flowers/catalog";
+import { unitReach } from "../flowers/inflorescence";
+import type { FlowerSpec } from "../flowers/spec";
 import { isDark, mix } from "../core/color";
 import { type BarkName, type BarkSpec, barkLook, resolveBark } from "../render/bark";
 import { type Architecture, type CrownShape, type Frame, growScaffolds, sag, sowCrown, stemTones } from "./architecture";
@@ -44,6 +47,8 @@ export interface TreeOptions {
   leaf?: LeafSpec | LeafName;
   /** Fracción de puntas con flor, de 0 a 1. Un cerezo. */
   blossoms?: number;
+  /** El genoma de esas flores (flowers/spec.ts). Por omisión, la flor del cerezo (`CHERRY`). */
+  bloom?: FlowerSpec;
   /** Multiplica el grosor del tronco. */
   trunk?: number;
   /** Esbeltez: alto sobre diámetro del tronco (`H/D`). Un árbol de jardín, 25 a 45. */
@@ -165,6 +170,7 @@ export function tree(o: TreeOptions = {}): Species {
         pollen: o.colors?.pollen ?? p.pollen,
         leaf: resolveLeaf(o.leaf, "elliptic"),
         bark: o.colors?.stems ? undefined : bark,
+        blooms: o.blossoms ? [o.bloom ?? CHERRY] : undefined,
       };
     },
     grow(ctx: GrowContext): Grown {
@@ -217,7 +223,7 @@ export function tree(o: TreeOptions = {}): Species {
       const crownE: Crown = { x: center[0], y: center[1], z: cz, rx: ra, ry: (H - crownBase) / 2, rz };
       const fol = foliate(b, r, {
         size, foliage: o.foliage ?? 0.9, tones: 4, toneAt: crownTones(r, crownE, !!(o.autumn || o.needles)),
-        spec, blossoms: o.blossoms ?? 0, nearTip: o.clothed === true ? 60 : typeof o.clothed === "number" ? o.clothed : 32,
+        spec, blossoms: o.blossoms ?? 0, bloom: o.blossoms ? o.bloom ?? CHERRY : undefined, nearTip: o.clothed === true ? 60 : typeof o.clothed === "number" ? o.clothed : 32,
         tuft: spec.form === "needle" ? (o.tuft ?? 4) : 0,
         aim, center, divergence: ((o.phyllotaxis ?? 137.5) * Math.PI) / 180, height: H, base: [ctx.x, ctx.y], maxLeaves: 11000,
       });
@@ -484,6 +490,11 @@ interface FoliateOptions {
   tones: number;
   spec: LeafSpec;
   blossoms: number;
+  /**
+   * Las flores de las puntas con genoma (flowers/), el índice 0 de `look.blooms`: el cerezo. Sin
+   * esto, las flores de siempre (las bayas del arbusto).
+   */
+  bloom?: FlowerSpec;
   /** Solo nodos con a lo más tantos descendientes: hojas cerca de las puntas. */
   nearTip?: number;
   /** Agujas por nodo, en abanico (pinos). Sin esto, hojas sueltas. */
@@ -582,7 +593,11 @@ export function foliate(b: SkeletonBuilder, r: Rng, o: FoliateOptions): Foliage 
       add(range(r, 0.05, 0.25), phi0, 1);
       add(0.65 + gauss(r, 0.1), phi0 + 1.2 + gauss(r, 0.2), 0.9);
       add(0.65 + gauss(r, 0.1), phi0 + 3.3 + gauss(r, 0.2), 0.9);
-      if (o.blossoms > 0 && r() < o.blossoms) b.flower(i, o.size * range(r, 0.45, 0.65), 5, Math.floor(r() * 4), Math.min(1, birth + 0.08));
+      if (o.blossoms > 0 && r() < o.blossoms) {
+        const sz = o.size * range(r, 0.45, 0.65), born = Math.min(1, birth + 0.08);
+        if (o.bloom) b.bloom(i, 0, sz, born - 0.08, born, unitReach(o.bloom) * sz + 0.5, undefined, 5);
+        else b.flower(i, sz, 5, Math.floor(r() * 4), born);
+      }
       continue;
     }
     if (r() > o.foliage) continue;

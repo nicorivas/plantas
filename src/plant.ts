@@ -74,6 +74,11 @@ export interface PlantView {
    * las tardías (nacidas cerca de 1, en las puntas) quedaban a medio abrir o sin abrirse nunca.
    */
   opening: number;
+  /**
+   * El reloj de las flores (flowers/phenology.ts): el de las hojas mientras crece y, si la especie
+   * sigue floreciendo (`Species.bloomSpeed`), avanza después a esa velocidad.
+   */
+  bloom?: number;
   alpha: number;
   upAngle: number;
   /** Lo más atrás y lo más adelante de la planta en este cuadro (z de sus nodos). */
@@ -88,6 +93,14 @@ export interface PotView {
   hangFrom: [number, number] | null;
   /** Profundidad del eje del macetero (un cuerpo de revolución): px desde la pared. */
   z: number;
+}
+
+/**
+ * El reloj de las flores a los `elapsed` segundos de empezar a crecer: el de las hojas y, desde
+ * que terminaron de abrirse (1,4 de `growTime`), `speed` por segundo más.
+ */
+export function bloomAt(opening: number, elapsed: number, growTime: number, speed: number): number {
+  return speed > 0 ? opening + speed * Math.max(0, elapsed - growTime * 1.4) : opening;
 }
 
 /** Profundidad de la base de una planta que no dice la suya ni la trae su especie. */
@@ -227,6 +240,9 @@ export class Plant {
       fitClusters(C, leaves.geoms, (c) => { const k = C.node[c]; return freeRadius(sk.x[k], sk.y[k], sk.z[k], solids, wall) - 1.5; });
       for (let c = 0; c < C.count; c++) bend.setClearance(C.node[c], C.radius[c]);
     }
+    // una flor: su cabeza cabe en una esfera alrededor de su nodo, y el nodo la deja libre
+    const F = sk.flowers;
+    for (let i = 0; i < F.count; i++) bend.setClearance(F.node[i], F.reach[i]);
     for (let k = 0; k < this.pins.length; k++) {
       const c = need.get(this.pins[k]);
       if (c !== undefined && c > this.pinOff[k]) this.pinOff[k] = c;
@@ -237,6 +253,7 @@ export class Plant {
       sk, bend, leaves, look, palette: this.palette,
       progress: instant ? 1 : 0,
       opening: instant ? OPEN_END : 0,
+      bloom: instant ? OPEN_END : 0,
       alpha: this.ghost ? 0 : 1,
       upAngle: Math.atan2(this.up[1], this.up[0]),
       zRange: [0, 0],
@@ -321,6 +338,7 @@ export class Plant {
     const t = (time - this.startAt) / Math.max(1e-3, this.growTime);
     v.progress = this.growTime <= 0 ? 1 : clamp(1 - Math.pow(1 - clamp(t, 0, 1), 2.2), 0, 1);
     v.opening = openingAt(t, v.progress, this.growTime);
+    v.bloom = bloomAt(v.opening, time - this.startAt, this.growTime, this.species.bloomSpeed ?? 0);
     if (this.ghost) {
       this.ghost.alpha = Math.max(0, this.ghost.alpha - dt / 0.6);
       v.alpha = Math.min(1, v.alpha + dt / 0.6);
@@ -386,8 +404,8 @@ export class Plant {
     let m = 4;
     const L = v.leaves.set.length;
     for (let i = 0; i < L.length; i++) if (L[i] > m) m = L[i];
-    const F = v.sk.flowers.size;
-    for (let i = 0; i < F.length; i++) if (F[i] * 1.2 > m) m = F[i] * 1.2;
+    const F = v.sk.flowers.reach;
+    for (let i = 0; i < F.length; i++) if (F[i] + 2 > m) m = F[i] + 2;
     // un cactus es más ancho que su eje: su cuerpo y sus espinas (si no, se recorta en el borde de la ventana)
     const W = v.sk.body?.w;
     if (W) for (let i = 0; i < W.length; i++) if (W[i] + 10 > m) m = W[i] + 10;

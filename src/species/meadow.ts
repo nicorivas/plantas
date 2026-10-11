@@ -16,6 +16,8 @@ import { DEFAULT_LEAF, type LeafParams } from "../physics/leaves";
 import { SkeletonBuilder } from "../skeleton";
 import { LEAVES, type LeafSpec } from "../leaves/spec";
 import { elastica, varied } from "./elastica";
+import { meadowFlowers } from "../flowers/catalog";
+import { unitReach } from "../flowers/inflorescence";
 import { type ColorOverride, type GrowContext, type Grown, type Palette, type Pin, type Species, edgePoint } from "./types";
 
 export interface GrassOptions {
@@ -97,8 +99,18 @@ export interface FlowersOptions {
   density?: number;
   /** Radio de la flor. */
   size?: number;
-  /** Pétalos por flor. Sin valor, entre 5 y 7. 0 = solo el centro, como una baya. */
+  /**
+   * Pétalos por flor: con un valor, todas son la flor simple de siempre, de esos pétalos (0 = solo
+   * el centro, como una baya). Sin valor, un prado de formas distintas (`forms`).
+   */
   petals?: number;
+  /**
+   * Las formas de flor del prado (flowers/catalog.ts, `meadowFlowers`): "five" (cinco pétalos con
+   * brillo, botón de oro), "star" (estrella de seis tépalos), "cup" (copa escotada, geranio),
+   * "composite" (lígulas y disco, manzanilla), "bell" (campanita). Por omisión, todas, en manchas
+   * a lo largo del borde (como en un prado de verdad, no una flor de cada una).
+   */
+  forms?: MeadowForm[];
   /** Agrega pasto entre las flores. */
   grass?: boolean;
   /** Fondo de la franja en que crecen, en veces su alto. Por omisión, 0,5. 0 las deja en un plano. */
@@ -114,9 +126,31 @@ export interface FlowersOptions {
   leafMotion?: Partial<LeafParams>;
 }
 
+export type MeadowForm = "five" | "star" | "cup" | "composite" | "bell";
+const MEADOW_FORMS: MeadowForm[] = ["five", "star", "cup", "composite", "bell"];
+
+let reaches: number[] | null = null;
+/** Cuánto ocupa una flor de prado de tamaño 1, por forma (no depende del color). */
+function meadowReach(form: number): number {
+  reaches ??= meadowFlowers(["#ffffff"], "#ffffff").map(unitReach);
+  return reaches[form] ?? 1.2;
+}
+
+/**
+ * Manchas: un valor en [0, 1) que cambia despacio a lo largo del borde (la suma de dos senos de
+ * frecuencias que no se repiten) más un poco de azar: flores de una forma juntas y algunas sueltas
+ * entre ellas, como en un prado (van Muijden 2017: umbrales sobre una densidad de baja frecuencia).
+ */
+function patch(t: number, r: () => number): number {
+  const v = 0.5 + 0.3 * Math.sin(t * 2.1) + 0.2 * Math.sin(t * 5.7 + 1.3) + (r() - 0.5) * 0.35;
+  return Math.min(0.999, Math.max(0, v));
+}
+
 export function flowers(o: FlowersOptions = {}): Species {
   const H = o.height ?? 64;
   const size = o.size ?? 5;
+  const legacy = o.petals !== undefined;
+  const forms = (o.forms ?? MEADOW_FORMS).map((f) => MEADOW_FORMS.indexOf(f)).filter((k) => k >= 0);
   return {
     kind: "flowers",
     reach: H * 1.5 + 20,
@@ -130,6 +164,7 @@ export function flowers(o: FlowersOptions = {}): Species {
       leaf: LEAVES.strap as LeafSpec,
       // las varas, tubos; el pasto de entre las flores (tonos 1 a 3), cintas
       blades: o.grass ? 1 : undefined,
+      blooms: legacy ? undefined : meadowFlowers(o.colors?.flowers ?? p.flowers, o.colors?.pollen ?? p.pollen),
     }),
     grow(ctx: GrowContext): Grown {
       const r = ctx.rng;
@@ -157,7 +192,13 @@ export function flowers(o: FlowersOptions = {}): Species {
         if (nodes.length < 3) return;
         const tip = nodes[nodes.length - 1];
         const petals = o.petals ?? 5 + Math.floor(r() * 3);
-        b.flower(tip, size * range(r, 0.8, 1.3), petals, Math.floor(r() * 6), Math.min(1, birth0 + 0.6));
+        // la forma de esta vara: manchas a lo largo del borde (un ruido lento de t), con algo de mezcla
+        const form = legacy ? -1 : forms[Math.floor(patch(t * 5.3 + 0.37 * ((ctx.at * 97) % 1), r) * forms.length) % forms.length];
+        const put = (node: number, sz: number, born: number) => {
+          if (legacy) { b.flower(node, sz, petals, Math.floor(r() * 6), born); return; }
+          b.bloom(node, form, sz, born - 0.12, born, meadowReach(form) * sz + 0.5, undefined, 5);
+        };
+        put(tip, size * range(r, 0.8, 1.3), Math.min(1, birth0 + 0.6));
         // una o dos hojas en la mitad de abajo
         const k = Math.min(nodes.length - 2, 1 + Math.floor(r() * 2));
         const L = h * range(r, 0.22, 0.32);
@@ -167,7 +208,7 @@ export function flowers(o: FlowersOptions = {}): Species {
           const from = nodes[Math.floor(nodes.length * 0.55)];
           const side = r() < 0.5 ? -1 : 1;
           const sub = stalk(b, ctx, from, b.x(from), b.y(from), b.z(from), h * 0.35, elastica(3, { lean: 0.6, settle: 0.8, sag: 0.3, load: 0.8, lift: 0.5 }), psi + (side > 0 ? 0 : Math.PI) + gauss(r, 0.5), band.lo, 0.6, 0, birth0 + 0.35, lean);
-          if (sub.length) b.flower(sub[sub.length - 1], size * 0.8, petals, Math.floor(r() * 6), Math.min(1, birth0 + 0.7));
+          if (sub.length) put(sub[sub.length - 1], size * 0.8, Math.min(1, birth0 + 0.7));
         }
       });
       if (o.grass) {
