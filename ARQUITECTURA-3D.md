@@ -510,6 +510,14 @@ export const tulip = (o = {}) => flowering({ flower: TULIP, stems: [1, 3], heigh
 - **La flor de siempre** (`b.flower(node, size, petals, tone, birth)`) sigue andando: el motor la
   traduce a `simpleFlower(petals, look.flowers[tone], look.pollen)`, que abre rápido y no se marchita.
 
+- **Las de jardín** (f2-jardin: `flowers/garden.ts`, `species/garden.ts`). Una especie con variedades
+  es `gardenSpecies({ flower: { roja: GENOMA, blanca: … }, base: { …opciones de flowering() }, per, leaves })`:
+  devuelve una función que acepta `variety` y `scale` (todo más grande, para mirarla de cerca) y trae
+  `.varieties`. Una variedad de color sale de `recolor(genoma, nombre, (verticilo) => cambios)`.
+  Opciones que agregó la pista: `basalLean` en la mata (hojas basales erguidas: iris, tulipán) y `crowd`
+  en la inflorescencia (el ápice apretado de un racimo: dedalera, lupino). La mata nace tan lejos de la
+  pared como pide su cabeza (si no, `placeBloom` la achica). Las 17 se ven en `demo/jardin.html`.
+
 ### Cómo se dibuja
 
 | Qué | Cómo |

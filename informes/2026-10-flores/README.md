@@ -9,6 +9,7 @@ de maneras realistas, que se vean realistas y que haya mucha variedad.
   Workflow, con `args: { taller, repo }`).
 
 - `f1-motor/` y `f1-motor-revision/`: el motor de flores (plan, informe, capturas) y su revisión.
+- `f2-jardin/`: las 17 de jardín y de florista con sus variedades (plan, informe, capturas).
 - `fusion-motor.md`: la fusión de `f1-motor` en `main` y los worktrees de `f2-jardin` y
   `f3-silvestres`.
 
