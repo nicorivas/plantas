@@ -701,7 +701,8 @@ en el mismo enlace con `dist-tienda/plantas.js` adjunto.
 | `src/render/` | El dibujo en canvas, agrupado por color y grosor (ramas curvas de mitad a mitad de segmento), las paletas (con los tonos de hoja por nombre, `leafTone`) y `bark.ts` (la corteza) |
 | `src/core/` | Geometría y colisión (en 2D y contra prismas en 3D), cuaterniones (`quat.ts`), azar con semilla, ruido, rejilla espacial, color |
 | `src/species/phyllotaxis.ts` | Filotaxis, la inclinación de las hojas por especie y cómo se orienta cada una hacia la luz |
-| `demo/flota.html` | Una tarjeta que flota (`data-depth`) con un árbol que pasa por detrás, junto a una pegada a la pared |
+| `demo/flota.html` | Tarjetas que flotan (`data-depth`): una hiedra que trepa por la pared y pasa por detrás de una, un pothos cuyas guías cuelgan por detrás de otra y un árbol que crece por el hueco de la tercera, junto a una pegada a la pared que la hiedra rodea |
+| `demo/guias.html` | Enredaderas, pasto, flores y helechos en 3D: la hiedra que teje una tarjeta que flota, el pothos colgado, la pradera; `?solo=hiedra\|pothos\|pasto\|flores\|helecho` muestra una sola |
 | `test/` | Las pruebas (vitest) |
 | `demo/` | La página (demo y vivero), la landing de ejemplo (`tienda.html`), el laboratorio, el herbario y el uso mínimo |
 | `demo/gigante.html` | Un artículo largo con un árbol gigante (secuoya o fresno de montaña) que crece a su lado |

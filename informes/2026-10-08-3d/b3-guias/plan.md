@@ -31,3 +31,5 @@ Rama `b3-guias`, puerto 5363, sesión de navegador `b3-guias`.
 
 Toco con cuidado `garden.ts` (opción de sombras), `renderer3d.ts` (sombra bajo el sólido) y
 `light.ts` (intensidad), y digo cada edición en el informe.
+
+Estado (10-oct, 21:05): hecho todo lo de arriba; lo que se hizo, se decidió y se midió está en `informe.md`.

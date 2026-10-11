@@ -23,3 +23,5 @@ Cada agente agrega aquí su carpeta con su plan, su informe o su revisión.
   (qué no cumplía, qué se arregló, qué queda y qué tiene que saber la tanda B), `capturas/` y
   `medir/` (los scripts de las medidas: costo con scroll y penetración cuadro a cuadro, cobertura
   de la copa, luz por cuadrante, tubos dentro de sólidos).
+- `b3-guias/`: enredaderas, pasto, flores, helechos, lo que cae, sombras y viento (tanda B, pista
+  3): `plan.md`, `informe.md` y `capturas/`.

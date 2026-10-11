@@ -64,7 +64,7 @@ omisión (ramas + hojas + flores) dibuja cualquier especie que no sea un cuerpo.
 | `leaves.node, length, width, birth, age, maturity` | `leaf()` | La instancia de cada hoja; edad y madurez eligen su variante del atlas |
 | `leaves.tip, normal` (reposo) | `leafPose()` | La orientación de la hoja en 3D. Sin ella (NaN), la hoja queda en el plano de su planta, como en 2D: se ve de frente, con luz |
 | `crown` | Árbol y arbusto | Normales esféricas, oscurecer el interior, el sol a través de la copa (§2–§3). Sin copa se usa un elipsoide alrededor de las hojas con un fondo mínimo |
-| `flowers` | `flower()` | Instancias en el mismo atlas (una celda por color), de frente y algo hacia arriba |
+| `flowers` | `flower()` | Instancias en el mismo atlas (una celda por color), mirando hacia donde apunta su vara, llevada hacia quien mira; la corola es una taza (doblez 0,3 y curvatura 0,75), no un disco |
 | `body` + `look.body` | Cactus | **No hay dibujo 3D todavía**: la planta entera va al 2D (§5) |
 | `look.bark` | Árboles con corteza | La baldosa de corteza (`bark3d.ts`) y el ensanche del pie (`spec.flare`) |
 | `look.leaf` (el genoma) | `leaves/spec.ts` | El atlas y el aspecto 3D de omisión (`leafLook3D`) |
@@ -104,7 +104,10 @@ Lo que hay que saber del modelo (está repartido en `README.md` «En 3D: el mode
 4. **Hojas con orientación.** `const k = b.leaf(...)` y `b.leafPose(k, tip, normal)`, unitarios y
    perpendiculares, la normal desde el haz. Para elegirlos: `branchDir`, `aimLeaf`, `LEAF_ANGLES` y
    `DIVERGENCE` de `species/phyllotaxis.ts` (los usa `foliate` en `tree.ts`). Sin `leafPose`, la hoja
-   queda de frente en el plano de su planta.
+   queda de frente en el plano de su planta. La física la gira en la página (alrededor de z) hasta
+   que sus sondas salen de los sólidos; si ningún giro la saca (una hoja que nace detrás de una
+   tarjeta que flota inclinada hacia quien mira entra por la cara de atrás a cualquier giro), la
+   voltea en z, hacia la pared (`LeafModel.tuck`, b3-guias). Aun así, mejor no ponerla ahí.
 5. **Copa.** Si la especie es una masa (un arbusto, una mata densa), que llene `skeleton.crown`:
    de ahí salen las normales esféricas, el interior oscuro y el sol a través de la copa.
 6. **Aspecto.** `LeafLook3D` (abajo): hoy sale de tres rasgos del genoma; la tabla por genoma es
@@ -288,7 +291,9 @@ acepta su `finish` y pinta una textura sobre las mismas uv.
   escribe profundidad (`colorWrite: false`, `renderOrder −1`) y da sombra en la pared
   (`shadowSide: DoubleSide`, si no three dibuja la cara de atrás del plano y no se ve); lo que pasa
   por detrás pierde la prueba de profundidad y ahí se ve la tarjeta del DOM. Y uno en su cara de
-  adelante (`Tracked.front`) que recibe la sombra de las plantas.
+  adelante (`Tracked.front`) que recibe la sombra de las plantas. Una hoja que cae y se echa sobre
+  ella queda a lo sumo en esa cara (`FallingLeaves.land`): más adelante, su sombra caía sobre el texto
+  de la tarjeta, y el prisma se lo taparía. De frente y sin perspectiva, cambiar su z no la mueve.
 
 ## 7. Cómo se prueba
 
