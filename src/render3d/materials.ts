@@ -270,7 +270,11 @@ function patchLeaf(shader: WebGLProgramParametersWithUniforms, U: LeafUniforms, 
   shader.vertexShader = shader.vertexShader
     .replace("#include <common>", `#include <common>\n${LEAF_PARS}\nvec3 gPos;\n${depth ? "" : LEAF_VARYINGS + "uniform vec3 uCrownC; uniform vec3 uCrownR;"}`)
     .replace("#include <uv_vertex>", `#ifdef USE_MAP\n${uv}\n#endif`)
-    .replace("#include <begin_vertex>", depth ? "vec3 gNrm; leafPose(gPos, gNrm); vec3 transformed = gPos;" : "vec3 transformed = gPos;");
+    // en la sombra el grosor no se ve: las capas de adentro se juntan en un punto (sin área, sin
+    // fragmentos) y solo el haz da sombra
+    .replace("#include <begin_vertex>", depth ? "vec3 gNrm; leafPose(gPos, gNrm); if (position.z < 0.99) gPos = aBase.xyz; vec3 transformed = gPos;"
+      // una hoja de frente no muestra el canto: queda solo la capa que mira a quien mira
+      : "if (uThick > 0.0 && abs(aNorm.z) > 0.95 && position.z * sign(aNorm.z) < 0.99) gPos = aBase.xyz; vec3 transformed = gPos;");
   if (depth) return;
   shader.vertexShader = shader.vertexShader
     .replace("#include <beginnormal_vertex>", `vec3 objectNormal; leafPose(gPos, objectNormal);
