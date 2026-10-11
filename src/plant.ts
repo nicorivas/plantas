@@ -129,6 +129,11 @@ export class Plant {
   ghost: PlantView | null = null;
   bounds: Box = { x: 0, y: 0, w: 0, h: 0 };
   removed = false;
+  /**
+   * Cuánto está girada sobre su eje vertical (`pivot`), en radianes: solo en el dibujo 3D, como en
+   * un plato giratorio. Positivo, lo que miraba a quien mira se va a la derecha. La física no gira.
+   */
+  turn = 0;
   private side: Side;
   private up: [number, number];
   private pins: Int32Array = new Int32Array(0);
@@ -178,6 +183,14 @@ export class Plant {
   /** En qué punto del borde nace: en un macetero, al medio de la tierra. */
   private at() {
     return this.pot ? 0.5 : clamp(this.placement.at ?? 0.5, 0, 1);
+  }
+
+  /** El eje vertical de la planta, en x y z de página: el del macetero o el punto donde nace. */
+  pivot(): [number, number] | null {
+    const A = this.frame();
+    if (!A) return null;
+    const x = this.pot ? A.x + A.w / 2 : edgePoint(A, this.side, this.at(), 0)[0];
+    return [x, this.baseZ()];
   }
 
   potView(): PotView | null {

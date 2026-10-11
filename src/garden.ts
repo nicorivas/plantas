@@ -121,6 +121,7 @@ export class Garden {
   /** Lo que el renderizador 3D no debe desarmar: lo de las plantas vivas, se vean o no. */
   private keep = new Set<object>();
   private side: { el: Element; plant: Plant } | null = null;
+  private top: { el: Element; plant: Plant } | null = null;
   private opts: GardenOptions;
   private time = 0;
   private acc = 0;
@@ -188,6 +189,25 @@ export class Garden {
   sideView(el: Element | string | null, plant: Plant | null) {
     const e = typeof el === "string" ? document.querySelector(el) : el;
     this.side = e && plant ? { el: e, plant } : null;
+  }
+
+  /**
+   * Muestra la planta `plant` vista desde arriba dentro del elemento `el`, en lugar de su vista de
+   * frente (la pared arriba, quien mira abajo), a la escala de la página si cabe. Solo en 3D; `null`
+   * vuelve a la de frente.
+   */
+  topView(el: Element | string | null, plant: Plant | null) {
+    const e = typeof el === "string" ? document.querySelector(el) : el;
+    this.top = e && plant ? { el: e, plant } : null;
+  }
+
+  /**
+   * Gira la planta sobre su eje vertical, `angle` radianes (positivo: lo de adelante va a la
+   * derecha), como en un plato giratorio: solo el dibujo 3D, con su luz y su sombra; la física y
+   * el macetero no giran.
+   */
+  turn(plant: Plant, angle: number) {
+    plant.turn = angle;
   }
 
   /** Vuelve a crecer todas las plantas, con otra semilla si se da. */
@@ -398,18 +418,20 @@ export class Garden {
         warm.push({ view: p.view, ghost: null, pot: pv, d });
         continue;
       }
-      plants.push({ view: p.view, ghost: p.ghost, pot: pv });
+      plants.push({ view: p.view, ghost: p.ghost, pot: pv, turn: p.turn, pivot: p.turn ? p.pivot() : null });
     }
-    // la vista de costado, si su planta sigue viva y su elemento se ve
-    let side: { rect: { x: number; y: number; w: number; h: number }; plant: { view: PlantView; ghost: null; pot: PotView | null } } | undefined;
-    const S = this.side;
-    if (S && !S.plant.removed && S.plant.view && S.el.isConnected) {
+    // las vistas de costado y desde arriba, si su planta sigue viva y su elemento se ve
+    const inset = (S: { el: Element; plant: Plant } | null) => {
+      if (!S || S.plant.removed || !S.plant.view || !S.el.isConnected) return undefined;
       const r = S.el.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0) side = { rect: { x: r.left, y: r.top, w: r.width, h: r.height }, plant: { view: S.plant.view, ghost: null, pot: S.plant.potView() } };
-    }
+      if (r.width <= 0 || r.height <= 0) return undefined;
+      const p = S.plant;
+      return { rect: { x: r.left, y: r.top, w: r.width, h: r.height }, plant: { view: p.view!, ghost: null, pot: p.potView(), turn: p.turn, pivot: p.pivot() } };
+    };
     R.draw({
       scrollX: W.scrollX, scrollY: W.scrollY, solids: W.solids, plants, falling: this.falling,
-      palette: this.palette, time: this.time, style: this.style, keep, warm: warm.sort((a, b) => a.d - b.d), side,
+      palette: this.palette, time: this.time, style: this.style, keep, warm: warm.sort((a, b) => a.d - b.d),
+      side: inset(this.side), top: inset(this.top),
     });
   }
 

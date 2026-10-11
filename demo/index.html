@@ -142,6 +142,11 @@
   .vivero.ancha .escaparate { position: static; }
   .ficha { display: grid; gap: 4px; }
   /* bajo la vitrina: el nombre y, al lado, la planta vista de costado (la pared a la izquierda, la mesa abajo) */
+  /* la planta desde arriba: en la vitrina, sobre la mesa, en lugar de la vista de frente */
+  .vista-arriba { position: absolute; left: 0; right: 0; top: 0; bottom: 34px; pointer-events: none; border-top: 3px solid var(--linea); }
+  .vista-arriba span { position: absolute; left: 10px; top: 8px; font: 10px/1 var(--mono); color: var(--tenue); }
+  .vitrina.desde-arriba .regla { visibility: hidden; }
+  .vista-botones { display: contents; }
   .bajo { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: start; }
   .costado {
     position: relative; width: 168px; height: 168px; background: var(--tarjeta);
@@ -335,6 +340,7 @@
           <div class="viga" id="viga" data-solid hidden></div>
           <div class="regla" id="regla" data-solid hidden></div>
           <div class="mesa" id="mesa" data-solid></div>
+          <div class="vista-arriba" id="vista-arriba" hidden><span>desde arriba · la pared arriba, tú abajo</span></div>
         </div>
         <div class="bajo">
           <div class="ficha">
@@ -346,6 +352,12 @@
         <div class="acciones-v">
           <button class="boton" id="otra" type="button">Otra</button>
           <button class="boton" id="colgar" type="button" aria-pressed="false">Colgar</button>
+          <span class="vista-botones" id="vista-botones">
+            <button class="boton" id="girar-izq" type="button" title="Girar la planta 45° sobre su eje: lo de adelante va a la izquierda">↶ Girar</button>
+            <button class="boton" id="girar-der" type="button" title="Girar la planta 45° sobre su eje: lo de adelante va a la derecha">Girar ↷</button>
+            <button class="boton" id="arriba" type="button" aria-pressed="false" title="Ver la planta desde arriba">Desde arriba</button>
+            <button class="boton" id="de-frente" type="button" title="Volver a verla de frente, sin girar">De frente</button>
+          </span>
         </div>
         <div class="terminaciones" id="variedades" role="group" aria-label="Variedad" hidden></div>
         <div class="terminaciones" id="tamanos" role="group" aria-label="Tamaño" hidden></div>
@@ -891,6 +903,36 @@
     const en3D = g.stats().renderer === "3d";
     $("costado").style.display = en3D ? "" : "none";
     g.sideView($("costado"), en3D ? sembradas.get(el) ?? null : null);
+    escaparate = el;
+    aplicarVista();
+  }
+
+  /* ── girarla y verla desde arriba (solo en 3D: el dibujo gira, la física no) ── */
+  const vista = { giro: 0, destino: 0, arriba: false, raf: 0 };
+  let escaparate = null;
+  function aplicarVista() {
+    const en3D = g.stats().renderer === "3d", p = escaparate && sembradas.get(escaparate);
+    $("vista-botones").style.display = en3D ? "" : "none";
+    if (p) g.turn(p, en3D ? vista.giro : 0);
+    const arriba = en3D && vista.arriba && !!p;
+    $("vista-arriba").hidden = !arriba;
+    $("vitrina").classList.toggle("desde-arriba", arriba);
+    g.topView(arriba ? $("vista-arriba") : null, arriba ? p : null);
+    $("arriba").setAttribute("aria-pressed", String(vista.arriba));
+  }
+  /** Lleva el giro a `destino`, en 0,6 s (de golpe si el sistema pide menos movimiento). */
+  function girarA(destino) {
+    vista.destino = destino;
+    cancelAnimationFrame(vista.raf);
+    const a0 = vista.giro, t0 = performance.now();
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { vista.giro = destino; aplicarVista(); return; }
+    const paso = (t) => {
+      const u = Math.min(1, (t - t0) / 600), e = u < 0.5 ? 2 * u * u : 1 - (2 - 2 * u) ** 2 / 2;
+      vista.giro = a0 + (destino - a0) * e;
+      aplicarVista();
+      if (u < 1) vista.raf = requestAnimationFrame(paso);
+    };
+    vista.raf = requestAnimationFrame(paso);
   }
   function resembrarTodo() {
     resembrarEscaparate();
@@ -993,6 +1035,11 @@
     }, 300);
   });
   $("colgar").addEventListener("click", () => { estado.colgar = !estado.colgar; guardar(); pintarEstado(); resembrarEscaparate(); });
+  $("girar-izq").addEventListener("click", () => girarA(vista.destino - Math.PI / 4));
+  $("girar-der").addEventListener("click", () => girarA(vista.destino + Math.PI / 4));
+  $("arriba").addEventListener("click", () => { vista.arriba = !vista.arriba; aplicarVista(); });
+  // de frente: sin girar (por el camino más corto) y no desde arriba
+  $("de-frente").addEventListener("click", () => { vista.arriba = false; aplicarVista(); girarA(Math.round(vista.destino / (2 * Math.PI)) * 2 * Math.PI); });
   $("copiar").addEventListener("click", async (e) => {
     const texto = $("codigo").textContent;
     try { await navigator.clipboard.writeText(texto); e.target.textContent = "Copiado"; }

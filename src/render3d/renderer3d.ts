@@ -41,6 +41,15 @@ export interface PlantFrame {
   view: PlantView;
   ghost: PlantView | null;
   pot: PotView | null;
+  /** Girada sobre su eje vertical (`Plant.turn`, radianes), alrededor de `pivot` (x, z de página). */
+  turn?: number;
+  pivot?: [number, number] | null;
+}
+
+/** Una planta dibujada en un rectángulo de la ventana (px), vista desde otro lado. */
+export interface Inset {
+  rect: { x: number; y: number; w: number; h: number };
+  plant: PlantFrame;
 }
 
 export interface Frame {
@@ -69,7 +78,25 @@ export interface Frame {
    * Una planta vista de costado (la pared a la izquierda, quien mira a la derecha), dibujada dentro
    * de `rect` (px de la ventana) y escalada para caber: así se ve su fondo, que de frente no se ve.
    */
-  side?: { rect: { x: number; y: number; w: number; h: number }; plant: PlantFrame };
+  side?: Inset;
+  /**
+   * Una planta vista desde arriba (la pared arriba, quien mira abajo), dibujada en `rect` en lugar
+   * de su vista de frente, a la escala de la página si cabe.
+   */
+  top?: Inset;
+}
+
+const M1 = new Matrix4(), M2 = new Matrix4();
+
+/** Gira un objeto `turn` radianes sobre el eje vertical que pasa por (px, ·, pz); 0 lo deja como estaba. */
+function setTurn(o: Object3D, turn: number, pivot: readonly [number, number] | null | undefined) {
+  if (!turn || !pivot) {
+    if (!o.matrixAutoUpdate) { o.matrix.identity(); o.matrixAutoUpdate = true; o.matrixWorldNeedsUpdate = true; }
+    return;
+  }
+  o.matrixAutoUpdate = false;
+  o.matrix.makeTranslation(pivot[0], 0, pivot[1]).multiply(M1.makeRotationY(turn)).multiply(M2.makeTranslation(-pivot[0], 0, -pivot[1]));
+  o.matrixWorldNeedsUpdate = true;
 }
 
 export interface Renderer3DOptions {
@@ -115,7 +142,7 @@ export class Renderer3D {
   /** Todo lo de la página: escala y = −1. */
   readonly root = new Group();
   readonly camera = new OrthographicCamera(-1, 1, 1, -1, 1, 4000);
-  /** La de la vista de costado (`Frame.side`). */
+  /** La de las vistas de costado y desde arriba (`Frame.side`, `Frame.top`). */
   private sideCam = new OrthographicCamera(-1, 1, 1, -1, 1, 4000);
   private sun = new DirectionalLight(0xffffff, 2);
   private hemi = new HemisphereLight(0xffffff, 0x808080, 1);
@@ -257,7 +284,7 @@ export class Renderer3D {
         const e = this.plantEntry(v);
         if (!e) { if (v === pf.view) fallback.push(pf); continue; }
         used.add(v.sk);
-        for (const p of e.parts) { p.object.visible = true; p.update(v, frame); }
+        for (const p of e.parts) { p.object.visible = true; p.update(v, frame); setTurn(p.object, pf.turn ?? 0, pf.pivot); }
         zMax = Math.max(zMax, v.zRange[1]);
       }
       if (pf.pot) this.potPart(pf.pot, f.palette);
@@ -269,6 +296,12 @@ export class Renderer3D {
     }
     // las macetas que no se vieron este cuadro se esconden
     for (const e of this.pots.values()) if (e.idle++ > 0) e.part.object.visible = false;
+    // la planta que se ve desde arriba no se ve de frente (ni da sombra en la pared)
+    const topHidden: Object3D[] = [];
+    if (f.top) {
+      const e = this.plants.get(f.top.plant.view.sk), pv = f.top.plant.pot, pot = pv ? this.pots.get(pv.geom) : undefined;
+      for (const o of [...(e?.parts.map((p) => p.object) ?? []), ...(pot ? [pot.part.object] : [])]) if (o.visible) { o.visible = false; topHidden.push(o); }
+    }
     this.fallingLeaves(f.falling, f.palette);
     this.floatingCards(f.solids);
     this.solidMask(f.solids, shadowBelow(f.plants, f.solids, this.light!.toShadow, f.falling));
@@ -278,35 +311,43 @@ export class Renderer3D {
     R.render(this.scene, cam);
     g?.end();
     this.info0 = { calls: R.info.render.calls, triangles: R.info.render.triangles, gpuMs: g?.last ?? -1, fallback: fallback.length };
-    if (f.side) this.drawSide(f.side);
+    for (const o of topHidden) o.visible = true;
+    if (f.side) this.drawInset(f.side, "side");
+    if (f.top) this.drawInset(f.top, "top");
     this.drawFallback(fallback, f);
     this.collect(f.keep);
     if (f.warm?.length && performance.now() - t0 < WARM_UNDER) this.warmOne(f.warm, f.palette);
   }
 
   /**
-   * La vista de costado: la cámara mira desde la izquierda de la planta (hacia +x), con +z hacia la
-   * derecha, ceñida a la planta y su macetero (de la pared a lo más adelante) y solo a lo que hay
-   * en su franja de x. Se dibuja nada más que la planta y su macetero, sin la pared ni las sombras
-   * sobre ella, dentro del rectángulo, que se limpia antes (deja ver el fondo del elemento).
+   * Una planta vista desde otro lado, dentro de un rectángulo de la ventana, que se limpia antes
+   * (deja ver el fondo del elemento). Solo la planta y su macetero, sin la pared ni las sombras
+   * sobre ella, y con la luz de la escena (el sol, llevado al espacio de esta cámara: los
+   * materiales lo leen ahí). `side`: desde la izquierda (hacia +x), con +z a la derecha, ceñida a la
+   * planta de la pared a lo más adelante. `top`: desde arriba, la pared arriba y quien mira abajo,
+   * con el eje de la planta al centro y a la escala de la página si cabe.
    */
-  private drawSide(s: NonNullable<Frame["side"]>) {
+  private drawInset(s: Inset, mode: "side" | "top") {
     const R = this.renderer, { rect, plant } = s, W = this.w, H = this.h;
     if (rect.w < 8 || rect.h < 8 || rect.x + rect.w <= 0 || rect.y + rect.h <= 0 || rect.x >= W || rect.y >= H) return;
     const e = this.plants.get(plant.view.sk);
     if (!e) return;
-    const b = plant.view.bend;
-    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z1 = 0;
+    // la planta como se dibuja: girada sobre su eje si está girada
+    const b = plant.view.bend, T = plant.turn ?? 0, P = plant.pivot ?? [0, 0];
+    const c = Math.cos(T), sn = Math.sin(T);
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = 0;
     for (let i = 0; i < b.n; i++) {
-      x0 = Math.min(x0, b.x[i]); x1 = Math.max(x1, b.x[i]);
+      const dx = b.x[i] - P[0], dz = b.z[i] - P[1];
+      const x = P[0] + dx * c + dz * sn, z = P[1] - dx * sn + dz * c;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x);
       y0 = Math.min(y0, b.y[i]); y1 = Math.max(y1, b.y[i]);
-      z1 = Math.max(z1, b.z[i]);
+      z0 = Math.min(z0, z); z1 = Math.max(z1, z);
     }
     const pv = plant.pot, pot = pv ? this.pots.get(pv.geom) : undefined;
     if (pv) {
       x0 = Math.min(x0, pv.box.x); x1 = Math.max(x1, pv.box.x + pv.box.w);
       y0 = Math.min(y0, pv.box.y); y1 = Math.max(y1, pv.box.y + pv.box.h + 4);
-      z1 = Math.max(z1, pv.z + pv.box.w / 2);
+      z0 = Math.min(z0, pv.z - pv.box.w / 2); z1 = Math.max(z1, pv.z + pv.box.w / 2);
     }
     if (!Number.isFinite(x0)) return;
     // margen: las hojas pasan de sus nodos lo que mide la más larga
@@ -314,23 +355,40 @@ export class Renderer3D {
     let leaf = 0;
     for (let i = 0; i < Ls.count; i++) leaf = Math.max(leaf, Ls.length[i]);
     const pad = Math.max(8, leaf * 0.9, (y1 - y0) * 0.04);
-    const zs = z1 + 2 * pad, ys = y1 - y0 + 2 * pad;
-    const k = Math.min(rect.w / zs, rect.h / ys), hw = rect.w / (2 * k), hh = rect.h / (2 * k);
     const cam = this.sideCam;
-    // la pared en el borde izquierdo y la base en el de abajo
-    const cz = -pad * 0.5 + hw, cy = -(y1 + pad) + hh, from = x0 - pad - 20;
+    let hw: number, hh: number;
+    if (mode === "side") {
+      const k = Math.min(rect.w / (z1 + 2 * pad), rect.h / (y1 - y0 + 2 * pad));
+      hw = rect.w / (2 * k); hh = rect.h / (2 * k);
+      // la pared en el borde izquierdo y la base en el de abajo
+      const cz = -pad * 0.5 + hw, cy = -(y1 + pad) + hh, from = x0 - pad - 20;
+      cam.near = 1; cam.far = x1 - x0 + 2 * pad + 40;
+      cam.position.set(from, cy, cz);
+      cam.up.set(0, 1, 0);
+      cam.lookAt(from + 1, cy, cz);
+    } else {
+      // el eje al centro; a la escala de la página, salvo que no quepa
+      const ax = Math.max(P[0] - x0, x1 - P[0]) + pad, az = Math.max(P[1] - z0, z1 - P[1]) + pad;
+      const k = Math.min(1, rect.w / (2 * ax), rect.h / (2 * az));
+      hw = rect.w / (2 * k); hh = rect.h / (2 * k);
+      const top = -(y0 - pad) + 20;
+      cam.near = 1; cam.far = y1 - y0 + 2 * pad + 40;
+      cam.position.set(P[0], top, P[1]);
+      cam.up.set(0, 0, -1);
+      cam.lookAt(P[0], top - 1, P[1]);
+    }
     cam.left = -hw; cam.right = hw; cam.top = hh; cam.bottom = -hh;
-    cam.near = 1; cam.far = x1 - x0 + 2 * pad + 40;
-    cam.position.set(from, cy, cz);
-    cam.up.set(0, 1, 0);
-    cam.lookAt(from + 1, cy, cz);
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
     // solo la planta y su macetero
     const keep = new Set<Object3D>(e.parts.map((p) => p.object));
     if (pot) keep.add(pot.part.object);
-    const hidden: Object3D[] = [];
-    for (const o of this.root.children) if (o.visible && !keep.has(o)) { o.visible = false; hidden.push(o); }
+    const hidden: Object3D[] = [], shown: Object3D[] = [];
+    for (const o of this.root.children) {
+      if (keep.has(o)) { if (!o.visible) { o.visible = true; shown.push(o); } } else if (o.visible) { o.visible = false; hidden.push(o); }
+    }
+    const sun = SUN_DIR.value.clone();
+    SUN_DIR.value.transformDirection(cam.matrixWorldInverse);
     const auto = R.shadowMap.autoUpdate;
     R.shadowMap.autoUpdate = false;
     R.setScissorTest(true);
@@ -340,7 +398,9 @@ export class Renderer3D {
     R.setScissorTest(false);
     R.setViewport(0, 0, W, H);
     R.shadowMap.autoUpdate = auto;
+    SUN_DIR.value.copy(sun);
     for (const o of hidden) o.visible = true;
+    for (const o of shown) o.visible = false;
   }
 
   /**

@@ -215,3 +215,26 @@ Costo, alternando antes y ahora tres veces con el laptop a carga ~4, en mediana 
 
 `capturas/vivero-de-pie-y-de-costado.jpg`: diez plantas en la vitrina, cada una con su recuadro de
 costado. `capturas/vivero-telefono-y-latte.jpg`: a 390 px y en latte.
+
+## Girarla y verla desde arriba (Nico, el mismo día)
+
+«Puedes agregar botones en el vivero para rotar el mismo árbol sobre su eje vertical, y también
+para verlo desde arriba?»
+
+- **Girar** (`Garden.turn`): el dibujo 3D de la planta gira alrededor del eje de su macetero, o del
+  punto donde nace, con una matriz por objeto. La luz y la sombra son las de la escena, como en un
+  plato giratorio. La física no gira (la penetración se sigue midiendo sin girar y da 0) y el
+  macetero tampoco, porque es de revolución y su boca está inclinada hacia quien mira. En el
+  vivero gira de a 45°, en 0,6 s.
+- **Desde arriba** (`Garden.topView`): una cámara que mira hacia abajo dibuja la planta en la
+  vitrina, sobre la mesa, en lugar de la vista de frente. La pared queda arriba y quien mira, abajo.
+  Usa la escala de la página si cabe y esconde la regla.
+- Las dos vistas (de costado y desde arriba) llevan el sol de la escena al espacio de su cámara:
+  los materiales leen la dirección del sol en el espacio de la vista, que para la cámara de frente
+  es el del mundo.
+
+Probado con la Monstera a 0°, 45° y 90° y desde arriba, el roble de 3 m girado y desde arriba (una
+copa redonda con las ramas saliendo del centro) y el pothos colgado desde arriba (un aro de guías).
+Penetración 0, sin errores, sin scroll lateral a 390 px. Con `?renderer=2d` los botones y el
+recuadro de costado se esconden.
+`capturas/monstera-girada-y-desde-arriba.jpg` y `capturas/roble-y-pothos-desde-arriba.jpg`.

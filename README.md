@@ -529,6 +529,8 @@ new Garden({
 | `stats()` | Plantas, nodos, hojas, hojas cayendo y apoyadas, y milisegundos por cuadro |
 | `penetration()` | Cuánto se mete cada cosa en los sólidos (en 3D, en el prisma de cada uno), ahora. Debería dar cero |
 | `sideView(elemento, planta)` | Dibuja `planta` vista de costado dentro de `elemento` (la pared a la izquierda, quien mira a la derecha), escalada para caber: de frente no se ve su fondo. Solo en 3D; `null` la quita |
+| `topView(elemento, planta)` | Dibuja `planta` vista desde arriba dentro de `elemento`, en lugar de su vista de frente (la pared arriba, quien mira abajo), a la escala de la página si cabe. Solo en 3D; `null` vuelve a la de frente |
+| `turn(planta, ángulo)` | Gira la planta sobre su eje vertical (el de su macetero o el de su base), en radianes; positivo, lo de adelante va a la derecha. Como un plato giratorio: gira el dibujo 3D, con su luz y su sombra; la física y el macetero no |
 | `destroy()` | Quita el lienzo y los oyentes |
 
 Con `prefers-reduced-motion` el viento baja a un tercio, nada cae y las plantas aparecen
@@ -810,7 +812,10 @@ roble de 6 m pesa: el vivero con él, con scroll y el laptop cargado, da 4,4 / 9
 mesa (`z: "free"`), no con el macetero contra el fondo, y bajo ella un recuadro la muestra de
 costado (`sideView`): la pared a la izquierda, quien mira a la derecha. Lo pidió Nico: «me da la
 sensación de que el vivero sigue imponiendo árboles y plantas en un plano». Diagnóstico y medidas,
-en `informes/2026-10-11-arboles/diagnostico.md`.
+en `informes/2026-10-11-arboles/diagnostico.md`. Los botones «↶ Girar» y «Girar ↷» giran la
+planta 45° sobre su eje (`turn`, animado en 0,6 s; con la luz y la sombra de la escena, como en un
+plato giratorio), «Desde arriba» la muestra en la vitrina vista desde arriba (`topView`, sin la
+regla) y «De frente» vuelve. En 2D no aparecen.
 
 Hasta donde dicen los informes, la página publicada es anterior al 3D y a las flores: no se volvió a publicar. Para volver a publicarla: `npm
 run sitio`, y publicar `dist-sitio/sitio.html` en el mismo enlace con `dist-sitio/plantas.js`,
@@ -846,7 +851,7 @@ volver a publicarla: `npm run tienda`, y publicar `dist-tienda/tienda.html` en e
 
 | Archivo | Qué es |
 |---|---|
-| `src/garden.ts` | El jardín: lienzo, bucle, puntero, viento, API pública (`plant`, `remove`, `regrow`, `shake`, `shed`, `gust`, `clearFalling`, `stats`, `penetration`, `sideView`) |
+| `src/garden.ts` | El jardín: lienzo, bucle, puntero, viento, API pública (`plant`, `remove`, `regrow`, `shake`, `shed`, `gust`, `clearFalling`, `stats`, `penetration`, `sideView`, `topView`, `turn`) |
 | `src/plant.ts` | Una planta viva: ancla, crecimiento, firma del layout, paso de física |
 | `src/dom.ts` | El DOM como cajas: elementos sólidos, letras por caja de tinta, scroll |
 | `src/skeleton.ts` | El esqueleto que producen las especies, y la regla de Leonardo |
