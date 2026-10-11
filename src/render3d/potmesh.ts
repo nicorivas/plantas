@@ -6,7 +6,7 @@
  */
 
 import {
-  BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, DoubleSide, Group, LineBasicMaterial, LineSegments, Mesh,
+  BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, DoubleSide, Group, LineBasicMaterial, LineLoop, LineSegments, Mesh,
   MeshLambertMaterial, SRGBColorSpace, type Material, type Texture,
 } from "three";
 import type { PotView } from "../plant";
@@ -85,13 +85,33 @@ function glassMaterial(tint: string) {
         vec3 hv = normalize(uSun + vec3(0.0, 0.0, 1.0));
         float sp = pow(max(dot(normal, hv), 0.0), 60.0) * 0.9;
         outgoingLight += sp;
-        diffuseColor.a = clamp(0.07 + 0.55 * pow(edge, 3.0) + sp, 0.0, 0.9);
+        // las dos caras se suman: 0,04 cada una (con 0,07 la esfera se veía lechosa en latte)
+        diffuseColor.a = clamp(0.04 + 0.55 * pow(edge, 3.0) + sp, 0.0, 0.9);
       }
       #include <opaque_fragment>`);
   };
   const key = m.customProgramCacheKey.bind(m);
   m.customProgramCacheKey = () => key() + "|vidrio";
   return m;
+}
+
+/**
+ * El labio de la abertura de la esfera de vidrio. La boca de la esfera no se deforma (`mouthTilt`
+ * da 0) y de frente el aro se ve de canto: sin esto la esfera se lee cerrada. Como el 2D, un aro
+ * visto un poco desde arriba (la elipse de 0,22 del radio), en el borde de la abertura.
+ */
+function globeLip(R: number, color: string) {
+  const open = 0.55, cy = -0.1 * R, oy = cy - R * Math.sqrt(1 - open * open), r = R * open, n = 40;
+  const P = new Float32Array(n * 3);
+  for (let j = 0; j < n; j++) {
+    const a = (j / n) * Math.PI * 2, z = r * Math.sin(a);
+    P.set([r * Math.cos(a), oy + 0.22 * z, z], j * 3);
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute("position", new BufferAttribute(P, 3));
+  const l = new LineLoop(geo, new LineBasicMaterial({ color, transparent: true, opacity: 0.75, depthWrite: false }));
+  l.frustumCulled = false; l.renderOrder = 3;
+  return l;
 }
 
 /** Pinta la piel y la tierra de un macetero en un lienzo (en el navegador). */
@@ -159,6 +179,7 @@ export class PotMesh implements PotPart {
       const o = meshOf(shell, gm, false);
       o.renderOrder = 2;
       this.object.add(o);
+      if (g.mouth === "globe") this.object.add(globeLip(s.width / 2, c.body));
     }
     const B = potBase(g, c);
     if (B.saucer) this.object.add(meshOf(lathe(B.saucer, 40, rgb, L ? { W: s.width, L } : undefined), mat));
@@ -186,9 +207,9 @@ export class PotMesh implements PotPart {
   }
   dispose() {
     this.object.traverse((o) => {
-      if (!(o instanceof Mesh) && !(o instanceof LineSegments)) return;
+      if (!(o instanceof Mesh) && !(o instanceof LineSegments) && !(o instanceof LineLoop)) return;
       o.geometry.dispose();
-      if (o instanceof LineSegments) (o.material as Material).dispose();
+      if (!(o instanceof Mesh)) (o.material as Material).dispose();
     });
     for (const m of this.mats) m.dispose();
     this.tex?.dispose();
