@@ -58,13 +58,13 @@ export const POPPY: FlowerSpec = {
  * lóbulos lineales y el estilo blanco que asoma con sus 3 estigmas. Azul profundo.
  */
 export const BELLFLOWER: FlowerSpec = {
-  name: "campanula", face: "down", open: 0.12, last: 0.55, wilt: 0.15, fate: "wither",
+  name: "campanula", face: "down", droop: 0.85, open: 0.12, last: 0.55, wilt: 0.15, fate: "wither",
   whorls: [
     sepals(5, { length: 0.32, radius: 0.08, angle: [0.25, 0.75, 0.3], petal: { aspect: 0.12, widest: 0.3, claw: 0.8, tip: 1, cup: 0, curl: 0.3, thickness: 0.03, translucency: 0.3 } }),
     {
-      organ: "petal", count: 5, length: 1, radius: 0.16, height: 0.02, angle: [0.03, 0.32, 0.25], fuse: 0.66, budCurl: 0.9, budLength: 0.6,
+      organ: "petal", count: 5, length: 1, radius: 0.15, height: 0.02, angle: [0.03, 0.24, 0.25], fuse: 0.72, budCurl: 0.9, budLength: 0.6,
       color: pair("#988ed0", "#546cd2"),
-      petal: { aspect: 0.62, widest: 0.42, claw: 1, tip: 0.55, cup: 0.15, curl: 0.55, reflex: 0.55, thickness: 0.014, finish: "powder", translucency: 0.7, pigment: 0.5,
+      petal: { aspect: 0.62, widest: 0.42, claw: 1, tip: 0.55, cup: 0.15, curl: 0.4, reflex: 0.5, thickness: 0.014, finish: "powder", translucency: 0.7, pigment: 0.5,
         pattern: { veins: 3, veinDark: 0.12 } },
     },
     pistil({ length: 0.82, radius: 0, color: pair("#d9d4ea", "#e6e4f0"), petal: { aspect: 0.07, widest: 0.5, claw: 1, tip: 0, cup: 0, curl: 0, reflex: 0, thickness: 0.03, translucency: 0.2, pattern: { tip: pair("#e8e4f3", "#f2f0f7"), tipFrom: 0.8 } } }),
@@ -99,7 +99,7 @@ export const DAISY: FlowerSpec = {
  * halo blanco. Abren de abajo hacia arriba en un racimo que mira hacia un lado.
  */
 export const FOXGLOVE: FlowerSpec = {
-  name: "dedalera", face: "down", open: 0.1, last: 0.4, wilt: 0.12, fate: "drop",
+  name: "dedalera", face: "down", droop: 0.6, open: 0.1, last: 0.4, wilt: 0.12, fate: "drop",
   whorls: [
     sepals(5, { length: 0.22, radius: 0.08, angle: [0.3, 0.6, 0.2], petal: { aspect: 0.3, widest: 0.4, claw: 0.7, tip: 0.8, cup: 0.3, curl: 0.1, thickness: 0.03, translucency: 0.3 } }),
     {
