@@ -119,3 +119,34 @@ Lo que falta para pasarlo a todas: las medidas reales de cada especie (alto, hoj
 decisión sobre las flores (a escala, un tulipán de 40 cm mide 80 px y su flor ~10 px: en la
 vitrina se ven chicas, que es lo real) y sobre los catálogos (las celdas no pueden mostrar un
 roble a la misma escala que un tulipán).
+
+# El vivero, todavía en un plano (11-oct, tarde)
+
+Nico: «Me da la sensación de que el vivero sigue imponiendo árboles y plantas en un plano, se
+ajustó también?». No: el arreglo de la mañana fue solo del generador de árboles y del arbusto.
+`test/zz-fondo.test.ts` (FONDO=<carpeta>) hace crecer cada planta del vivero con el pie donde lo
+pone el vivero y con el pie lejos de la pared (z 400), y mide nodos y puntas de hoja respecto del pie.
+
+| | σz/σx en el vivero | adelante/atrás en el vivero | lejos de la pared: σz/σx, adelante/atrás | hojas: \|tz\|/\|tx\| |
+|---|---|---|---|---|
+| Roble (sin macetero) | 0,90 | 1,0 | 0,90; 1,0 | 0,83 |
+| Monstera | 0,47 | 2,3 | 0,65; 1,4 | 0,46 |
+| Monstera 85 cm a escala | 0,52 | 1,6 | 0,71; 1,0 | 0,57 |
+| Areca | 0,42 | 4,8 | 0,53; 2,1 | 0,98 |
+| Kentia | 0,58 | 2,9 | 0,78; 1,3 | 1,01 |
+| Olivo (en macetero) | 1,07 | 34 | 0,87; 1,0 | 1,00 |
+| Calathea, Alocasia, Anthurium | 0,26 a 0,41 | 1,2 a 2,4 | 0,33 a 0,47 | 0,26 a 0,56 |
+| Strelitzia | 0,11 | 2,5 | 0,12; 2,2 | 0,28 |
+
+Tres causas:
+1. **El macetero, contra la pared.** `Plant.baseZ()`: con macetero, el pie queda a medio ancho del
+   macetero de la pared (26 a 66 px), aunque la planta abra 100 o 190 px de costado. Lo que crecería
+   hacia atrás se gira hacia el costado (`fitAzimuth`) o hacia adelante. El olivo en macetero vuelve
+   a ser el abanico de antes: su copa entera queda delante del tronco.
+2. **Las de follaje son más planas por diseño, aun lejos de la pared.** La mata se reparte en una
+   elipse de fondo 0,8 del ancho (`crowns`), y las láminas se giran hacia una luz que viene de
+   adelante (`towardLight`, z 1) y hacia quien mira (`faceViewer`): las hojas apuntan de costado 2
+   a 4 veces más que en profundidad. La Strelitzia y la orquídea son abanicos puestos de frente a
+   propósito.
+3. **La cámara**, ortográfica y de frente: aun una planta redonda muestra su fondo solo por lo que
+   tapa, la luz y la sombra. En el vivero no hay cómo verla de costado.
