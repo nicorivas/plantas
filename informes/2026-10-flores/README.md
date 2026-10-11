@@ -8,4 +8,8 @@ de maneras realistas, que se vean realistas y que haya mucha variedad.
 - `workflow.js`: el script del workflow que la corre (se lanza pegándolo en la herramienta
   Workflow, con `args: { taller, repo }`).
 
+- `f1-motor/` y `f1-motor-revision/`: el motor de flores (plan, informe, capturas) y su revisión.
+- `fusion-motor.md`: la fusión de `f1-motor` en `main` y los worktrees de `f2-jardin` y
+  `f3-silvestres`.
+
 Cada agente agrega aquí su carpeta o su nota (fusiones, integración, revisión final).
