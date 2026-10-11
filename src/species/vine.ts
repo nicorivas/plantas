@@ -166,7 +166,11 @@ export function vine(o: VineOptions = {}): Species {
         const l = Math.hypot(d[0], d[1], d[2]);
         const nx = x + (d[0] / l) * pl, ny = y + (d[1] / l) * pl, nz = Math.max(zLo, z + (d[2] / l) * pl);
         if (segmentHitsAny3(x, y, z, nx, ny, nz, others, 1)) return;
-        const pn = b.node(nx, ny, node, Math.min(1, birth + 0.04), 0.4, 0, nz);
+        // el pedicelo en tres tramos: la física solo choca los nodos a tres o más tramos de uno
+        // fijo (el borde de la guía lo es), y con uno solo la flor se mecía con el viento hasta
+        // 32 px dentro de la repisa (revisión de f3)
+        let pn = node;
+        for (let q = 1; q <= 3; q++) pn = b.node(x + ((nx - x) * q) / 3, y + ((ny - y) * q) / 3, pn, Math.min(1, birth + 0.04), 0.4, 0, z + ((nz - z) * q) / 3);
         const open = Math.min(1.3, birth + 0.18);
         placeBloom(b, { solids: ctx.solids, zMin: zLo + 1, up: [ctx.ux, ctx.uy, 0] }, pn, [d[0] / l, d[1] / l, d[2] / l],
           { genome: 0, spec: o.flower, size: fs, open, birth: birth + 0.05, seed: r() * 1e9 }, open);

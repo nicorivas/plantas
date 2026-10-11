@@ -100,7 +100,7 @@ export function paintPiece(c: Ctx2D, w: Whorl, p: Palette, W: number, H: number,
     outlinePath(c, P, tube, W, H);
     c.stroke();
   }
-  if (front && pat.spots) {
+  if ((front || pat.outside) && pat.spots) {
     const r = rng(seed ^ 0x51a7), n = pat.spotCount ?? 12, a = pat.spotFrom ?? 0.3, b = pat.spotTo ?? 0.8;
     const rad = Math.max(0.9, 0.035 * W), st = pat.streak ?? 1;
     const dots: [number, number][] = [];

@@ -4,7 +4,8 @@
 
 import { describe, expect, it } from "vitest";
 import { prismDistance } from "../src/species/twigs";
-import { layoutFlower, pieceNow } from "../src/flowers/geometry";
+import { layoutFlower, pieceNow, piecePoint } from "../src/flowers/geometry";
+import { paintPiece } from "../src/flowers/paint";
 import { flowerStage } from "../src/flowers/phenology";
 import type { FlowerSpec } from "../src/flowers/spec";
 import { hue } from "../src/flowers/colors";
@@ -65,6 +66,20 @@ describe("cada especie y cada variedad", () => {
       for (let j = 0; j < sk.flowers.count; j++) {
         const ax = sk.flowers.axis[j * 3 + 1];
         if (!Number.isNaN(ax)) expect(ax).toBeGreaterThan(0.4);
+      }
+    }
+  });
+
+  it("revisión: la flor del copihue choca con la repisa (está a tres tramos o más de un nodo fijo)", () => {
+    // la física no choca los nodos a menos de tres tramos de uno fijo: con un pedicelo de un tramo
+    // la campana se mecía con el viento hasta 32 px dentro de la repisa
+    for (const v of Wd.copihue.varieties) {
+      const { grown, pinned } = growIn(Wd.copihue({ variety: v, scale: 1.5 }), context(CARDS[1], 0, 0.5, SCENE, 5));
+      const sk = grown.skeleton;
+      for (let j = 0; j < sk.flowers.count; j++) {
+        let d = 0;
+        for (let k = sk.flowers.node[j]; k >= 0 && !pinned[k]; k = sk.parent[k]) d++;
+        expect(d).toBeGreaterThanOrEqual(3);
       }
     }
   });
@@ -146,6 +161,38 @@ describe("lo que hace a cada especie", () => {
     const pouch = C.find((w) => w.fuse === 1)!;
     expect(pouch.petal.curl!).toBeLessThan(-3);
     expect(pouch.length).toBeGreaterThan(1.5 * C.find((w) => w !== pouch)!.length);
+  });
+
+  it("revisión: la capucha del capachito asoma sobre la bolsa, y la bolsa se ve de su color y con sus puntos", () => {
+    const f = F.CALCEOLARIAS.spotted;
+    const P = layoutFlower(f, 10, [0, 0, 1], 1);
+    const reach = (wi: number) => Math.max(...P.filter((p) => p.whorl === wi).flatMap((p) => {
+      const n = pieceNow(p, { grow: 1, e: 1, w: 0, nod: 0 });
+      return [0.25, 0.5, 0.75, 1].map((v) => piecePoint(p, n, v, 0, [])[0]);
+    }));
+    const hood = f.whorls.findIndex((w) => w.organ === "petal" && !w.fuse), bag = f.whorls.findIndex((w) => w.fuse === 1);
+    // más cerrada, la capucha quedaba adentro de la bola: el capachito se leía como una baya
+    expect(reach(hood)).toBeGreaterThan(reach(bag) + 1.5);
+    // lo que se ve de la bolsa es su envés: del color de la flor, no del envés pálido
+    expect(f.whorls[bag].back).toBe(f.whorls[bag].color);
+    // y los puntos se pintan también en esa cara
+    let dots = 0;
+    const g = { addColorStop() {} };
+    const ctx = new Proxy({} as Record<string, unknown>, {
+      get: (_t, k) => (k === "ellipse" ? () => { dots++; } : k === "createLinearGradient" || k === "createRadialGradient" ? () => g : () => {}),
+      set: () => true,
+    }) as unknown as CanvasRenderingContext2D;
+    paintPiece(ctx, f.whorls[bag], mocha, 64, 64, false, 1);
+    expect(dots).toBeGreaterThan(20);
+    dots = 0;
+    paintPiece(ctx, F.COPIHUES.red.whorls[0], mocha, 64, 64, false, 1);
+    expect(dots).toBe(0);
+  });
+
+  it("revisión: el copihue rojo de mocha es carmesí y no se confunde con el rosado", () => {
+    const red = lab(hue(F.COPIHUES.red.whorls[0].color, mocha)), pink = lab(hue(F.COPIHUES.pink.whorls[0].color, mocha));
+    expect(red[1]).toBeGreaterThan(55);
+    expect(Math.hypot(red[0] - pink[0], red[1] - pink[1], red[2] - pink[2])).toBeGreaterThan(25);
   });
 
   it("chagual: cada rama de la panícula termina en una punta sin flores", () => {

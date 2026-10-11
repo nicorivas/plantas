@@ -546,7 +546,12 @@ trae `.varieties` (`wildSpecies`, la misma forma que `gardenSpecies` de f2). Se 
 - `InflorescenceSpec.branchTip`: la punta de cada rama de una panícula sin flores (el chagual).
 - `vine({ flower, flowerSize })`: una enredadera que florece con un genoma; cada flor cuelga de un
   pedicelo que sale del borde hacia afuera, abajo y hacia quien mira (el copihue). Sin genoma, la
-  flor de siempre.
+  flor de siempre. El pedicelo va en tres tramos: **la física solo choca los nodos a tres tramos o
+  más de uno fijo** (`BendModel`, `depth > 2`), y una flor colgada de un tramo de un borde clavado
+  se mece dentro del sólido (la revisión midió 32 px con viento). Vale para toda especie que ponga
+  una flor cerca de un nodo fijo.
+- `PetalPattern.outside`: los puntos también en el envés. En una pieza que se cierra en bola (la
+  bolsa del capachito) lo que se ve es el envés: ahí van su `back` del color de la flor y los puntos.
 - `meadow.ts` exporta `eachAlongEdge`, `bandOf` y `stalk` para los prados.
 
 ### Lo que falta (para las pistas de especies y la integración)

@@ -256,8 +256,12 @@ export const CLOVERS: Record<string, FlowerSpec> = {
 
 /* ─── copihue ───────────────────────────────────────────────────────────────── */
 
-/** El carmesí del copihue (real `#b3183a`): en mocha el rojo de la paleta hacia un granate. */
-const COPIHUE_RED = two((c) => mix(c.red, CRIMSON, 0.52), (c) => mix(mix(c.peach, c.red, 0.9), c.text, 0.2));
+/**
+ * El carmesí del copihue (real `#b3183a`): en mocha el rojo de la paleta hacia un carmesí saturado.
+ * Hacia el granate oscuro (`CRIMSON`, a la mitad) salía un rosa viejo (a* 46, b* 7) que con la luz
+ * se leía rosado, casi igual a la variedad rosada; así queda en a* 60, b* 16.
+ */
+const COPIHUE_RED = two((c) => mix(c.red, "#c0183a", 0.72), (c) => mix(mix(c.peach, c.red, 0.9), c.text, 0.2));
 /** Las pintas claras de los tépalos. */
 const COPIHUE_FLECK = two((c) => mix(c.maroon, c.text, 0.25), (c) => mix(c.pink, c.white, 0.45));
 
@@ -380,17 +384,19 @@ const CALCEOLARIA_YELLOW = two(() => GOLD, () => "#e8a211");
  * hacia el eje: el zapatito); 2 estambres escondidos. Amarilla, a veces con puntos rojos.
  */
 function calceolaria(name: string, color: Hue, spots?: Hue): FlowerSpec {
-  const dots: PetalPattern = spots ? { spots, spotCount: 34, spotFrom: 0.15, spotTo: 0.95 } : { veins: 3, veinDark: 0.06 };
+  const dots: PetalPattern = spots ? { spots, spotCount: 34, spotFrom: 0.15, spotTo: 0.95, outside: true } : { veins: 3, veinDark: 0.06 };
   return {
     name, face: "out", open: 0.1, last: 0.6, wilt: 0.15, fate: "wither",
     whorls: [
       sepals(4, { length: 0.3, turn: Math.PI / 4, angle: [0.2, 0.9, 0.2] }),
-      // la capucha, arriba (lo dorsal)
-      { organ: "petal", count: 1, color, length: 0.55, radius: 0.12, height: 0.05, angle: [0.15, 0.6, 0.3], turn: -Math.PI / 4, budLength: 0.7, budCurl: 0.3,
-        petal: { aspect: 1.15, widest: 0.6, claw: 0.6, tip: 0, cup: 1.4, curl: 0.35, thickness: 0.02, finish: "satin", translucency: 0.6, pigment: 0.6, pattern: dots } },
+      // la capucha, arriba (lo dorsal): abierta lo bastante para asomar sobre la bolsa (más cerrada
+      // quedaba adentro de la bola y el capachito se leía como una baya)
+      { organ: "petal", count: 1, color, length: 0.6, radius: 0.18, height: 0.05, angle: [0.15, 0.85, 0.3], turn: -Math.PI / 4, budLength: 0.7, budCurl: 0.3,
+        petal: { aspect: 1.15, widest: 0.6, claw: 0.6, tip: 0, cup: 1.6, curl: 0.3, thickness: 0.02, finish: "satin", translucency: 0.6, pigment: 0.6, pattern: dots } },
       // la bolsa: inflada, casi una bola (una pieza que da la vuelta entera y se cierra sobre sí
-      // misma), delante de la capucha; en botón es una bolita
-      { organ: "petal", count: 1, color, length: 0.33 * Math.PI, radius: 0, height: 0.12, angle: [Math.PI / 2, Math.PI / 2, 0.2], fuse: 1, budLength: 0.55, budCurl: 0,
+      // misma), delante de la capucha; en botón es una bolita. De afuera se ve su envés: del mismo
+      // color y con los puntos (sin `back` salía pálida, como de cera vieja, junto a la capucha)
+      { organ: "petal", count: 1, color, back: color, length: 0.33 * Math.PI, radius: 0, height: 0.12, angle: [Math.PI / 2, Math.PI / 2, 0.2], fuse: 1, budLength: 0.55, budCurl: 0,
         petal: { aspect: 1, widest: 0.5, claw: 1, tip: 0, cup: 0, curl: -Math.PI, thickness: 0.03, finish: "satin", translucency: 0.6, pigment: 0.7, pattern: dots } },
     ],
   };
