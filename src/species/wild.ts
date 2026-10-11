@@ -268,7 +268,7 @@ export interface MeadowEntry {
  */
 export const MEADOWS: Record<string, MeadowEntry[]> = {
   wild: [
-    { flower: POPPIES.red, weight: 1, height: 78, size: 10 },
+    { flower: POPPIES.red, weight: 1.3, height: 78, size: 10 },
     { flower: CORNFLOWERS.blue, weight: 0.7, height: 72, size: 6.5 },
     { flower: DAISIES.common, weight: 1.2, height: 54, size: 7 },
     { flower: YARROWS.white, weight: 0.5, height: 52, size: 2.4, inflorescence: { kind: "corymb", count: [9, 13], length: 9, pedicel: [9, 4], angle: [0.75, 0.3], order: "out", span: 0.25 } },
