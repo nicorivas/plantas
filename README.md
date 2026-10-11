@@ -74,11 +74,12 @@ renderizador; el 3D (three.js) se escribe aparte.
 | Qué | Cómo |
 |---|---|
 | Ejes | Las coordenadas de página de siempre (1 unidad = 1 px CSS, x a la derecha, y hacia abajo) más z hacia quien mira. La pared es z = 0 y nada vive detrás de ella. La cámara es ortográfica y de frente: (x, y, z) se ve en (x, y). El renderizador 3D da vuelta la y (y_three = −y) |
-| Sólidos | Un sólido es un prisma: su caja en (x, y) y, en z, desde su cara de atrás hasta quien mira. Ninguna parte de una planta puede quedar delante del contenido: eso es penetración, y `penetration()` la mide en 3D |
+| Sólidos | Un sólido es un prisma: su caja en (x, y) y, en z, desde su cara de atrás hasta quien mira. Ninguna parte de una planta puede quedar delante del contenido: eso es penetración, y `penetration()` la mide en 3D. Un macetero no es contenido sino un cuerpo: su prisma tiene fondo (`front`: su diámetro alrededor de su eje), y por delante y por detrás de él puede colgar una hoja (desde el 11-oct-2026; antes era un prisma hasta quien mira y lo que colgaba solo podía caer por los costados) |
 | Tarjetas que flotan | `data-depth="60"` en un sólido: flota 60 px delante de la pared y por el hueco de atrás pueden pasar ramas, hojas y hojas que caen (donde la tarjeta las tapa, no se ven). Su cara de adelante, la que recibe sombras, está en `depth + grosor` (`data-thickness`, o `cardThickness` del jardín; 4 px). `demo/flota.html` lo muestra |
-| Dónde nace | Cada planta nace a una profundidad (`z` en la ubicación): un macetero se apoya con su fondo contra la pared (su eje queda a medio ancho); un árbol, bajo el centro de su copa (apartado de la pared lo que mide su fondo); una enredadera, pegada (4 px); lo demás, a 16 px (`DEFAULT_Z`). En una tarjeta que flota, todo se cuenta desde su cara de atrás |
+| Dónde nace | Cada planta nace a una profundidad (`z` en la ubicación): un macetero se apoya con su fondo contra la pared (su eje queda a medio ancho); un árbol, bajo el centro de su copa (apartado de la pared lo que mide su fondo); una enredadera, pegada (4 px); lo demás, a 16 px (`DEFAULT_Z`). En una tarjeta que flota, todo se cuenta desde su cara de atrás. Con `z: "free"`, la planta queda de pie en medio de la mesa y no contra el muro: crece una vez lejos de la pared, se mide cuánto se va hacia atrás y la base (o el eje del macetero) queda eso más 6 px adelante; es lo que usa la vitrina del vivero |
 | Árbol y arbusto | Crecen en volumen: el pie nace bajo el centro de la copa y el tronco sube derecho (en un macetero, que fija el pie más atrás, se inclina hacia afuera como mucho ~12° y la pared recorta la copa), las ramas madre salen con su azimut real alrededor de él, hacia todos lados, los atractores llenan una copa casi redonda vista desde arriba (`depth`: 0,9 de su ancho, con tope de 240 px de medio fondo; antes era 0,6 y el pie junto a la pared, y la copa crecía solo hacia quien mira: `informes/2026-10-11-arboles/`), la colonización y el peso trabajan en 3D, y una rama puede pasar por el hueco de una tarjeta que flota. La luz, la arquitectura, la alometría y las cortezas son las de antes |
-| Hojas | Cada hoja tiene orientación: hacia dónde apunta la punta y hacia dónde mira el haz. Salen alrededor de su ramita por la filotaxis (137,5°, o 180° en el haya) y se giran hacia la luz de una página, que viene de arriba y de adelante (la pared tapa la mitad del cielo), con la inclinación de su especie (`leafAngles`: la beta de De Wit con los datos de Chianucci 2018; `LEAF_ANGLES`) |
+| Hojas | Cada hoja tiene orientación: hacia dónde apunta la punta y hacia dónde mira el haz. Salen alrededor de su ramita por la filotaxis (137,5°, o 180° en el haya) y se giran hacia la luz de una página, que viene de arriba y de adelante (la pared tapa la mitad del cielo), con la inclinación de su especie (`leafAngles`: la beta de De Wit con los datos de Chianucci 2018; `LEAF_ANGLES`). En las de follaje (`rosette()`, `foliage`), la luz es sobre todo de arriba (`[u, 0,6]`; antes `[u/2, 1]`, de frente) y la punta puede apuntar hasta 0,75 en z (unos 49°; antes 0,45): con las dos cosas las láminas quedaban en el plano de la página y la mata se veía prensada |
+| Matas | Los brotes de una mata (rosetas, follaje, flores, helechos, palmeras, hijuelos de suculentas y cactus) se reparten en un disco de la tierra (Vogel: el brote k a √(k/n) del centro y 137,5° del anterior) y se abren hacia afuera, a todos lados; antes iban en una fila a lo ancho con un poco de fondo. Los abanicos dísticos (calathea, maranta) son de cada brote; uno solo (la ave del paraíso, la orquídea), de frente o de tres cuartos. Las paletas de la tuna y los eslabones del cactus de Navidad crecen en el plano de su madre, girado; las horquetas del jade, cada una en el plano perpendicular a la anterior. Medido en `test/zz-fondo.test.ts`: de pie, el fondo de cada planta del vivero va de 0,7 a 1,3 de su ancho (antes, de 0,1 a 0,7 en las de follaje, flores, enredaderas y cactus de paletas) |
 | El resto | Desde la tanda B cada familia tiene su profundidad propia: las rosetas y el follaje reparten sus brotes a lo hondo de la tierra y giran cada lámina hacia la luz y hacia quien mira; el pasto va en macollos con fondo; la hiedra y el pothos se separan de lo que abrazan y pasan por el hueco de una tarjeta que flota; el helecho gira sus frondas alrededor de la corona; los cactus sacan sus brazos en azimut; las suculentas son rosetas en espiral áurea de verdad. Lo que sigue en un plano (`depth: 0` en el pasto y el helecho, las hojas de las flores) se dobla en él al costo de 2D |
 | Doblado | Dos grados de libertad por segmento, alrededor de dos ejes perpendiculares a él; la misma flexibilidad normalizada, así que `bend` se sigue leyendo en radianes. El viento sopla sobre todo en x, con algo de z. La pose de cada nodo es su posición y un cuaternión desde el reposo |
 | Hojas que caen | Aletean de lado a lado o dan tumbos sobre su eje largo, en un plano vertical que gira lento (Andersen y otros 2005), pasan por detrás de una tarjeta que flota y se apoyan en la cara de arriba de un sólido, algo inclinadas hacia quien mira |
@@ -139,7 +140,7 @@ hoja, la piel de cada macetero, la corteza de cada especie) se pinta una vez a u
 | `poppy()`, `daisy()`, `dandelion()`, `bellflower()`, `cornflower()`, `clover()` | Las silvestres (`species/wild.ts`): amapola de papel con el botón colgante, margarita, diente de león con sus relojes entre las flores, campanula, aciano, trébol. En `demo/silvestres.html` | las de `flowering()`, `variety`, `scale` |
 | `alstroemeria()`, `ananuca()`, `calceolaria()`, `chagual()`, `pasithea()`, `copihue()` | Las chilenas: alstroemeria (lirio del campo), añañuca, capachito (topa-topa, la bolsa con puntos), chagual (la panícula gigante con la punta estéril de cada rama), azulillo y el copihue, una enredadera de hojas coriáceas con campanas cerosas colgantes (las de `vine()`) | las de `flowering()` (el copihue, las de `vine()`), `variety`, `scale` |
 | `wildMeadow()` | Un prado mezclado a lo largo de un borde: muchas especies en manchas, cada una con su altura, su flor y su inflorescencia, con pasto. `mix: "wild"` (amapolas, acianos, margaritas, milenrama, botón de oro, campanulas, tréboles, dientes de león) o `"chilean"` (el desierto florido: añañucas, azulillos, alstroemerias, capachitos), o una lista propia (`MEADOWS`). Con `bloomSpeed` sigue floreciendo: unas flores se van y otras abren | `mix`, `density`, `scale`, `grass`, `depth`, `lod`, `bloomSpeed` |
-| `vine()` | Enredadera que abraza el perímetro de un elemento (o de su macetero), con guías que cuelgan del borde de abajo y, con `drape`, de los costados, y zarcillos. Se detiene donde el borde se apoya en otra cosa. Con `climb` trepa por la pared desde el borde (la hiedra con sus raíces): pasa por detrás de lo que flota y rodea lo demás. Si la tarjeta flota la teje por el hueco de atrás (`weave`), y sus guías que caen tras una tarjeta que flota pasan por el hueco y salen por abajo | `length`, `direction`, `strands`, `drape`, `strandLength`, `tendrils`, `climb`, `weave`, `depth` |
+| `vine()` | Enredadera que abraza el perímetro de un elemento (en un macetero no: sus guías salen de la tierra hacia todos lados, pasan sobre el borde y cuelgan por fuera, por delante, por detrás y por los costados), con guías que cuelgan del borde de abajo y, con `drape`, de los costados, y zarcillos. Se detiene donde el borde se apoya en otra cosa. Con `climb` trepa por la pared desde el borde (la hiedra con sus raíces): pasa por detrás de lo que flota y rodea lo demás. Si la tarjeta flota la teje por el hueco de atrás (`weave`), y sus guías que caen tras una tarjeta que flota pasan por el hueco y salen por abajo | `length`, `direction`, `strands`, `drape`, `strandLength`, `tendrils`, `climb`, `weave`, `depth` |
 | `monstera()` | Costilla de Adán: hojas viejas afuera, cortadas y agujereadas; las nuevas al centro, enteras; la más nueva, enrollada | `count`, `height`, `size`, `maturity`, `unfurl` |
 | `alocasia()` | Pecíolos erguidos, hojas en flecha de nervios blancos que cuelgan con la punta hacia abajo | `count`, `height`, `size` |
 | `calathea()` | Hojas dibujadas, de envés morado | `count`, `height`, `size` |
@@ -149,7 +150,7 @@ hoja, la piel de cada macetero, la corteza de cada especie) se pinta una vez a u
 | `fittonia()`, `maranta()`, `anthurium()`, `caladium()`, `begonia()`, `birkin()`, `peperomia()`, `coleus()`, `syngonium()`, `tradescantia()` | Plantas de hoja de color: venas blancas, rojas o plata, rayas, bandas y zonas (ver «Color y nervaduras») | las de `rosette()` |
 | `echeveria()`, `aloe()`, `haworthia()`, `cooperi()`, `agave()` | Suculentas en roseta: la roseta 3D proyectada de perfil, de hojas carnosas (ver «Suculentas»). Con hijuelos el aloe, la haworthia y el agave; vara floral la echeveria | `size`, `count`, `pups`, `flower`, `marginata` (agave) |
 | `jade()` | Crassula ovata: arbolito de tronco grueso, hojas carnosas de borde rojo en pares decusados solo en las puntas | `height`, `width`, `leafSize`, `flowers` |
-| `burrosTail()`, `pearls()` | Cola de burro y collar de perlas: colas que pasan sobre el borde del macetero y cuelgan derecho | `strands`, `length`, `leafSize` |
+| `burrosTail()`, `pearls()` | Cola de burro y collar de perlas: colas que pasan sobre el borde del macetero y cuelgan derecho, en un macetero hacia todos lados (contra la pared, las de atrás se giran al costado) | `strands`, `length`, `leafSize` |
 | `lithops()` | Piedras vivas: pares de hojas truncadas, con la ventana arriba y una margarita a veces | `count`, `size`, `flower` |
 | `sansevieria()`, `spiderPlant()`, `areca()`, `kentia()`, `zamioculcas()`, `strelitzia()`, `rubberPlant()`, `peaceLily()`, `orchid()`, `bostonFern()` | Especies de interior: Sansevieria, cinta con estolones, palmeras, zamioculca, ave del paraíso, gomero, espatifilo, orquídea y helecho de Boston (ver «Tallos y especies de interior») | las de `rosette()` o propias (`height`, `size`, `runners`, `leaflets`…) |
 | `rosette()` | La especie de la que salen las anteriores: una mata de brotes repartidos en la tierra, con tallos casi derechos; las hojas viejas afuera y abajo, las nuevas al centro y arriba. O un tallo con hojas a lo largo | `leaf`, `shoots`, `clump`, `spread`, `droop`, `hang`, `arch`, `youngSize`, `stem`, `along` |
@@ -237,9 +238,11 @@ g.plant(vine({ leaf: "pothos", drape: 0.5 }), { on: ".card", edge: "bottom", pot
 Con `pot`, la planta crece de la tierra del macetero. En el borde de arriba del elemento,
 el macetero se apoya; en el de abajo, cuelga de tres cuerdas a `hang` px. Para la planta es un
 div más: su borde de arriba es la tierra, así que cualquier especie crece en él sin saber que
-es un macetero, y una enredadera lo envuelve. Para todo lo demás también es un div: las hojas
-chocan con él, las que caen se apoyan en su borde, y si el elemento se mueve, el macetero, la
-planta y las hojas apoyadas se van con él.
+es un macetero (salvo lo que cuelga: con `ctx.pot`, la enredadera, la cola de burro y el collar
+de perlas sacan sus guías hacia todos lados y las dejan caer por fuera de él, `species/trail.ts`).
+Para todo lo demás es un cuerpo con fondo: las hojas chocan con él (con su diámetro en z), las que
+caen se apoyan en su borde, y si el elemento se mueve, el macetero, la planta y las hojas apoyadas
+se van con él.
 
 | Forma | Qué es | Por omisión |
 |---|---|---|
@@ -389,7 +392,7 @@ guías salen de una sola curva (`src/species/elastica.ts`), con tres cosas tomad
 | Cede a su peso | La curvatura es `M/EI`: el peso de lo que cuelga por su brazo horizontal, con `EI ∝ r⁴` y el peso ∝ r². Un tallo vertical no se dobla; uno inclinado, sí, y más si lleva carga en la punta (`load`: la lámina, la flor, la plantita). `sag` es lo que bajaría la punta de un tallo horizontal; en `rosette()` es `droop` × 3, porque un pecíolo de 20–40° carga la mitad de brazo o menos: así las rosetas de siempre conservan el arco que tenían |
 | La punta vuelve a la luz | `lift` endereza el último tramo: el peso baja el tallo y el tropismo levanta la punta, y sale la S (Jirasek, Prusinkiewicz y Moulia 2000) |
 | Variedad | Cada brote con su azar, ±30 % en inclinación, enderezamiento y peso (`varied`) |
-| Se apoya | Un tallo que cae sobre el borde del macetero gira lo mínimo para pasar por encima y vuelve a caer (`clearTurn`): así cuelgan los estolones de la cinta, las frondas del helecho de Boston y las raíces de la orquídea. Además del margen, mira que el tramo no corte la esquina de la caja (lo que corre por la tierra la cortaba). Las demás especies se siguen cortando donde topan |
+| Se apoya | Un tallo que cae sobre el borde del macetero gira lo mínimo para pasar por encima y vuelve a caer (`clearTurn`): así cuelgan los estolones de la cinta, las frondas del helecho de Boston y las raíces de la orquídea. Además del margen, mira que el tramo no corte la esquina de la caja (lo que corre por la tierra la cortaba). En un macetero (`ctx.pot`) lo hace en 3D, en el plano de su azimut: se levanta en ese plano hasta pasar y vuelve a caer. Las demás especies se siguen cortando donde topan |
 
 Dónde se usa: los pecíolos de `rosette()` (opciones `settle`, `load`, `lift`, `vary`); las
 hojas de `grass()` (la base derecha y la punta que cae, ∝ largo³: el pasto de 26 px casi no se
@@ -525,6 +528,7 @@ new Garden({
 | `advance(pasos)` | Avanza el mundo sin esperar al navegador. Sirve para probar: Chrome suspende `requestAnimationFrame` en una pestaña de fondo |
 | `stats()` | Plantas, nodos, hojas, hojas cayendo y apoyadas, y milisegundos por cuadro |
 | `penetration()` | Cuánto se mete cada cosa en los sólidos (en 3D, en el prisma de cada uno), ahora. Debería dar cero |
+| `sideView(elemento, planta)` | Dibuja `planta` vista de costado dentro de `elemento` (la pared a la izquierda, quien mira a la derecha), escalada para caber: de frente no se ve su fondo. Solo en 3D; `null` la quita |
 | `destroy()` | Quita el lienzo y los oyentes |
 
 Con `prefers-reduced-motion` el viento baja a un tercio, nada cae y las plantas aparecen
@@ -802,6 +806,12 @@ no cabe a lo ancho en la pantalla se deshabilita (a 390 px, el roble llega a 1 m
 roble de 6 m pesa: el vivero con él, con scroll y el laptop cargado, da 4,4 / 9,4 ms de CPU (mediana
 / p90) con 15.300 hojas.
 
+**De pie y de costado (desde el 11-oct, tarde).** En la vitrina cada planta va de pie en medio de la
+mesa (`z: "free"`), no con el macetero contra el fondo, y bajo ella un recuadro la muestra de
+costado (`sideView`): la pared a la izquierda, quien mira a la derecha. Lo pidió Nico: «me da la
+sensación de que el vivero sigue imponiendo árboles y plantas en un plano». Diagnóstico y medidas,
+en `informes/2026-10-11-arboles/diagnostico.md`.
+
 Hasta donde dicen los informes, la página publicada es anterior al 3D y a las flores: no se volvió a publicar. Para volver a publicarla: `npm
 run sitio`, y publicar `dist-sitio/sitio.html` en el mismo enlace con `dist-sitio/plantas.js`,
 `gigante.html`, `flota.html`, `comparar.html` y `style.css` como archivos adjuntos (el script copia
@@ -836,7 +846,7 @@ volver a publicarla: `npm run tienda`, y publicar `dist-tienda/tienda.html` en e
 
 | Archivo | Qué es |
 |---|---|
-| `src/garden.ts` | El jardín: lienzo, bucle, puntero, viento, API pública (`plant`, `remove`, `regrow`, `shake`, `shed`, `gust`, `clearFalling`, `stats`, `penetration`) |
+| `src/garden.ts` | El jardín: lienzo, bucle, puntero, viento, API pública (`plant`, `remove`, `regrow`, `shake`, `shed`, `gust`, `clearFalling`, `stats`, `penetration`, `sideView`) |
 | `src/plant.ts` | Una planta viva: ancla, crecimiento, firma del layout, paso de física |
 | `src/dom.ts` | El DOM como cajas: elementos sólidos, letras por caja de tinta, scroll |
 | `src/skeleton.ts` | El esqueleto que producen las especies, y la regla de Leonardo |

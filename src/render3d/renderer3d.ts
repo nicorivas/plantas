@@ -65,6 +65,11 @@ export interface Frame {
    * armarla al entrar costaba un cuadro de 10 a 30 ms (el vivero con scroll, p99 30 ms).
    */
   warm?: readonly PlantFrame[];
+  /**
+   * Una planta vista de costado (la pared a la izquierda, quien mira a la derecha), dibujada dentro
+   * de `rect` (px de la ventana) y escalada para caber: así se ve su fondo, que de frente no se ve.
+   */
+  side?: { rect: { x: number; y: number; w: number; h: number }; plant: PlantFrame };
 }
 
 export interface Renderer3DOptions {
@@ -110,6 +115,8 @@ export class Renderer3D {
   /** Todo lo de la página: escala y = −1. */
   readonly root = new Group();
   readonly camera = new OrthographicCamera(-1, 1, 1, -1, 1, 4000);
+  /** La de la vista de costado (`Frame.side`). */
+  private sideCam = new OrthographicCamera(-1, 1, 1, -1, 1, 4000);
   private sun = new DirectionalLight(0xffffff, 2);
   private hemi = new HemisphereLight(0xffffff, 0x808080, 1);
   private wall: Mesh;
@@ -271,9 +278,69 @@ export class Renderer3D {
     R.render(this.scene, cam);
     g?.end();
     this.info0 = { calls: R.info.render.calls, triangles: R.info.render.triangles, gpuMs: g?.last ?? -1, fallback: fallback.length };
+    if (f.side) this.drawSide(f.side);
     this.drawFallback(fallback, f);
     this.collect(f.keep);
     if (f.warm?.length && performance.now() - t0 < WARM_UNDER) this.warmOne(f.warm, f.palette);
+  }
+
+  /**
+   * La vista de costado: la cámara mira desde la izquierda de la planta (hacia +x), con +z hacia la
+   * derecha, ceñida a la planta y su macetero (de la pared a lo más adelante) y solo a lo que hay
+   * en su franja de x. Se dibuja nada más que la planta y su macetero, sin la pared ni las sombras
+   * sobre ella, dentro del rectángulo, que se limpia antes (deja ver el fondo del elemento).
+   */
+  private drawSide(s: NonNullable<Frame["side"]>) {
+    const R = this.renderer, { rect, plant } = s, W = this.w, H = this.h;
+    if (rect.w < 8 || rect.h < 8 || rect.x + rect.w <= 0 || rect.y + rect.h <= 0 || rect.x >= W || rect.y >= H) return;
+    const e = this.plants.get(plant.view.sk);
+    if (!e) return;
+    const b = plant.view.bend;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z1 = 0;
+    for (let i = 0; i < b.n; i++) {
+      x0 = Math.min(x0, b.x[i]); x1 = Math.max(x1, b.x[i]);
+      y0 = Math.min(y0, b.y[i]); y1 = Math.max(y1, b.y[i]);
+      z1 = Math.max(z1, b.z[i]);
+    }
+    const pv = plant.pot, pot = pv ? this.pots.get(pv.geom) : undefined;
+    if (pv) {
+      x0 = Math.min(x0, pv.box.x); x1 = Math.max(x1, pv.box.x + pv.box.w);
+      y0 = Math.min(y0, pv.box.y); y1 = Math.max(y1, pv.box.y + pv.box.h + 4);
+      z1 = Math.max(z1, pv.z + pv.box.w / 2);
+    }
+    if (!Number.isFinite(x0)) return;
+    // margen: las hojas pasan de sus nodos lo que mide la más larga
+    const Ls = plant.view.leaves.set;
+    let leaf = 0;
+    for (let i = 0; i < Ls.count; i++) leaf = Math.max(leaf, Ls.length[i]);
+    const pad = Math.max(8, leaf * 0.9, (y1 - y0) * 0.04);
+    const zs = z1 + 2 * pad, ys = y1 - y0 + 2 * pad;
+    const k = Math.min(rect.w / zs, rect.h / ys), hw = rect.w / (2 * k), hh = rect.h / (2 * k);
+    const cam = this.sideCam;
+    // la pared en el borde izquierdo y la base en el de abajo
+    const cz = -pad * 0.5 + hw, cy = -(y1 + pad) + hh, from = x0 - pad - 20;
+    cam.left = -hw; cam.right = hw; cam.top = hh; cam.bottom = -hh;
+    cam.near = 1; cam.far = x1 - x0 + 2 * pad + 40;
+    cam.position.set(from, cy, cz);
+    cam.up.set(0, 1, 0);
+    cam.lookAt(from + 1, cy, cz);
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+    // solo la planta y su macetero
+    const keep = new Set<Object3D>(e.parts.map((p) => p.object));
+    if (pot) keep.add(pot.part.object);
+    const hidden: Object3D[] = [];
+    for (const o of this.root.children) if (o.visible && !keep.has(o)) { o.visible = false; hidden.push(o); }
+    const auto = R.shadowMap.autoUpdate;
+    R.shadowMap.autoUpdate = false;
+    R.setScissorTest(true);
+    R.setViewport(rect.x, H - rect.y - rect.h, rect.w, rect.h);
+    R.setScissor(rect.x, H - rect.y - rect.h, rect.w, rect.h);
+    R.render(this.scene, cam);
+    R.setScissorTest(false);
+    R.setViewport(0, 0, W, H);
+    R.shadowMap.autoUpdate = auto;
+    for (const o of hidden) o.visible = true;
   }
 
   /**

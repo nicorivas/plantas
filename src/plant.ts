@@ -48,9 +48,10 @@ export interface Placement {
   /**
    * Profundidad de la base: px desde la pared (o desde la cara de atrás de una tarjeta que
    * flota) hacia quien mira. Por omisión la elige la especie (un árbol aparta su copa de la
-   * pared); en un macetero es su centro.
+   * pared); en un macetero es su centro. `"free"`: la planta de pie en medio de una mesa, no
+   * contra el muro; la base tan adelante que nada de la planta (ni su macetero) llega a la pared.
    */
-  z?: number;
+  z?: number | "free";
   /** Si vuelve a crecer cuando cambia el layout a su alrededor. Por omisión, sí. */
   adaptive?: boolean;
   /** Segundos que dura la animación de crecer. 0 = aparece crecida. */
@@ -95,6 +96,12 @@ export interface PotView {
   z: number;
 }
 
+/** El fondo de un macetero como sólido: su diámetro alrededor de su eje, sin pasar de la pared. */
+export function potDepth(pv: PotView, wall: number): { back: number; front: number } {
+  const r = pv.box.w / 2;
+  return { back: Math.max(wall, pv.z - r), front: pv.z + r };
+}
+
 /**
  * El reloj de las flores a los `elapsed` segundos de empezar a crecer: el de las hojas y, desde
  * que terminaron de abrirse (1,4 de `growTime`), `speed` por segundo más.
@@ -105,6 +112,9 @@ export function bloomAt(opening: number, elapsed: number, growTime: number, spee
 
 /** Profundidad de la base de una planta que no dice la suya ni la trae su especie. */
 export const DEFAULT_Z = 16;
+
+/** Con `z: "free"`, a qué distancia de la pared crece la planta para medirse, y cuánto aire le queda atrás. */
+const FAR = 4000, FREE_MARGIN = 6;
 
 /** Cuánto más empuja el puntero a las ramas que a las hojas. */
 const BRANCH_POINTER = 6;
@@ -136,6 +146,9 @@ export class Plant {
   private pot: PotSpec | null = null;
   private potSide: Side = 0;
   private potGeom: PotGeom | null = null;
+  /** Con `z: "free"`, la profundidad de la base que la deja libre de la pared, y el ancla con que se midió. */
+  private freeZ = -1;
+  private freeKey = "-";
 
   constructor(species: Species, placement: Placement, seed: number) {
     this.species = species;
@@ -179,9 +192,34 @@ export class Plant {
    * ubicación, la de la especie o `DEFAULT_Z`, delante de la cara de atrás del ancla.
    */
   baseZ(): number {
-    const back = this.anchor?.back ?? 0;
-    if (this.pot) return back + (this.placement.z ?? this.pot.width / 2 + 1);
-    return back + (this.placement.z ?? this.species.depth ?? DEFAULT_Z);
+    const back = this.anchor?.back ?? 0, z = this.placement.z;
+    if (z === "free" && this.freeZ >= 0) return back + this.freeZ;
+    if (this.pot) return back + (typeof z === "number" ? z : this.pot.width / 2 + 1);
+    return back + (typeof z === "number" ? z : this.species.depth ?? DEFAULT_Z);
+  }
+
+  /**
+   * Con `z: "free"`: crece una vez lejos de la pared y mide cuánto se va hacia atrás desde la base
+   * (nodos y puntas de hoja, más el radio del macetero). La base queda eso más un margen delante de
+   * la pared. Se mide de nuevo solo si cambia el tamaño del ancla.
+   */
+  private measureFree(ctx: GrowContext) {
+    const A = ctx.anchor, key = A ? `${Math.round(A.w)}x${Math.round(A.h)}` : "";
+    if (key === this.freeKey) return;
+    const back = A?.back ?? 0, far = ctx.z;
+    const sk = this.species.grow({ ...ctx, rng: rng(hashSeed(this.seed, 0)) }).skeleton;
+    let min = far;
+    for (let i = 0; i < sk.count; i++) min = Math.min(min, sk.z[i] - sk.radius[i]);
+    const L = sk.leaves;
+    for (let k = 0; k < L.count; k++) {
+      const n = L.node[k], tz = L.tip[3 * k + 2];
+      if (!Number.isNaN(L.tip[3 * k])) min = Math.min(min, sk.z[n] + tz * L.length[k] - L.length[k] * L.width[k] * 0.25);
+    }
+    // una especie que no crece alrededor de su base en z (el pasto y los prados se reparten en
+    // franjas desde la pared) no se mide así: queda donde la pondría sin esto
+    const behind = far - min;
+    this.freeZ = behind > this.species.reach * 2 ? -1 : Math.max(this.pot ? this.pot.width / 2 + 1 : 0, behind + FREE_MARGIN);
+    this.freeKey = key;
   }
 
   get grown() {
@@ -199,14 +237,24 @@ export class Plant {
     const reach = this.species.reach;
     const zone = this.zone(x, y, reach);
     const solids = world.solids.filter((s) => boxesOverlap(s, zone));
-    const ctx: GrowContext = {
+    const ctx0: GrowContext = {
       rng: rng(hashSeed(this.seed, 0)),
       x, y, z: this.baseZ(), ux: this.up[0], uy: this.up[1],
       side: this.side, at, span: this.placement.span ?? [0, 1],
       anchor: { x: A.x, y: A.y, w: A.w, h: A.h, back: A0.back ?? 0 },
       solids,
       bounds: { x: 0, y: 0, w: world.docW, h: world.docH },
+      pot: this.pot ? { r: A.w / 2 } : undefined,
     };
+    let ctx = ctx0;
+    if (this.placement.z === "free") {
+      // su macetero, a la profundidad `z` (el sólido del cuadro se armó con la de antes)
+      const pb = this.pot ? A : null, back = A0.back ?? 0, r = A.w / 2;
+      const own = (q: Box) => pb && (q as { glyph?: number }).glyph === -2 && Math.abs(q.x - pb.x) < 0.5 && Math.abs(q.y - pb.y) < 0.5 && Math.abs(q.w - pb.w) < 0.5;
+      const at = (z: number): GrowContext => ({ ...ctx0, z: back + z, solids: pb ? solids.map((q) => (own(q) ? { ...q, back: Math.max(back, back + z - r), front: back + z + r } : q)) : solids });
+      this.measureFree(at(FAR));
+      ctx = at(this.baseZ() - back);
+    }
     const grown = this.species.grow(ctx);
     const sk = grown.skeleton;
     const pinned = new Uint8Array(sk.count);

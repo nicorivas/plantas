@@ -94,17 +94,32 @@ export function fern(o: FernOptions = {}): Species {
       const A = ctx.anchor;
       const edgeLen = A ? (ctx.side % 2 === 0 ? A.w : A.h) : 0;
       const width = nC === 1 ? 0 : Math.min(edgeLen > 0 ? edgeLen * 0.6 : Infinity, H * 0.3);
-      const roots: number[] = [], pins: Pin[] = [];
+      const roots: number[] = [], pins: Pin[] = [], dirs: [number, number][] = [];
+      // en 3D, en un disco (Vogel); en el plano, en fila
+      const ca = nC > 1 && !flat ? r() * Math.PI * 2 : 0;
       for (let k = 0; k < nC; k++) {
-        const off = nC === 1 ? 0 : (k / (nC - 1) - 0.5) * width + gauss(r, width * 0.05);
+        let off = 0, dz = 0;
+        if (nC > 1 && flat) off = (k / (nC - 1) - 0.5) * width + gauss(r, width * 0.05);
+        else if (nC > 1) {
+          const rho = (width / 2) * Math.sqrt((k + 0.5) / nC), a = ca + k * 2.39996;
+          off = rho * Math.cos(a); dz = rho * Math.sin(a);
+        }
         const t = edgeLen > 0 ? Math.max(0, Math.min(1, ctx.at + off / edgeLen)) : ctx.at;
         const [x, y] = nC === 1 ? [ctx.x, ctx.y] : A ? edgePoint(A, ctx.side, t, 0) : [ctx.x - ctx.uy * off, ctx.y + ctx.ux * off];
-        // en fondo también: la mata no es una fila
-        const z = nC === 1 || flat ? ctx.z : Math.max(zMin, ctx.z + gauss(r, width * 0.18));
+        const z = Math.max(zMin, ctx.z + dz);
         roots.push(b.node(x, y, -1, 0, 1.6, 0, z));
         pins.push({ node: roots[k], side: ctx.side, t: nC === 1 ? ctx.at : t, off: 0 });
+        dirs.push([off, z - ctx.z]);
       }
-      const rootOf = (a: number) => roots[Math.max(0, Math.min(nC - 1, Math.round((a / spread * 0.5 + 0.5) * (nC - 1))))];
+      // en el plano: la corona del lado de la fronda; en 3D: la que está hacia su azimut
+      const rootOf = (a: number, psi: number) => {
+        if (flat || nC === 1) return roots[Math.max(0, Math.min(nC - 1, Math.round((a / spread * 0.5 + 0.5) * (nC - 1))))];
+        let best = 0, most = -Infinity;
+        for (let k = 0; k < nC; k++) { const d = dirs[k][0] * Math.cos(psi) + dirs[k][1] * Math.sin(psi); if (d > most) { most = d; best = k; } }
+        return roots[best];
+      };
+      // el azimut de cada fronda, en espiral alrededor de la mata (137,5° entre una y la siguiente)
+      const psi0 = r() * Math.PI * 2;
       // las frondas nuevas, de las del centro: las que salen enrolladas
       const young = new Set<number>();
       for (let k = 0; k < Math.min(croziers, F); k++) young.add(Math.round((F - 1) / 2 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 1.5) % F);
@@ -114,18 +129,20 @@ export function fern(o: FernOptions = {}): Species {
         const crozier = young.has(f);
         const L = H * range(r, 0.7, 1.0) * (1 - 0.3 * outer) * (crozier ? 0.6 : 1);
         const n = Math.max(3, Math.round(L / step));
-        const sgn = Math.abs(a0) < 0.05 ? (r() < 0.5 ? -1 : 1) : Math.sign(a0);
+        // en 3D, el azimut: hacia qué lado de la página se curva (sgn) y cuánto se gira hacia quien
+        // mira o hacia la pared (th, abajo); en el plano, el lado de su ángulo
+        const psi = psi0 + f * 2.39996 + gauss(r, 0.15);
+        const sgn = flat ? (Math.abs(a0) < 0.05 ? (r() < 0.5 ? -1 : 1) : Math.sign(a0)) : Math.cos(psi) >= 0 ? 1 : -1;
         // la fronda sube y se arquea por su peso (elastica.ts): las de afuera, más
         // inclinadas, cargan más brazo y caen más; las del centro quedan casi derechas
         const phi = elastica(n, varied({ lean: Math.max(0.1, 0.8 * Math.abs(a0)), settle: Infinity, sag: curl * (0.5 + 1.3 * outer), taper: 0.55, lift: o.lift ?? 0.1, liftFrom: 0.6 }, r, 0.25));
         // el báculo: la punta se enrolla hacia adentro, en espiral, con tramos cada vez más cortos
         const coil = crozier ? Math.round(n * 0.45) : 0;
-        let node = rootOf(a0), roll = 0, rest = 0;
+        let node = rootOf(a0, psi), roll = 0, rest = 0;
         const X0 = b.x(node), Y0 = b.y(node), Z0 = b.z(node);
-        // el plano de la fronda, girado alrededor de la corona: una viene, la otra se va (las que
-        // cuelgan, apenas: tienen que pasar por fuera del borde); hacia la pared, lo que deja el fondo
-        // (hasta ~40°: más, y la fronda en escorzo se acorta tanto que la mata pierde su masa)
-        let th = flat ? 0 : (f % 2 ? 1 : -1) * range(r, 0.2, 0.7) * (o.drape ? 0.5 : 1);
+        // el plano de la fronda, girado alrededor de la corona hacia su azimut: a todos lados (antes,
+        // hasta ~40° de la página: un abanico); hacia la pared, lo que deja el fondo
+        let th = flat ? 0 : Math.atan2(Math.sin(psi), Math.abs(Math.cos(psi)));
         if (th < 0) th = Math.max(th, -Math.asin(Math.min(1, (Z0 - zMin) / Math.max(1, L * 0.85))));
         const ct = Math.cos(th), st = Math.sin(th);
         // de la página (x, y) a 3D: lo que se aparta de la vertical se reparte entre x y z

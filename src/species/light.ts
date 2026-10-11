@@ -45,6 +45,8 @@ export function freeDistance(x: number, y: number, dx: number, dy: number, solid
     const b = solids[k];
     // detrás de una tarjeta que flota: el rayo pasa por el hueco
     if (b.back && z < b.back - margin) continue;
+    // delante de un macetero: el rayo pasa
+    if (b.front !== undefined && z > b.front + margin) continue;
     const L = b.x - margin, T = b.y - margin, R = b.x + b.w + margin, B = b.y + b.h + margin;
     if (x > L && x < R && y > T && y < B) continue;
     // rayo contra caja: el intervalo de t en que está adentro en cada eje

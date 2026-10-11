@@ -249,6 +249,11 @@ export function eachAlongEdge(ctx: GrowContext, density: number, fn: (t: number,
 export function bandOf(ctx: GrowContext, height: number, k: number) {
   const back = ctx.anchor?.back ?? 0, lo = back + 2;
   if (k <= 0) return { lo: Math.min(lo, ctx.z), hi: ctx.z, flat: true, at: () => ctx.z };
+  // en un macetero, en su tierra: alrededor de su eje, por delante y por detrás
+  if (ctx.pot) {
+    const pl = Math.max(lo, ctx.z - ctx.pot.r * 0.8), ph = Math.max(pl + 4, ctx.z + ctx.pot.r * 0.8);
+    return { lo: pl, hi: ph, flat: false, at: (u: number) => pl + (ph - pl) * u };
+  }
   const hi = Math.max(lo + 4, lo + k * height);
   return { lo, hi, flat: false, at: (u: number) => lo + (hi - lo) * u };
 }

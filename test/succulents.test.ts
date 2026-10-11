@@ -12,7 +12,7 @@ import { FLESH_PX, buildLeaf, inPoly } from "../src/leaves/build";
 import { fleshShades, fleshTone } from "../src/leaves/fleshy";
 import { LEAVES, type LeafName, type LeafSpec } from "../src/leaves/spec";
 import { Wind } from "../src/physics/wind";
-import { Plant } from "../src/plant";
+import { Plant, potDepth } from "../src/plant";
 import { latte, mocha, monochrome } from "../src/render/palette";
 import type { Species } from "../src/species/types";
 import { agave, aloe, burrosTail, cooperi, echeveria, haworthia, jade, lithops, pearls } from "../src/species/succulent";
@@ -36,11 +36,12 @@ const SPECIES: [string, () => Species][] = [
 function worst(p: Plant, solids: Solid[], skipInside = false) {
   const v = p.view!, b = v.bend, L = v.leaves;
   let w = 0;
-  for (let i = 0; i < b.n; i++) if (!b.pinned[i]) for (const s of solids) w = Math.max(w, penetration(b.x[i], b.y[i], s, 0));
+  // en 3D, como el jardín: un macetero tiene fondo y delante de él puede colgar algo
+  for (let i = 0; i < b.n; i++) if (!b.pinned[i]) for (const s of solids) w = Math.max(w, penetration3(b.x[i], b.y[i], b.z[i], s, 0));
   const S = L.set;
   for (let i = 0; i < S.count; i++) {
     const k = S.node[i];
-    if (skipInside && solids.some((s) => penetration(b.x[k], b.y[k], s, 0) > 0)) continue;
+    if (skipInside && solids.some((s) => penetration3(b.x[k], b.y[k], b.z[k], s, 0) > 0)) continue;
     // las sondas, en 3D (las mismas que mide el jardín)
     L.probes(i, b, (x, y, z) => { for (const s of solids) w = Math.max(w, penetration3(x, y, z, s, 0)); });
   }
@@ -230,24 +231,34 @@ describe("las especies", () => {
     expect(w).toBe(0);
   });
 
-  it.each([["burrosTail", () => burrosTail({ length: 150 })], ["pearls", () => pearls({ length: 150 })]] as const)("%s colgado cuelga a los lados del macetero, más abajo que él", (_n, make) => {
-    const rail = tracked({ x: 200, y: 100, w: 300, h: 8 });
-    const p = new Plant(make(), { on: "x", edge: "bottom", pot: { shape: "terracotta", hang: 40 } }, 4);
-    p.anchor = rail;
-    const box = p.frame()!;
-    const solids: Solid[] = [{ ...rail, ref: rail, glyph: -1 }, { ...box, ref: rail, glyph: -2, span: [box.x - rail.x, box.w] }];
-    p.grow(world(solids), 0, mocha, true);
-    const b = p.view!.bend;
-    let below = 0, left = 0, right = 0;
-    for (let i = 0; i < b.n; i++) {
-      if (b.y[i] > box.y + box.h) below++;
-      if (b.x[i] < box.x) left++;
-      if (b.x[i] > box.x + box.w) right++;
+  // desde el 11-oct-2026 el macetero tiene fondo (garden.ts, potDepth) y lo que cuelga cae a su
+  // alrededor: por los costados y, si el macetero no está contra la pared, por delante y por detrás
+  it.each([["burrosTail", () => burrosTail({ length: 150 })], ["pearls", () => pearls({ length: 150 })]] as const)("%s colgado cuelga alrededor del macetero, más abajo que él", (_n, make) => {
+    for (const z of [undefined, "free"] as const) {
+      // tres semillas: una de cada cinco colas es nueva y corta, y con seis colas una semilla sola puede salir casi pelada
+      let below = 0, sides = 0, front = 0, back = 0;
+      for (const seed of [4, 5, 6]) {
+        const rail = tracked({ x: 200, y: 100, w: 300, h: 8 });
+        const p = new Plant(make(), { on: "x", edge: "bottom", pot: { shape: "terracotta", hang: 40 }, z }, seed);
+        p.anchor = rail;
+        const box = p.frame()!;
+        const potSolid = (): Solid => ({ ...box, ...potDepth(p.potView()!, 0), ref: rail, glyph: -2, span: [box.x - rail.x, box.w] });
+        const solids: Solid[] = [{ ...rail, ref: rail, glyph: -1 }, potSolid()];
+        p.grow(world(solids), 0, mocha, true);
+        solids[1] = potSolid();
+        const b = p.view!.bend, pz = p.baseZ(), r = box.w / 2;
+        for (let i = 0; i < b.n; i++) {
+          if (b.y[i] > box.y + box.h) below++;
+          if (b.x[i] < box.x || b.x[i] > box.x + box.w) sides++;
+          if (b.z[i] > pz + r) front++;
+          if (b.z[i] < pz - r) back++;
+        }
+        expect(worst(p, solids), `${z} ${seed}`).toBe(0);
+      }
+      expect(below, `${z}`).toBeGreaterThan(20);
+      expect(sides, `${z}`).toBeGreaterThan(30);
+      if (z === "free") { expect(front, z).toBeGreaterThan(15); expect(back, z).toBeGreaterThan(15); }
     }
-    expect(below).toBeGreaterThan(8);
-    expect(left).toBeGreaterThan(5);
-    expect(right).toBeGreaterThan(5);
-    expect(worst(p, solids)).toBe(0);
   });
 
   it("una tarjeta que baja sobre una echeveria y un agave: las hojas se apoyan, no entran", () => {

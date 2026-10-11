@@ -22,6 +22,12 @@ export interface Box {
    * pared y nada pasa por detrás; una tarjeta que flota (`data-depth`) deja ese hueco.
    */
   back?: number;
+  /**
+   * La cara de adelante, en px desde la pared. Sin valor, el prisma llega hasta quien mira: el
+   * contenido de la página no se tapa. Un macetero no es contenido sino un cuerpo con fondo (su
+   * diámetro): delante y detrás de él puede colgar una hoja.
+   */
+  front?: number;
 }
 
 export interface Circle {
@@ -202,27 +208,36 @@ export const smoothstep = (a: number, b: number, v: number) => {
 
 /** Cuánto se metió (x, y, z) en el prisma inflado por `rad`. Cero = afuera. */
 export function penetration3(x: number, y: number, z: number, b: Box, rad: number): number {
-  const d = penetration(x, y, b, rad);
+  let d = penetration(x, y, b, rad);
   if (d <= 0) return 0;
   const back = b.back ?? 0;
-  if (back <= 0) return d;
-  const dz = z - (back - rad);
-  return dz <= 0 ? 0 : Math.min(d, dz);
+  if (back > 0) {
+    const dz = z - (back - rad);
+    if (dz <= 0) return 0;
+    d = Math.min(d, dz);
+  }
+  if (b.front !== undefined) {
+    const dz = b.front + rad - z;
+    if (dz <= 0) return 0;
+    d = Math.min(d, dz);
+  }
+  return d;
 }
 
 export function insideAny3(x: number, y: number, z: number, boxes: readonly Box[], margin: number): boolean {
   for (let k = 0; k < boxes.length; k++) {
     const b = boxes[k], back = b.back ?? 0;
     if (back > 0 && z <= back - margin) continue;
+    if (b.front !== undefined && z >= b.front + margin) continue;
     if (x > b.x - margin && x < b.x + b.w + margin && y > b.y - margin && y < b.y + b.h + margin) return true;
   }
   return false;
 }
 
-/** ¿El segmento cruza el prisma inflado? Liang–Barsky con tres franjas (la de z, abierta hacia quien mira). */
+/** ¿El segmento cruza el prisma inflado? Liang–Barsky con tres franjas (la de z, abierta hacia quien mira si no tiene cara de adelante). */
 export function segmentHitsBox3(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, b: Box, m: number): boolean {
-  const back = b.back ?? 0;
-  if (back <= 0) return segmentHitsBox(x0, y0, x1, y1, b, m);
+  const back = b.back ?? 0, front = b.front;
+  if (back <= 0 && front === undefined) return segmentHitsBox(x0, y0, x1, y1, b, m);
   let t0 = 0, t1 = 1;
   const clip = (p: number, q: number) => {
     if (p === 0) return q >= 0;
@@ -233,7 +248,8 @@ export function segmentHitsBox3(x0: number, y0: number, z0: number, x1: number, 
   };
   const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
   return clip(-dx, x0 - (b.x - m)) && clip(dx, b.x + b.w + m - x0) &&
-    clip(-dy, y0 - (b.y - m)) && clip(dy, b.y + b.h + m - y0) && clip(-dz, z0 - (back - m));
+    clip(-dy, y0 - (b.y - m)) && clip(dy, b.y + b.h + m - y0) &&
+    (back <= 0 || clip(-dz, z0 - (back - m))) && (front === undefined || clip(dz, front + m - z0));
 }
 
 /** Como `segmentHitsAny`, en 3D: lo que arranca pegado a un prisma puede alejarse, no adentrarse. */
@@ -247,7 +263,7 @@ export function segmentHitsAny3(x0: number, y0: number, z0: number, x1: number, 
   return false;
 }
 
-/** Resultado de `exit3`: como `Exit`, con z y axis 2 = salió hacia atrás, al hueco de una tarjeta. */
+/** Resultado de `exit3`: como `Exit`, con z y axis 2 = salió por z (sign −1 hacia atrás, al hueco de una tarjeta; +1 por delante de un macetero). */
 export interface Exit3 extends Exit {
   z: number;
 }
@@ -286,6 +302,7 @@ export function exit3(x: number, y: number, z: number, boxes: readonly Box[], ra
     const back = b.back ?? 0;
     const Z = back - rad - EPS;
     if (back > 0 && Z >= zMin) f(x, y, Z, z - Z, 2, -1, k);
+    if (b.front !== undefined) { const F = b.front + rad + EPS; f(x, y, F, F - z, 2, 1, k); }
   };
   for (let k = first; k < boxes.length; k++) {
     if (penetration3(x, y, z, boxes[k], rad) <= 0) continue;

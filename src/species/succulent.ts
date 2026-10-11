@@ -12,7 +12,10 @@
  * Casi no se mueven con el viento.
  */
 
-import { segmentHitsAny } from "../core/geom";
+import { insideAny3, segmentHitsAny, segmentHitsAny3 } from "../core/geom";
+import { norm, perpFrame } from "../core/quat";
+import { branchDir } from "./phyllotaxis";
+import { potGuide } from "./trail";
 import { type Rng, gauss, range } from "../core/rng";
 import { fleshGreens, fleshTone } from "../leaves/fleshy";
 import { type LeafName, type LeafSpec, resolveLeaf } from "../leaves/spec";
@@ -274,14 +277,16 @@ function rosetteSpecies(K: RosetteKind, o: SucculentOptions): Species {
       // hijuelos: rosetas chicas a los lados, dentro de la tierra
       const nPups = Math.max(0, Math.round(o.pups ?? K.pups));
       const room = f.edge > 0 ? f.edge * 0.42 : size * 0.6;
-      const s0 = r() < 0.5 ? 1 : -1;
+      const a0 = r() * Math.PI * 2;
       for (let k = 0; k < nPups; k++) {
-        // alternan de lado; del tercero en adelante, más cerca de la madre
-        const off = (k % 2 === 0 ? s0 : -s0) * Math.min(room, size * range(r, 0.32, 0.5)) * (k < 2 ? 1 : 0.55);
+        // alrededor de la madre, a 137,5° uno del siguiente (a todos lados, no solo a izquierda y
+        // derecha); del tercero en adelante, más cerca
+        const rho = Math.min(room, size * range(r, 0.32, 0.5)) * (k < 2 ? 1 : 0.55), a = a0 + k * 2.39996;
+        const off = rho * Math.cos(a);
         const at = soil(ctx, f, off);
         const sc = range(r, 0.75, 1.15);
         // el hijuelo, delante o detrás de la madre, sin que sus hojas de atrás pasen la pared
-        const zc = Math.max(-(z0 - 2 - L * K.pupLength * sc * 0.5), Math.min(size * 0.4, gauss(r, size * 0.25)));
+        const zc = Math.max(-(z0 - 2 - L * K.pupLength * sc * 0.5), rho * Math.sin(a));
         const pr = b.node(at.x, at.y, -1, 0.3, 1.5, 0, z0 + zc);
         pins.push({ node: pr, side: ctx.side, t: at.t, off: 0 });
         ring(b, f, {
@@ -295,15 +300,18 @@ function rosetteSpecies(K: RosetteKind, o: SucculentOptions): Species {
       if (K.stalk && wants) {
         const S = K.stalk, H = S.height * size * range(r, 0.85, 1.1);
         const segs = Math.max(4, Math.round(H / 7));
-        const lean = (r() < 0.5 ? 1 : -1) * range(r, 0.25, 0.5);
-        let x = b.x(top), y = b.y(top), node = top, ang = f.up + lean * 0.3;
+        // se arquea hacia un lado, en cualquier azimut (si iría contra la pared, hacia adelante)
+        const lean = range(r, 0.25, 0.5), psi = r() * Math.PI * 2;
+        const hx = f.px * Math.cos(psi), hy = f.py * Math.cos(psi), hz = Math.sin(psi) < 0 && z0 < H * 0.5 ? -Math.sin(psi) : Math.sin(psi);
+        let x = b.x(top), y = b.y(top), z = b.z(top), node = top, el = lean * 0.3;
         for (let q = 1; q <= segs; q++) {
           const t = q / segs;
-          ang += (lean * 1.6) / segs * (t < 0.6 ? 0.4 : 1.6);
-          const nx = x + Math.cos(ang) * (H / segs), ny = y + Math.sin(ang) * (H / segs);
-          if (segmentHitsAny(x, y, nx, ny, ctx.solids, 2)) break;
-          node = b.node(nx, ny, node, 0.75 + 0.15 * t, 1.6 - 0.7 * t, 1);
-          x = nx; y = ny;
+          el += (lean * 1.6) / segs * (t < 0.6 ? 0.4 : 1.6);
+          const c = Math.cos(el), sn = Math.sin(el), l = H / segs;
+          const nx = x + (f.ux * c + hx * sn) * l, ny = y + (f.uy * c + hy * sn) * l, nz = Math.max(3, z + hz * sn * l);
+          if (segmentHitsAny3(x, y, z, nx, ny, nz, ctx.solids, 2)) break;
+          node = b.node(nx, ny, node, 0.75 + 0.15 * t, 1.6 - 0.7 * t, 1, nz);
+          x = nx; y = ny; z = nz;
           if (t > 0.55 && (q % 2 === 0 || q === segs)) for (let j = 0; j < Math.max(1, Math.round(S.n / 4)); j++)
             b.flower(node, S.size * range(r, 0.75, 1.1) * (0.7 + 0.3 * t), S.petals, Math.floor(r() * 3), 0.88 + 0.1 * t);
         }
@@ -421,29 +429,38 @@ export function jade(o: JadeOptions = {}): Species {
       // entrenudo: un par de hojas cada ~0,4 de su largo, también en un jade grande (si no,
       // los pares se amontonan y un jade de 260 px pinta mil hojas)
       const step = Math.max(6, LS * 0.4);
-      const branch = (from: number, ang: number, len: number, rad: number, depth: number, birth0: number) => {
+      // en 3D: la copa es redonda vista desde arriba; las horquetas se abren cada una en el plano
+      // perpendicular a la anterior (decusadas, como sus hojas), no todas en la página
+      const z0 = ctx.z, zMin = (ctx.anchor?.back ?? 0) + 2;
+      const up: V3 = [f.ux, f.uy, 0];
+      const branch = (from: number, d: V3, len: number, rad: number, depth: number, birth0: number, az: number) => {
         const segs = Math.max(2, Math.round(len / step));
-        let node = from, x = b.x(from), y = b.y(from);
+        let node = from, x = b.x(from), y = b.y(from), z = b.z(from);
         for (let q = 1; q <= segs; q++) {
-          // sube hacia la luz con un zigzag leve; no se sale del ancho de la copa
-          const lat = (x - base.x) * f.px + (y - base.y) * f.py;
-          const toUp = wrap(f.up - ang);
-          ang += gauss(r, 0.06) + toUp * 0.03 + (Math.abs(lat) > Wc / 2 ? toUp * 0.25 : 0);
-          const nx = x + Math.cos(ang) * (len / segs), ny = y + Math.sin(ang) * (len / segs);
-          const rr = rad * (1 - 0.16 * (q / segs));
-          if (segmentHitsAny(x, y, nx, ny, ctx.solids, rr + LS * 0.6)) { if (node !== from) tips.push({ node, z: gauss(r, H * 0.2) }); return; }
-          node = b.node(nx, ny, node, Math.min(0.9, birth0 + 0.22 * (q / segs)), rr, toneOf(rr));
-          x = nx; y = ny;
+          // sube hacia la luz con un zigzag leve; no se sale de la copa
+          const lat = Math.hypot((x - base.x) * f.px + (y - base.y) * f.py, z - z0);
+          const k = 0.03 + (lat > Wc / 2 ? 0.25 : 0);
+          d = norm([d[0] + (up[0] - d[0]) * k + gauss(r, 0.06), d[1] + (up[1] - d[1]) * k + gauss(r, 0.06), d[2] * (1 - k) + gauss(r, 0.06)]);
+          const L = len / segs, rr = rad * (1 - 0.16 * (q / segs));
+          const nx = x + d[0] * L, ny = y + d[1] * L, nz = Math.max(zMin + rr + LS * 0.5, z + d[2] * L);
+          if (segmentHitsAny3(x, y, z, nx, ny, nz, ctx.solids, rr + LS * 0.6)) { if (node !== from) tips.push({ node, z: gauss(r, H * 0.2) }); return; }
+          node = b.node(nx, ny, node, Math.min(0.9, birth0 + 0.22 * (q / segs)), rr, toneOf(rr), nz);
+          x = nx; y = ny; z = nz;
         }
         if (depth >= 4 || rad < 1.2) { tips.push({ node, z: gauss(r, H * 0.2) }); return; }
         const k = r() < (depth === 0 ? 0.5 : 0.25) ? 3 : 2;
         const spread = range(r, 0.45, 0.75) * (depth === 0 ? 1.1 : depth >= 2 ? 0.85 : 1);
+        const azc = az + Math.PI / 2 + gauss(r, 0.25);
         for (let j = 0; j < k; j++) {
-          const a = ang + (j - (k - 1) / 2) * spread + gauss(r, 0.1);
-          branch(node, a + wrap(f.up - a) * 0.1, H * LENS[depth + 1] * range(r, 0.8, 1.15), rad * 0.72, depth + 1, Math.min(0.9, birth0 + 0.22));
+          // dos: a uno y otro lado; tres: además, una que sigue derecha
+          const mid = k === 3 && j === 1;
+          const c = branchDir(d, mid ? Math.abs(gauss(r, 0.1)) : (k === 2 ? spread * 0.5 : spread) + gauss(r, 0.1), azc + (j === 0 ? 0 : Math.PI) + gauss(r, 0.15));
+          const cd = norm([c[0] + (up[0] - c[0]) * 0.1, c[1] + (up[1] - c[1]) * 0.1, c[2] * 0.9]);
+          branch(node, cd, H * LENS[depth + 1] * range(r, 0.8, 1.15), rad * 0.72, depth + 1, Math.min(0.9, birth0 + 0.22), azc);
         }
       };
-      branch(root, f.up + gauss(r, 0.1), H * LENS[0] * range(r, 0.8, 1.15), R0, 0, 0);
+      const a0 = r() * Math.PI * 2;
+      branch(root, branchDir(up, Math.abs(gauss(r, 0.1)), a0), H * LENS[0] * range(r, 0.8, 1.15), R0, 0, 0, a0);
       // las hojas: pares decusados en los cuatro últimos nodos de cada punta
       const used = new Set<number>();
       for (const tip of tips) {
@@ -460,19 +477,19 @@ export function jade(o: JadeOptions = {}): Species {
           // uno de costado, el siguiente hacia quien mira y hacia atrás), con la cara de arriba
           // hacia el tallo
           const pp = b.parentOf(node);
-          let tx = pp >= 0 ? b.x(node) - b.x(pp) : f.ux, ty = pp >= 0 ? b.y(node) - b.y(pp) : f.uy;
-          const tl = Math.hypot(tx, ty) || 1;
-          tx /= tl; ty /= tl;
-          // el costado del tallo, en la página
-          const sx = -ty, sy = tx;
+          const T = norm(pp >= 0 ? [b.x(node) - b.x(pp), b.y(node) - b.y(pp), b.z(node) - b.z(pp)] : [f.ux, f.uy, 0]);
+          const tx = T[0], ty = T[1], tz = T[2];
+          // alrededor del tallo: `phi` desde el lado de quien mira (en un tallo de la página, su costado es u)
+          const [u, v] = perpFrame(T);
           const open = Math.min(1.3, 0.55 + 0.22 * j) + gauss(r, 0.06);
-          const side = Math.abs(Math.sin(phi)) > 0.6;
           for (const s of [1, -1]) {
-            const hx = Math.sin(phi) * sx, hy = Math.sin(phi) * sy, hz = Math.cos(phi);
-            const d0: V3 = [Math.cos(open) * tx + s * Math.sin(open) * hx, Math.cos(open) * ty + s * Math.sin(open) * hy, s * Math.sin(open) * hz];
+            const hx = Math.sin(phi) * u[0] + Math.cos(phi) * v[0], hy = Math.sin(phi) * u[1] + Math.cos(phi) * v[1], hz = Math.sin(phi) * u[2] + Math.cos(phi) * v[2];
+            // de costado en la página (para el dibujo 2D): lo que se abre más a lo ancho que hacia quien mira
+            const side = Math.abs(hz) < 0.8;
+            const d0: V3 = [Math.cos(open) * tx + s * Math.sin(open) * hx, Math.cos(open) * ty + s * Math.sin(open) * hy, Math.cos(open) * tz + s * Math.sin(open) * hz];
             const d = keepFront(d0, b.z(node), L);
-            const dt = d[0] * tx + d[1] * ty;
-            const nrm: V3 = [tx - dt * d[0], ty - dt * d[1], -dt * d[2]];
+            const dt = d[0] * tx + d[1] * ty + d[2] * tz;
+            const nrm: V3 = norm([tx - dt * d[0], ty - dt * d[1], tz - dt * d[2]]);
             leaves.push(side
               ? { node, angle: s * open, length: L, width: fit2D(d, nrm, range(r, 0.92, 1.05)), tone: Math.floor(r() * 3), birth, age, face: 0.72, curl: NaN, z: tip.z + s * 0.1 * LS, tip: d, nrm }
               : { node, angle: s * (0.18 + 0.08 * j) + gauss(r, 0.05), length: L, width: fit2D(d, nrm, 1.25), tone: s > 0 ? 0 : 2, birth, age, face: s > 0 ? 0.25 : 0.85, curl: NaN, z: tip.z + s * LS, tip: d, nrm });
@@ -540,19 +557,31 @@ function trailing(K: TrailKind, o: TrailOptions): Species {
       const edgeL = f.edge > 0 ? -ctx.at * f.edge : -LS * 2, edgeR = f.edge > 0 ? (1 - ctx.at) * f.edge : LS * 2;
       const clear = (K.beads ? LS * (1 + (spec.petiole ?? 0)) : LS * 0.85) + 2;
       const step = 3;
+      // en un macetero, las colas salen hacia todos lados (a 137,5° una de la siguiente) y cuelgan
+      // por fuera de él; sobre un div, a los costados, en el plano
+      const potted = !!ctx.pot && ctx.side === 0, psi0 = r() * Math.PI * 2;
       for (let k = 0; k < n; k++) {
+        // alguna cola nueva, corta, que todavía no llega al borde
+        const total = LEN * (r() < 0.2 ? range(r, 0.2, 0.35) : range(r, 0.6, 1.15));
+        const lift = clear * range(r, 0.6, 1.1);
+        const dz = gauss(r, LS);
+        let nodes: number[], used = 0;
+        if (potted) {
+          const g = potGuide(b, ctx, pins, r, {
+            psi: psi0 + k * 2.39996 + gauss(r, 0.15), rho0: ctx.pot!.r * 0.45 * Math.sqrt(r()), len: total, lift, clear, step,
+            sway: LS * 0.4, radius: (u) => K.stem * (1 - 0.3 * u), birth: [0, 0.9], tone: 1,
+          });
+          nodes = [g.root, ...g.nodes];
+          used = g.nodes.length * step;
+        } else {
         const off = (n === 1 ? 0 : (k / (n - 1) - 0.5) * (edgeR - edgeL) * 0.78) + gauss(r, 2);
         const s = off > 0.5 ? 1 : off < -0.5 ? -1 : k % 2 ? 1 : -1;
         const at = soil(ctx, f, off);
         const root = b.node(at.x, at.y, -1, 0, K.stem, 0);
         pins.push({ node: root, side: ctx.side, t: at.t, off: 0 });
-        // alguna cola nueva, corta, que todavía no llega al borde
-        const total = LEN * (r() < 0.2 ? range(r, 0.2, 0.35) : range(r, 0.6, 1.15));
         const rim = (s > 0 ? edgeR : edgeL) * s + clear;
-        const lift = clear * range(r, 0.6, 1.1);
-        let a = off, h = 0, th = Math.atan2(rim - s * off, lift), node = root, x = at.x, y = at.y, used = 0;
-        const nodes: number[] = [root];
-        const dz = gauss(r, LS);
+        let a = off, h = 0, th = Math.atan2(rim - s * off, lift), node = root, x = at.x, y = at.y;
+        nodes = [root];
         // en 3D cada cola cuelga a su profundidad (unas delante de otras), sin pasar la pared
         const zs = Math.max(LS * 1.1 + 2, b.z0 + Math.max(-LS, Math.min(LS * 1.5, dz)));
         while (used < total) {
@@ -575,6 +604,7 @@ function trailing(K: TrailKind, o: TrailOptions): Species {
           nodes.push(node);
           x = nx; y = ny;
         }
+        }
         // las hojas a lo largo de la cola, de la base a la punta
         const sp = LS * K.spacing;
         for (let q = 0, d = 3; d < used; q++, d += sp * range(r, 0.85, 1.15)) {
@@ -584,24 +614,33 @@ function trailing(K: TrailKind, o: TrailOptions): Species {
           const taper = Math.min(1, (1 - t) / 0.2) * 0.55 + 0.45;
           const age = 1 - t;
           const birth = Math.min(1, 0.08 + 0.85 * (d / LEN));
-          // el tallo en ese nodo y su costado, en la página: las hojas giran alrededor de él en 3D
+          // el tallo en ese nodo (en 3D) y su marco: v, hacia quien mira; u, su costado (en un tallo
+          // de la página, el costado en la página). Las hojas giran alrededor de él
           const pp = b.parentOf(node);
-          let tx = pp >= 0 ? b.x(node) - b.x(pp) : f.ux, ty = pp >= 0 ? b.y(node) - b.y(pp) : f.uy;
-          const tl = Math.hypot(tx, ty) || 1;
-          tx /= tl; ty /= tl;
+          const T = norm(pp >= 0 ? [b.x(node) - b.x(pp), b.y(node) - b.y(pp), b.z(node) - b.z(pp)] : [f.ux, f.uy, 0]);
+          const tx = T[0], ty = T[1], tz = T[2];
+          const vz: V3 = Math.abs(tz) < 0.98 ? norm([-tz * tx, -tz * ty, 1 - tz * tz]) : perpFrame(T)[0];
+          const uu: V3 = [vz[1] * tz - vz[2] * ty, vz[2] * tx - vz[0] * tz, vz[0] * ty - vz[1] * tx];
           const around = (al: number, phi: number, L: number): { tip: V3; nrm: V3 } => {
-            const hx = -ty * Math.sin(phi), hy = tx * Math.sin(phi), hz = Math.cos(phi);
-            const d = keepFront([Math.cos(al) * tx + Math.sin(al) * hx, Math.cos(al) * ty + Math.sin(al) * hy, Math.sin(al) * hz], b.z(node), L);
+            const sp = Math.sin(phi), cp = Math.cos(phi);
+            const hx = uu[0] * sp + vz[0] * cp, hy = uu[1] * sp + vz[1] * cp, hz = uu[2] * sp + vz[2] * cp;
+            const d = keepFront([Math.cos(al) * tx + Math.sin(al) * hx, Math.cos(al) * ty + Math.sin(al) * hy, Math.cos(al) * tz + Math.sin(al) * hz], b.z(node), L);
             // la cara de arriba mira al tallo y hacia la punta de la cola
-            const dt = d[0] * tx + d[1] * ty;
-            return { tip: d, nrm: [tx - dt * d[0], ty - dt * d[1], -dt * d[2]] };
+            const dt = d[0] * tx + d[1] * ty + d[2] * tz;
+            return { tip: d, nrm: norm([tx - dt * d[0], ty - dt * d[1], tz - dt * d[2]]) };
           };
+          // una hoja que entraría en algo (en la tierra, junto a la raíz) se da vuelta alrededor del
+          // tallo; si tampoco cabe así, no sale
+          const X = b.x(node), Y = b.y(node), Z = b.z(node);
+          const inside = (P: { tip: V3 }, L: number) => [0.3, 0.55, 1].some((a) => insideAny3(X + P.tip[0] * a * L, Y + P.tip[1] * a * L, Z + P.tip[2] * a * L, ctx.solids, 0.5 + L * spec.aspect * 0.5));
+          const fit = (al: number, phi: number, L: number) => { let P = around(al, phi, L); if (inside(P, L)) P = around(al, phi + Math.PI, L); return inside(P, L) ? null : P; };
           if (K.beads) {
             const side = q % 2 ? 1 : -1;
             const L = LS * range(r, 0.85, 1.1) * (0.7 + 0.3 * taper), al = range(r, 0.85, 1.35);
             // de a una, alternadas alrededor del hilo (no solo a los costados)
             // una perla es casi una esfera: su normal, hacia quien mira (la ventana de media luna a la vista)
-            const P = around(al, (side > 0 ? Math.PI / 2 : -Math.PI / 2) + gauss(r, 0.7), L);
+            const P = fit(al, (side > 0 ? Math.PI / 2 : -Math.PI / 2) + gauss(r, 0.7), L);
+            if (!P) continue;
             const dn = P.tip[2];
             P.nrm = [-dn * P.tip[0], -dn * P.tip[1], 1 - dn * P.tip[2]];
             leaves.push({ node, angle: side * al, length: L, width: fit2D(P.tip, P.nrm, 1), tone: Math.floor(r() * 3), birth, age, face: 0.8, curl: NaN, z: dz + gauss(r, 1), ...P });
@@ -611,7 +650,8 @@ function trailing(K: TrailKind, o: TrailOptions): Species {
 
             const L = LS * taper * range(r, 0.9, 1.08);
             const lp = Math.hypot(Math.cos(al), Math.sin(al) * Math.sin(phi));
-            const P = around(al, phi, L);
+            const P = fit(al, phi, L);
+            if (!P) continue;
             leaves.push({
               node, angle: Math.atan2(Math.sin(al) * Math.sin(phi), Math.cos(al)), length: L,
               width: fit2D(P.tip, P.nrm, Math.max(0.85, Math.min(1.6, 0.95 / lp))), tone: Math.cos(phi) < -0.3 ? 2 : Math.floor(r() * 2), birth, age,

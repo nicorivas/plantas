@@ -23,6 +23,8 @@ import { mix } from "../core/color";
 import { SkeletonBuilder } from "../skeleton";
 import { type GrowContext, type Grown, type Palette, type Pin, type Species, edgePoint } from "./types";
 
+type V3 = [number, number, number];
+
 /** Cómo crece: columna con brazos, globo (o mata de globos), paletas, candelabro o colgante. */
 export type CactusForm = "column" | "globe" | "pads" | "candelabra" | "hanging";
 
@@ -281,18 +283,6 @@ class BodyBuilder {
     return i;
   }
 
-  /**
-   * Cuánto se corre en z una cabeza hija de radio `Rh` que nace a `off` del centro: adelante o
-   * atrás de la madre, sin pasar detrás de la pared (ni de la cara de atrás de su tarjeta) y, en
-   * un macetero, dentro del círculo de la tierra.
-   */
-  headZ(off: number, Rh: number): number {
-    const z0 = this.b.z0, zmin = (this.ctx.anchor?.back ?? 0) + 1, Rs = this.soil() / 2;
-    const room = Math.sqrt(Math.max(0, (Rs - Rh * 0.85) ** 2 - off * off));
-    const want = (this.r() < 0.5 ? -1 : 1) * Rh * range(this.r, 0.4, 1.1);
-    return z0 + Math.max(-(z0 - zmin - Rh), -room, Math.min(room, want));
-  }
-
   /** Cuánto hay de ancho en el borde donde nace (la tierra de un macetero). */
   soil() {
     const A = this.ctx.anchor;
@@ -432,28 +422,29 @@ const FORM_DEFAULTS: Record<CactusForm, Omit<Resolved, "form" | "arms">> = {
 };
 
 /** Distancia de un punto a un tramo. */
-function segDist(px: number, py: number, x0: number, y0: number, x1: number, y1: number) {
-  const dx = x1 - x0, dy = y1 - y0, L2 = dx * dx + dy * dy || 1e-9;
-  const t = Math.max(0, Math.min(1, ((px - x0) * dx + (py - y0) * dy) / L2));
-  return Math.hypot(px - x0 - dx * t, py - y0 - dy * t);
+function segDist(px: number, py: number, pz: number, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) {
+  const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, L2 = dx * dx + dy * dy + dz * dz || 1e-9;
+  const t = Math.max(0, Math.min(1, ((px - x0) * dx + (py - y0) * dy + (pz - z0) * dz) / L2));
+  return Math.hypot(px - x0 - dx * t, py - y0 - dy * t, pz - z0 - dz * t);
 }
 
-/** Los tramos de un cuerpo ya puesto, con su medio ancho: lo que un brazo nuevo no puede pisar. */
-type Capsule = [number, number, number, number, number];
+/** Los tramos de un cuerpo ya puesto (en 3D), con su medio ancho: lo que un brazo nuevo no puede pisar. */
+type Capsule = [number, number, number, number, number, number, number];
 
 function capsules(B: BodyBuilder, p: BodyPart): Capsule[] {
   const out: Capsule[] = [];
   for (let k = 1; k < p.nodes.length; k++) {
     const a = p.nodes[k - 1], b = p.nodes[k];
-    out.push([B.b.x(a), B.b.y(a), B.b.x(b), B.b.y(b), Math.max(B.w[a], B.w[b])]);
+    out.push([B.b.x(a), B.b.y(a), B.b.z(a), B.b.x(b), B.b.y(b), B.b.z(b), Math.max(B.w[a], B.w[b])]);
   }
   return out;
 }
 
-function clearOf(P: Path, pad: number, caps: Capsule[], from = 0) {
+function clearOf(P: Path, pad: number, caps: Capsule[], from = 0, z0 = 0) {
   for (let k = 0; k < P.s.length; k += 2) {
     if (P.s[k] < from) continue;
-    for (const c of caps) if (segDist(P.x[k], P.y[k], c[0], c[1], c[2], c[3]) < c[4] + pad + 1.5) return false;
+    const z = P.z ? P.z[k] : z0;
+    for (const c of caps) if (segDist(P.x[k], P.y[k], z, c[0], c[1], c[2], c[3], c[4], c[5]) < c[6] + pad + 1.5) return false;
   }
   return true;
 }
@@ -468,18 +459,23 @@ function growColumn(B: BodyBuilder, o: Resolved) {
   const R = o.D / 2;
   const caps: Capsule[] = [];
   const soil = B.soil();
+  // el azimut de la primera hija se sortea recién con ella: un cactus de un solo tallo sale igual que antes
+  let ha = NaN;
   for (let h = 0; h < o.heads; h++) {
-    // un tallo madre y, en una mata, otros más bajos y delgados a los lados
+    // un tallo madre y, en una mata, otros más bajos y delgados alrededor (a 137,5° uno del otro:
+    // delante, detrás y a los lados, no solo a izquierda y derecha)
     const main = h === 0;
-    const side = h % 2 === 1 ? -1 : 1;
+    if (!main && Number.isNaN(ha)) ha = r() * Math.PI * 2;
+    const a = main ? 0 : ha + h * 2.39996;
     const Rh = main ? R : R * range(r, 0.62, 0.85);
-    const off = main ? 0 : side * Math.min(soil * 0.42 - Rh * 0.3, (R + Rh) * range(r, 0.8, 0.95) * Math.ceil(h / 2));
+    const d = main ? 0 : Math.min(soil * 0.42 - Rh * 0.3, (R + Rh) * range(r, 0.8, 0.95) * Math.ceil(h / 2));
+    const off = d * Math.cos(a), side = off >= 0 ? 1 : -1;
     const Hh = main ? o.H : o.H * range(r, 0.45, 0.8);
     const [bx, by] = basePoint(B, off);
-    const P = straight(bx, by, ux, uy, Hh, (main ? 0 : side * 0.03) + gauss(r, 0.012), r);
+    const P = straight(bx, by, ux, uy, Hh, (main ? 0 : side * 0.03 * Math.abs(Math.cos(a))) + gauss(r, 0.012), r);
+    // las hijas de una mata, unas delante y otras detrás de la madre, sin pasar de la pared
+    if (!main) { const z = Math.max((ctx.anchor?.back ?? 0) + 1 + Rh, B.b.z0 + d * Math.sin(a)); P.z = P.x.map(() => z); }
     if (!main && !clearOf(P, Rh * 0.6, caps, Rh)) continue;
-    // las hijas de una mata, unas delante y otras detrás de la madre
-    if (!main) { const z = B.headZ(off, Rh); P.z = P.x.map(() => z); }
     const trunk = B.stem(P, Rh, -1, {
       b0: h * 0.06, b1: 0.65 + h * 0.05,
       part: { ribs: o.ribs, depth: o.depth, twist: (o.twist * Math.PI * 2) / Math.max(1, Hh), z: main ? 0 : -0.5 - h * 0.01, shade: main ? 0 : 0.03, crown: true, flowers: main ? o.flowers : Math.floor(o.flowers / 2), fruits: main ? o.fruits : 0, bloom: h },
@@ -516,16 +512,16 @@ function growColumn(B: BodyBuilder, o: Resolved) {
       const P2 = frost
         ? armPath(B.b.x(tn), B.b.y(tn), ux, uy, sideNext, run, rho * 0.8, range(r, 0.1, 0.3), sA * range(r, 0.3, 0.55), true)
         : armPath(B.b.x(tn), B.b.y(tn), ux, uy, sideNext, run, rho, out, rise);
-      // en 3D el brazo sale en azimut: casi siempre hacia quien mira (se ve corto), a veces hacia
-      // atrás, sin pasar detrás de la pared
+      // en 3D el brazo sale en azimut, a cualquier lado: hacia quien mira (se ve corto), de
+      // costado o hacia atrás, sin pasar detrás de la pared
       const tz = B.b.z(tn), zmin = (ctx.anchor?.back ?? 0) + 1;
       let latMax = 1;
       for (let k = 0; k < P2.s.length; k++) latMax = Math.max(latMax, Math.abs((P2.x[k] - B.b.x(tn)) * -uy + (P2.y[k] - B.b.y(tn)) * ux));
-      let phi = (r() < 0.72 ? 1 : -1) * range(r, 0.3, 1.0);
+      let phi = range(r, -1.35, 1.35);
       if (phi < 0) phi = -Math.min(-phi, Math.asin(Math.max(0, Math.min(1, (tz - zmin - ra) / latMax))));
       const P3 = swing(P2, B.b.x(tn), B.b.y(tn), tz, -uy, ux, phi);
       // un brazo no pisa a otro (el de abajo sube por donde pasa el de arriba)
-      if (!clearOf(P3, ra, armCaps, R)) { sideNext = -sideNext; continue; }
+      if (!clearOf(P3, ra, armCaps, R, tz)) { sideNext = -sideNext; continue; }
       const arm = B.stem(P3, ra, tn, {
         from: R, min: run + rho + ra * 2.5, b0: B.b.birthOf(tn) + 0.05, b1: Math.min(1, B.b.birthOf(tn) + 0.45),
         part: {
@@ -558,27 +554,25 @@ function growGlobe(B: BodyBuilder, o: Resolved) {
   const { ctx, r } = B;
   const R = o.D / 2;
   const soil = B.soil();
-  const heads: { off: number; R: number }[] = [{ off: 0, R }];
-  let reachL = R, reachR = R;
-  let nextSide = r() < 0.5 ? -1 : 1;
+  // las hijas, alrededor de la madre (a 137,5° una de la siguiente), cada una pegada a las que
+  // ya están y sin encimarse; en un macetero, dentro de la tierra (o asomando apenas por el borde)
+  const z0 = B.b.z0, zmin = (ctx.anchor?.back ?? 0) + 1;
+  const heads: { off: number; dz: number; R: number }[] = [{ off: 0, dz: 0, R }];
+  const ha = o.heads > 1 ? r() * Math.PI * 2 : 0;
   for (let h = 1; h < o.heads; h++) {
-    const Rh = R * range(r, 0.36, 0.75);
-    // las hijas, a un lado y al otro de la madre, cada una más afuera que la anterior
-    const side = nextSide;
-    nextSide = -nextSide;
-    const edge = side > 0 ? reachR : reachL;
-    const off = side * (edge + Rh * range(r, 0.55, 0.85));
-    // en un macetero, las hijas caben en la tierra (o asoman apenas por el borde)
-    if (Math.abs(off) > soil / 2 - Rh * 0.15) continue;
-    heads.push({ off, R: Rh });
-    if (side > 0) reachR = Math.abs(off) + Rh; else reachL = Math.abs(off) + Rh;
+    const Rh = R * range(r, 0.36, 0.75), a = ha + h * 2.39996, ca = Math.cos(a), sa = Math.sin(a);
+    let d = R + Rh * range(r, 0.55, 0.85);
+    for (let q = 0; q < 12 && heads.some((o2) => Math.hypot(d * ca - o2.off, d * sa - o2.dz) < (o2.R + Rh) * 0.82); q++) d += Rh * 0.3;
+    if (d > soil / 2 - Rh * 0.15) continue;
+    heads.push({ off: d * ca, dz: Math.max(zmin + Rh - z0, d * sa), R: Rh });
   }
   heads.forEach((hd, k) => {
     const main = k === 0;
     const H = o.tall * 2 * hd.R * (main ? 1 : range(r, 0.85, 1.1));
     const [bx, by] = basePoint(B, hd.off);
-    const P = straight(bx, by, ctx.ux, ctx.uy, H, main ? gauss(r, 0.02) : Math.sign(hd.off) * range(r, 0.04, 0.12), r);
-    if (!main) { const z = B.headZ(hd.off, hd.R); P.z = P.x.map(() => z); }
+    const out = Math.hypot(hd.off, hd.dz) || 1;
+    const P = straight(bx, by, ctx.ux, ctx.uy, H, main ? gauss(r, 0.02) : (hd.off / out) * range(r, 0.04, 0.12), r);
+    if (!main) { const z = z0 + hd.dz; P.z = P.x.map(() => z); }
     B.stem(P, hd.R, -1, {
       profile: globeProfile(hd.R, o.tall > 1.15 ? 3 : 2.4), step: Math.max(2.5, H / 12), min: hd.R * 0.8,
       b0: k * 0.07, b1: 0.6 + k * 0.04,
@@ -602,51 +596,74 @@ function growFlat(B: BodyBuilder, o: Resolved, hanging: boolean) {
   const { ux, uy } = ctx;
   const aspect = hanging ? 0.72 : 0.62;
   const soil = B.soil();
-  interface Seg { parent: number; from: number; x: number; y: number; ang: number; L: number; gen: number; z: number; side: number; facing: number; zz: number }
-  interface Placed { mx: number; my: number; x: number; y: number; tx: number; ty: number; L: number; ang: number; facing: number; T: number; part: BodyPart; kids: number; gen: number; z: number; side: number; zz: number }
+  const up: V3 = [ux, uy, 0], lat: V3 = [-uy, ux, 0];
+  const zMin = (ctx.anchor?.back ?? 0) + 1, z0 = B.b.z0;
+  // en 3D: cada segmento crece en un plano vertical, inclinado `ang` desde arriba hacia su costado
+  // `W` (horizontal). Las paletas hijas nacen del canto de la madre y se abren en el plano de ella
+  // (su ancho, girado `facing` como lo dibuja body3d); las cadenas de eslabones, cada una en su
+  // azimut alrededor del macetero. Antes, todo en el plano de la página
+  const dir = (a: number, W: V3): V3 => [up[0] * Math.cos(a) + W[0] * Math.sin(a), up[1] * Math.cos(a) + W[1] * Math.sin(a), W[2] * Math.sin(a)];
+  /** El ancho de una paleta de eje `T` girada `f` (el marco de body3d: e1 cos − e2 sen). */
+  const widthOf = (T: V3, f: number): V3 => {
+    let e2: V3 = [-T[2] * T[0], -T[2] * T[1], 1 - T[2] * T[2]];
+    const l = Math.hypot(e2[0], e2[1], e2[2]);
+    e2 = l > 1e-3 ? [e2[0] / l, e2[1] / l, e2[2] / l] : [0, 0, 1];
+    const e1: V3 = [e2[1] * T[2] - e2[2] * T[1], e2[2] * T[0] - e2[0] * T[2], e2[0] * T[1] - e2[1] * T[0]];
+    return [Math.cos(f) * e1[0] - Math.sin(f) * e2[0], Math.cos(f) * e1[1] - Math.sin(f) * e2[1], Math.cos(f) * e1[2] - Math.sin(f) * e2[2]];
+  };
+  /** Lo horizontal de una dirección, unitario (o el costado de la página si no tiene). */
+  const flatOf = (v: V3): V3 => {
+    const k = v[0] * up[0] + v[1] * up[1];
+    const h: V3 = [v[0] - k * up[0], v[1] - k * up[1], v[2]], l = Math.hypot(h[0], h[1], h[2]);
+    return l > 1e-3 ? [h[0] / l, h[1] / l, h[2] / l] : lat;
+  };
+  interface Seg { parent: number; from: number; x: number; y: number; z: number; ang: number; W: V3; L: number; gen: number; dz: number; facing: number }
+  interface Placed { mx: number; my: number; mz: number; x: number; y: number; z: number; tx: number; ty: number; tz: number; L: number; ang: number; W: V3; T3: V3; facing: number; T: number; part: BodyPart; kids: number; gen: number; dz: number }
   const placed: Placed[] = [];
   const queue: Seg[] = [];
   const roots = o.heads;
+  const a0 = r() * Math.PI * 2, spread = Math.min(soil * (hanging ? 0.7 : 0.5), hanging ? 64 : 40);
   for (let k = 0; k < roots; k++) {
-    const off = roots === 1 ? gauss(r, 2) : (k / (roots - 1) - 0.5) * Math.min(soil * (hanging ? 0.7 : 0.5), hanging ? 64 : 40) + gauss(r, 2);
-    const side = off === 0 ? (r() < 0.5 ? -1 : 1) : Math.sign(off);
+    // en la tierra, en un disco (Vogel); cada raíz se inclina hacia afuera de la mata
+    const rho = roots === 1 ? Math.abs(gauss(r, 2)) : (spread / 2) * Math.sqrt((k + 0.5) / roots), a = roots === 1 ? r() * Math.PI * 2 : a0 + k * 2.39996;
+    const off = rho * Math.cos(a);
     const [x, y] = basePoint(B, off);
-    const ang = hanging ? side * range(r, 0.2, 0.6) : gauss(r, 0.12) + side * (roots > 1 ? 0.2 : 0);
-    queue.push({ parent: -1, from: -1, x, y, ang, L: o.segment * (hanging ? range(r, 0.85, 1.1) : 1), gen: 0, z: gauss(r, 0.3), side, facing: gauss(r, hanging ? 0.5 : 0.35), zz: B.b.z0 });
+    const W: V3 = [lat[0] * Math.cos(a), lat[1] * Math.cos(a), Math.sin(a)];
+    const ang = hanging ? range(r, 0.2, 0.6) : gauss(r, 0.12) + (roots > 1 ? 0.2 : 0);
+    const facing = hanging ? gauss(r, 0.5) : range(r, -1.1, 1.1);
+    queue.push({ parent: -1, from: -1, x, y, z: z0 + rho * Math.sin(a), ang, W, L: o.segment * (hanging ? range(r, 0.85, 1.1) : 1), gen: 0, dz: gauss(r, 0.3), facing });
   }
-  const dirOf = (ang: number) => {
-    // girar "arriba" por ang: positivo hacia la derecha de quien crece
-    const ca = Math.cos(ang), sa = Math.sin(ang);
-    return [ux * ca - uy * sa, uy * ca + ux * sa] as const;
-  };
   const maxGen = hanging ? 9 : 5;
   /** Una hija: del canto de arriba (paleta) o de la punta (eslabón). `fork` es su lado en una horqueta. */
   const spawn = (p: Placed, k: number, fork: number) => {
-    const [dx, dy] = dirOf(p.ang);
-    const nx = -dy, ny = dx;
     const sd = fork || (r() < 0.5 ? -1 : 1);
-    let cAng: number, bx: number, by: number, zz = p.zz;
+    let cAng: number, bx: number, by: number, bz: number, W: V3;
     if (hanging) {
-      // la cadena se arquea hacia afuera y abajo por su peso; en una horqueta, las dos se abren
-      cAng = Math.max(-2.95, Math.min(2.95, p.ang + p.side * range(r, 0.3, 0.58) + fork * 0.28));
-      bx = p.tx; by = p.ty;
-      // en 3D la cadena se va también hacia adelante o hacia atrás
-      zz = p.zz + gauss(r, 2.5);
+      // la cadena se arquea hacia afuera y abajo por su peso, en su plano (que se tuerce apenas);
+      // en una horqueta, las dos se abren
+      cAng = Math.min(2.95, p.ang + range(r, 0.3, 0.58) + fork * 0.28);
+      const tw = gauss(r, 0.2) + fork * 0.3, c = Math.cos(tw), sn = Math.sin(tw);
+      // girar W alrededor de arriba: hacia el costado de la página o hacia quien mira
+      const wl = p.W[0] * lat[0] + p.W[1] * lat[1], wz = p.W[2];
+      W = [lat[0] * (wl * c - wz * sn), lat[1] * (wl * c - wz * sn), wl * sn + wz * c];
+      bx = p.tx; by = p.ty; bz = p.tz;
     } else {
       const u = range(r, 0.8, 0.94);
-      // el punto del canto de la madre: el ancho girado `facing` se reparte entre costado y profundidad
+      // el punto del canto de la madre, en su ancho (que en 3D va hacia donde la gira `facing`)
+      const Wd = widthOf(p.T3, p.facing);
       const a = sd * ((p.L * aspect) / 2) * 0.85 * range(r, 0.25, 0.65);
-      const lat = a * Math.cos(p.facing);
-      zz = p.zz - a * Math.sin(p.facing);
-      bx = p.x + dx * p.L * u + nx * lat; by = p.y + dy * p.L * u + ny * lat;
-      // en abanico; de vez en cuando una que sigue casi derecha
-      cAng = r() < 0.15 ? p.ang * 0.5 + gauss(r, 0.1) : p.ang * 0.4 + sd * range(r, 0.2, 0.85);
+      bx = p.x + p.T3[0] * p.L * u + Wd[0] * a; by = p.y + p.T3[1] * p.L * u + Wd[1] * a; bz = p.z + p.T3[2] * p.L * u + Wd[2] * a;
+      // en abanico, en el plano de la madre; de vez en cuando una que sigue casi derecha
+      W = flatOf(Wd);
+      const lean = Math.atan2(p.T3[0] * W[0] + p.T3[1] * W[1] + p.T3[2] * W[2], p.T3[0] * up[0] + p.T3[1] * up[1]);
+      cAng = r() < 0.15 ? lean * 0.5 + gauss(r, 0.1) : lean * 0.4 + sd * range(r, 0.2, 0.85);
     }
     queue.push({
-      parent: p.T, from: k, x: bx, y: by, ang: cAng, // una paleta hija madura casi del tamaño de la madre: las de una tuna son parejas, apenas
+      parent: p.T, from: k, x: bx, y: by, z: bz, ang: cAng, W,
+      // una paleta hija madura casi del tamaño de la madre: las de una tuna son parejas, apenas
       // menores arriba. Encadenar 0,7–0,9 por generación la volvía una culebra que se afina
       L: hanging ? p.L * range(r, 0.9, 1.08) : o.segment * range(r, 0.8, 1) * Math.max(0.74, 1 - 0.055 * (p.gen + 1)), gen: p.gen + 1,
-      z: p.z + (r() < 0.5 ? 1 : -1) * range(r, 0.3, 0.7), side: p.side, facing: hanging ? gauss(r, 0.55) : p.facing * 0.3 + gauss(r, 0.55), zz,
+      dz: p.dz + (r() < 0.5 ? 1 : -1) * range(r, 0.3, 0.7), facing: hanging ? gauss(r, 0.55) : p.facing * 0.3 + gauss(r, 0.7),
     });
   };
   let made = 0, refills = 0;
@@ -666,19 +683,22 @@ function growFlat(B: BodyBuilder, o: Resolved, hanging: boolean) {
     const hw = (q.L * aspect) / 2;
     const vis = hw * Math.max(Math.abs(Math.cos(facing)), 0.15);
     // si no cabe, el eslabón prueba arquearse menos; la paleta, inclinarse menos
-    let ok = false, ang = q.ang;
-    const tries = hanging ? [q.ang, q.ang - q.side * 0.35, q.ang - q.side * 0.7] : [q.ang, q.ang * 0.5, q.ang + gauss(r, 0.5)];
-    let tx = 0, ty = 0, mx = 0, my = 0;
+    let ok = false, ang = q.ang, d: V3 = up;
+    const tries = hanging ? [q.ang, q.ang - 0.35, q.ang - 0.7] : [q.ang, q.ang * 0.5, q.ang + gauss(r, 0.5)];
+    let tx = 0, ty = 0, tz = 0, mx = 0, my = 0, mz = 0;
     for (const a of tries) {
-      const [dx, dy] = dirOf(a);
-      tx = q.x + dx * q.L; ty = q.y + dy * q.L; mx = q.x + dx * q.L * 0.5; my = q.y + dy * q.L * 0.5;
-      const sx = q.x + dx * q.L * 0.3, sy = q.y + dy * q.L * 0.3;
+      d = dir(a, q.W);
+      tx = q.x + d[0] * q.L; ty = q.y + d[1] * q.L; tz = q.z + d[2] * q.L;
+      mx = q.x + d[0] * q.L * 0.5; my = q.y + d[1] * q.L * 0.5; mz = q.z + d[2] * q.L * 0.5;
+      // nada detrás de la pared, contando el ancho que el giro pone en z
+      if (Math.min(q.z, tz) < zMin + hw * Math.abs(Math.sin(facing)) + hw * 0.16) continue;
+      const sx = q.x + d[0] * q.L * 0.3, sy = q.y + d[1] * q.L * 0.3;
       if (!B.free(sx, sy, tx, ty, vis * 0.85)) continue;
       // la flor de la punta tampoco se sale de la página (en un eslabón es casi el doble de ancha que él)
       const fm = q.L * aspect * (hanging ? 1.9 : 0.8), page = ctx.bounds;
       if (tx - fm < page.x || tx + fm > page.x + page.w) continue;
       // que no se encime demasiado con lo ya puesto (la madre no cuenta: su hija nace de su canto)
-      if (placed.some((p, k) => k !== q.from && Math.hypot(p.mx - mx, p.my - my) < (p.L + q.L) * (hanging ? 0.2 : 0.34))) continue;
+      if (placed.some((p, k) => k !== q.from && Math.hypot(p.mx - mx, p.my - my, p.mz - mz) < (p.L + q.L) * (hanging ? 0.2 : 0.34))) continue;
       ok = true; ang = a;
       break;
     }
@@ -686,22 +706,17 @@ function growFlat(B: BodyBuilder, o: Resolved, hanging: boolean) {
     const birth = Math.min(0.92, q.gen * (hanging ? 0.1 : 0.18));
     // la unión: un tramo corto en la dirección de la hija. Con largo cero no tendría
     // dirección, y el viento no sabría hacia dónde girarla
-    const [jx, jy] = dirOf(ang);
-    // la profundidad: nada detrás de la pared, contando el ancho que el giro pone en z
-    const zq = Math.max(q.zz, (ctx.anchor?.back ?? 0) + hw * Math.abs(Math.sin(facing)) + hw * 0.16 + 1);
     const J = q.parent < 0
-      ? B.node(q.x, q.y, -1, 0, 1, 1.5, 0, zq)
-      // la unión, a la profundidad de la madre: el salto en z lo da la paleta, no la unión. Una
-      // unión que apunta hacia quien mira no se puede mecer de lado (el viento la gira sobre y)
-      : B.node(q.x + jx * 1.5, q.y + jy * 1.5, q.parent, birth, 0.7, 1.5, 1, B.b.z(q.parent));
+      ? B.node(q.x, q.y, -1, 0, 1, 1.5, 0, q.z)
+      : B.node(q.x + d[0] * 1.5, q.y + d[1] * 1.5, q.parent, birth, 0.7, 1.5, 1, q.z + d[2] * 1.5);
     if (q.parent < 0) B.pins.push({ node: J, side: ctx.side, t: ctx.anchor ? (ctx.side % 2 === 0 ? (q.x - ctx.anchor.x) / ctx.anchor.w : (q.y - ctx.anchor.y) / ctx.anchor.h) : ctx.at, off: 0 });
-    const M = B.node(mx, my, J, birth + 0.04, 4, vis, vis * 0.9, zq);
-    const T = B.node(tx, ty, M, birth + 0.08, 4, vis * 0.5, vis * 0.45, zq);
+    const M = B.node(mx, my, J, birth + 0.04, 4, vis, vis * 0.9, mz);
+    const T = B.node(tx, ty, M, birth + 0.08, 4, vis * 0.5, vis * 0.45, tz);
     const part = B.part(hanging ? "link" : "pad", [J, M, T], {
-      width: q.L * aspect, facing, z: q.z, age: 0, shade: q.z < 0 ? 0.025 : 0,
+      width: q.L * aspect, facing, z: q.dz, age: 0, shade: q.dz < 0 ? 0.025 : 0,
     });
     if (q.from >= 0) placed[q.from].kids++;
-    const self: Placed = { mx, my, x: q.x, y: q.y, tx, ty, L: q.L, ang, facing, T, part, kids: 0, gen: q.gen, z: q.z, side: q.side, zz: zq };
+    const self: Placed = { mx, my, mz, x: q.x, y: q.y, z: q.z, tx, ty, tz, L: q.L, ang, W: q.W, T3: d, facing, T, part, kids: 0, gen: q.gen, dz: q.dz };
     placed.push(self);
     made++;
     if (q.gen >= maxGen) continue;

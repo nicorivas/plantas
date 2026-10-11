@@ -28,6 +28,8 @@ export interface ConiferOptions {
   upturn?: number;
   needleLength?: number;
   step?: number;
+  /** El fondo del cono, en fracción de su ancho. Por omisión, 0,95. */
+  depth?: number;
   /** Pinceles de agujas en las ramillas (solo los dibuja el 3D; `species/tree.ts`); `false`, sin. */
   clusters?: ClusterOptions | false;
   colors?: ColorOverride;
@@ -43,9 +45,9 @@ export function conifer(o: ConiferOptions = {}): Species {
   const droop = o.droop ?? 0.5;
   const needle = o.needleLength ?? 8;
   const upturn = o.upturn ?? 0.5;
-  // el cono en profundidad: 0,6 de su ancho (la pared lo aplasta), con el tronco apartado lo que
-  // mide su medio fondo
-  const kz = 0.6, rz = (W / 2) * kz;
+  // el cono en profundidad: tan hondo como ancho (un cono es redondo visto desde arriba), con el
+  // tronco apartado lo que mide su medio fondo. Era 0,6: el abeto quedaba aplastado contra la página
+  const kz = Math.max(0.2, Math.min(1, o.depth ?? 0.95)), rz = (W / 2) * kz;
   return {
     kind: "conifer",
     reach: Math.max(H, W) + 30,

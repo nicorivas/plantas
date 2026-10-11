@@ -28,7 +28,7 @@ export const CLUSTER_REACH = 1.15;
 export function prismDistance(x: number, y: number, z: number, b: Box): number {
   const dx = Math.max(b.x - x, 0, x - (b.x + b.w)), dy = Math.max(b.y - y, 0, y - (b.y + b.h));
   const back = b.back ?? 0;
-  const dz = back > 0 ? Math.max(back - z, 0) : 0;
+  const dz = Math.max(back > 0 ? back - z : 0, b.front !== undefined ? z - b.front : 0, 0);
   return Math.hypot(dx, dy, dz);
 }
 

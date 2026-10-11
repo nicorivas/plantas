@@ -15,7 +15,7 @@ import { flowerProbes } from "./flowers/probes";
 import { DomWorld, type ElementQuery, resolve } from "./dom";
 import { DEFAULT_FALL, type FallParams, FallingLeaves } from "./physics/leaves";
 import { Wind, type WindOptions } from "./physics/wind";
-import { Plant, type Placement } from "./plant";
+import { Plant, type Placement, potDepth } from "./plant";
 import { Renderer, type Style } from "./render/canvas";
 import { Renderer3D, webgl2Available } from "./render3d/renderer3d";
 import type { LeafLook3D } from "./render3d/leaves3d";
@@ -120,6 +120,7 @@ export class Garden {
   private r3: Renderer3D | null = null;
   /** Lo que el renderizador 3D no debe desarmar: lo de las plantas vivas, se vean o no. */
   private keep = new Set<object>();
+  private side: { el: Element; plant: Plant } | null = null;
   private opts: GardenOptions;
   private time = 0;
   private acc = 0;
@@ -177,6 +178,16 @@ export class Garden {
     this.plants.splice(i, 1);
     p.removed = true;
     if (p.anchor) p.anchor.anchors--;
+  }
+
+  /**
+   * Muestra la planta `plant` vista de costado dentro del elemento `el` (la pared a la izquierda,
+   * quien mira a la derecha), escalada para caber: de frente no se ve su fondo. Solo en 3D; el
+   * elemento pone el fondo y no es un sólido (nada crece hacia él). `null` la quita.
+   */
+  sideView(el: Element | string | null, plant: Plant | null) {
+    const e = typeof el === "string" ? document.querySelector(el) : el;
+    this.side = e && plant ? { el: e, plant } : null;
   }
 
   /** Vuelve a crecer todas las plantas, con otra semilla si se da. */
@@ -316,11 +327,12 @@ export class Garden {
     this.time += dt;
     const W = this.world;
     W.update();
-    // los maceteros son sólidos: sostenidos por su elemento, se van con él
+    // los maceteros son sólidos: sostenidos por su elemento, se van con él. Con su fondo (su
+    // diámetro alrededor de su eje): delante y detrás de un macetero puede colgar una hoja
     for (const p of this.plants) {
       const pv = p.potView(), A = p.anchor;
       if (!pv || !A || !A.alive || !A.visible) continue;
-      W.solids.push({ ...pv.box, back: A.back ?? 0, ref: A, glyph: -2, span: [pv.box.x - A.x, pv.box.w] });
+      W.solids.push({ ...pv.box, ...potDepth(pv, A.back ?? 0), ref: A, glyph: -2, span: [pv.box.x - A.x, pv.box.w] });
     }
     this.wind.advance(dt);
     this.updatePointer(dt);
@@ -388,9 +400,16 @@ export class Garden {
       }
       plants.push({ view: p.view, ghost: p.ghost, pot: pv });
     }
+    // la vista de costado, si su planta sigue viva y su elemento se ve
+    let side: { rect: { x: number; y: number; w: number; h: number }; plant: { view: PlantView; ghost: null; pot: PotView | null } } | undefined;
+    const S = this.side;
+    if (S && !S.plant.removed && S.plant.view && S.el.isConnected) {
+      const r = S.el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) side = { rect: { x: r.left, y: r.top, w: r.width, h: r.height }, plant: { view: S.plant.view, ghost: null, pot: S.plant.potView() } };
+    }
     R.draw({
       scrollX: W.scrollX, scrollY: W.scrollY, solids: W.solids, plants, falling: this.falling,
-      palette: this.palette, time: this.time, style: this.style, keep, warm: warm.sort((a, b) => a.d - b.d),
+      palette: this.palette, time: this.time, style: this.style, keep, warm: warm.sort((a, b) => a.d - b.d), side,
     });
   }
 

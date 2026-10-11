@@ -129,7 +129,9 @@ export function flowering(o: FloweringOptions = {}): Species {
       const nRaw = o.stems ?? [1, 3];
       const ns = Math.max(1, Math.round(Array.isArray(nRaw) ? range(r, nRaw[0], nRaw[1] + 0.999) - 0.499 : nRaw));
       const clump = o.clump ?? Math.min(edgeLen > 0 ? edgeLen * 0.6 : Infinity, 10 + 6 * ns);
-      const zr = Math.max(0, Math.min(clump * 0.4, ctx.z - zMin));
+      // los brotes, en un disco (Vogel: parejos sin cuadrícula), sin pasar de la pared
+      const zr = Math.max(0, Math.min(clump / 2, ctx.z - zMin));
+      const a0 = r() * Math.PI * 2;
       const open0 = o.open ?? 0.62, birth0 = o.birth ?? 0.35;
       const leafL = o.leafSize ?? H * 0.3;
       const aim = { up, front: 0.6, angles: LEAF_ANGLES.planophile, bend: 0.65 };
@@ -137,11 +139,11 @@ export function flowering(o: FloweringOptions = {}): Species {
       const head = o.load ?? Math.min(1.6, 0.25 + 0.012 * size * size * (I.kind === "solitary" ? 1 : 0.6));
       for (let k = 0; k < ns; k++) {
         // el brote: repartido en la tierra a lo ancho y a lo hondo
-        const off = ns === 1 ? 0 : (k / (ns - 1) - 0.5) * clump + gauss(r, clump * 0.08);
+        const rho = ns === 1 ? 0 : (clump / 2) * Math.sqrt((k + 0.5) / ns) * range(r, 0.85, 1.1), ak = a0 + k * 2.39996;
+        const off = rho * Math.cos(ak), dz = Math.max(-zr, Math.min(zr, rho * Math.sin(ak)));
         const t = edgeLen > 0 ? Math.max(0, Math.min(1, ctx.at + off / edgeLen)) : ctx.at;
         const [bx, by] = A ? edgePoint(A, ctx.side, t, 0) : [ctx.x + lat[0] * off, ctx.y + lat[1] * off];
-        const e = clump > 0 ? Math.min(1, Math.abs(off) / (clump / 2)) : 1;
-        const bz = Math.max(zMin, ctx.z + zr * Math.sqrt(Math.max(0, 1 - e * e)) * range(r, -1, 1));
+        const bz = Math.max(zMin, ctx.z + dz);
         const root = b.node(bx, by, -1, 0, (o.thickness ?? 1.4) * 1.1, 0, bz);
         pins.push({ node: root, side: ctx.side, t, off: 0 });
         // la roseta basal: hojas que salen hacia afuera y algo hacia arriba, repartidas en azimut
@@ -155,9 +157,10 @@ export function flowering(o: FloweringOptions = {}): Species {
           const leaf = b.leaf(root, signedAngle(up, tp), L, range(r, 0.9, 1.15), Math.floor(r() * 4), 0.05 + 0.25 * (q / Math.max(1, nb)), 0.8 - 0.5 * (q / Math.max(1, nb)));
           b.leafPose(leaf, tp, nm);
         }
-        // la vara: se inclina hacia afuera de la mata (y algo hacia quien mira o hacia la pared)
-        const sgn = off !== 0 ? Math.sign(off) : r() < 0.5 ? -1 : 1;
-        const psi = (sgn > 0 ? 0 : Math.PI) + sgn * gauss(r, 0.6);
+        // la vara: se inclina hacia afuera de la mata, en el azimut de su brote (a todos lados, no
+        // solo a la izquierda y la derecha); una sola, hacia cualquier lado. Un corimbo solo, más
+        // bien de costado: inclinado hacia quien mira, sus dos o tres cabezas se tapan (jardin.test)
+        const psi = (ns === 1 ? (I.kind === "corymb" ? (r() < 0.5 ? 0 : Math.PI) + range(r, -0.9, 0.9) : r() * Math.PI * 2) : Math.atan2(dz, off)) + gauss(r, 0.45);
         let side: Vec3 = norm([lat[0] * Math.cos(psi), lat[1] * Math.cos(psi), Math.sin(psi)]);
         if (side[2] < 0 && bz - zMin < 20) side = norm([side[0], side[1], side[2] * 0.3]);
         // la cabeza de esta vara: la de la especie u otra de `alternates`

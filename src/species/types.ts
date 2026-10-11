@@ -52,6 +52,11 @@ export interface GrowContext {
   solids: readonly Box[];
   /** Hasta dónde puede crecer: la página. */
   bounds: Box;
+  /**
+   * Si nace en la tierra de un macetero (un cuerpo con fondo, no un div): el radio de su boca. Lo
+   * que cuelga puede caer por delante y por detrás de él, no solo por los costados.
+   */
+  pot?: { r: number };
 }
 
 export interface Grown {

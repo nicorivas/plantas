@@ -57,15 +57,17 @@ function crowns(ctx: GrowContext, b: SkeletonBuilder, pins: Pin[], n: number, wi
   const r = ctx.rng, A = ctx.anchor;
   const edgeLen = A ? (ctx.side % 2 === 0 ? A.w : A.h) : 0;
   const w = n === 1 ? 0 : Math.min(width, edgeLen > 0 ? edgeLen * 0.7 : width);
-  // hasta dónde a lo hondo: como a lo ancho, sin pasar de la pared
-  const zr = Math.max(0, Math.min(w * 0.4, ctx.z - 4));
+  // en un disco del ancho de la mata (Vogel: el brote k a √(k/n) del centro y 137,5° del
+  // anterior), sin pasar de la pared: contra ella, la mata se aplasta en z
+  const zr = Math.max(0, Math.min(w / 2, ctx.z - 4));
+  const a0 = r() * Math.PI * 2;
   const out: Crown[] = [];
   for (let k = 0; k < n; k++) {
-    const off = n === 1 ? 0 : (k / (n - 1) - 0.5) * w + gauss(r, w * 0.05);
+    const rho = n === 1 ? 0 : (w / 2) * Math.sqrt((k + 0.5) / n) * range(r, 0.85, 1.1), a = a0 + k * DIVERGENCE.golden;
+    const off = rho * Math.cos(a);
     const t = edgeLen > 0 ? Math.max(0, Math.min(1, ctx.at + off / edgeLen)) : ctx.at;
     const [x, y] = A ? edgePoint(A, ctx.side, t, 0) : [ctx.x - ctx.uy * off, ctx.y + ctx.ux * off];
-    const e = w > 0 ? Math.min(1, Math.abs(off) / (w / 2)) : 1;
-    const dz = zr * Math.sqrt(Math.max(0, 1 - e * e)) * range(r, -1, 1);
+    const dz = Math.max(-zr, Math.min(zr, rho * Math.sin(a)));
     const node = b.node(x, y, -1, 0, radius, 0, ctx.z + dz);
     pins.push({ node, side: ctx.side, t, off: 0 });
     out.push({ node, off, dz });
@@ -145,9 +147,15 @@ function stalk(b: SkeletonBuilder, ctx: GrowContext, from: number, s: StemSpec):
     const far = s.clear ? ctx.solids.filter((q) => !(x > q.x - 2 && x < q.x + q.w + 2 && y > q.y - 2 && y < q.y + q.h + 2)) : null;
     for (let k = 0; k < n; k++) {
       const u = (k + 1) / n;
-      const d = planeDir(s.plane, s.phi[k]);
       // nada detrás de la pared: lo que se iría atrás se queda a 4 px de ella
-      const nx = x + d[0] * L, ny = y + d[1] * L, nz = Math.max(4, z + d[2] * L);
+      const to = (phi: number): Vec3 => { const d = planeDir(s.plane!, phi); return [x + d[0] * L, y + d[1] * L, Math.max(4, z + d[2] * L)]; };
+      let [nx, ny, nz] = to(s.phi[k] - bias);
+      // apoyado (`drape`): lo que topa se levanta en su plano hasta pasar por encima (el borde del
+      // macetero) y después vuelve a caer de a poco, como `clearTurn` en 2D
+      if (s.drape) {
+        for (let q = 0; q < 12 && segmentHitsAny3(x, y, z, nx, ny, nz, ctx.solids, 1.5); q++) { bias += 0.15; [nx, ny, nz] = to(s.phi[k] - bias); }
+        bias *= 0.8;
+      }
       if (segmentHitsAny3(x, y, z, nx, ny, nz, ctx.solids, 1.5)) break;
       if (far && segmentHitsAny3(x, y, z, nx, ny, nz, far, s.clear!)) break;
       const tone = typeof s.tone === "number" ? s.tone : s.tone(u, k);
@@ -196,12 +204,17 @@ const depthOf = (h: number) => Math.round(Math.min(120, h));
  * `f`; si ninguna queda libre, la más levantada (la física termina de acomodarla girándola).
  */
 function freePose(b: SkeletonBuilder, ctx: GrowContext, node: number, L: number, aspect: number, pose: (f: number) => [Vec3, Vec3]): [Vec3, Vec3] {
-  const [t, n] = clearPose(b.x(node), b.y(node), b.z(node), L, L * aspect * 0.5, ctx.solids, pose);
+  // y la punta no pasa detrás de la pared (las láminas también apuntan hacia ella)
+  const z = b.z(node), zWall = (ctx.anchor?.back ?? 0) + 2;
+  const [t, n] = clearPose(b.x(node), b.y(node), z, L, L * aspect * 0.5, ctx.solids, (f) => keepFront(...pose(f), z, L, zWall));
   return [t, n];
 }
 
-/** Hacia dónde se giran las láminas: arriba y adelante, el cuarto de cielo que deja la pared. */
-const towardLight = (ctx: GrowContext): Vec3 => [ctx.ux * 0.5, ctx.uy * 0.5, 1];
+/**
+ * Hacia dónde se giran las láminas: arriba, a la luz del cuarto, y algo hacia adelante, donde está
+ * la ventana (como en rosette.ts). Antes, sobre todo hacia adelante: la planta quedaba de frente.
+ */
+const towardLight = (ctx: GrowContext): Vec3 => [ctx.ux, ctx.uy, 0.6];
 
 /* ─── Sansevieria ───────────────────────────────────────────────────────────── */
 
@@ -329,14 +342,19 @@ export function spiderPlant(o: SpiderPlantOptions = {}): Species {
       // los estolones: suben, se arquean con el peso de la plantita y caen; se apoyan en
       // el borde del macetero en vez de cortarse
       const R = Math.max(0, Math.round(o.runners ?? 3));
+      // en 3D, cada estolón en su azimut, a todos lados (si iría contra la pared, al costado)
+      const psiR = r() * Math.PI * 2;
       for (let k = 0; k < R; k++) {
         const sgn = k % 2 === 0 ? 1 : -1;
         const len = RL * range(r, 0.7, 1.15);
         const segs = Math.max(8, Math.round(len / 8));
         const birth0 = 0.35 + 0.3 * (k / Math.max(1, R));
         const phi = elastica(segs, varied({ lean: 0.75, settle: Infinity, sag: 3.2, load: 1.1, taper: 0.3, lift: -0.15 }, r, 0.2));
-        const nodes = stalk(b, ctx, tops[k % tops.length], {
-          phi, sgn, len, radius: (u) => 0.9 - 0.3 * u, tone: 1, birth: [birth0, Math.min(1, birth0 + 0.4)], drape: true,
+        const from = tops[k % tops.length];
+        // en un macetero (que tiene fondo) a todos lados; sobre un div, que no lo tiene, a los costados
+        const plane = ctx.pot ? stemPlane(ctx.ux, ctx.uy, fitAzimuth(psiR + k * DIVERGENCE.golden + gauss(r, 0.2), len * 0.6, b.z(from), 4)) : undefined;
+        const nodes = stalk(b, ctx, from, {
+          phi, sgn, len, radius: (u) => 0.9 - 0.3 * u, tone: 1, birth: [birth0, Math.min(1, birth0 + 0.4)], drape: true, plane,
         });
         if (nodes.length < 4) continue;
         plantlet(nodes[nodes.length - 1], 1, Math.min(1, birth0 + 0.45));
@@ -802,8 +820,8 @@ export function orchid(o: OrchidOptions = {}): Species {
       // las hojas, alternadas en dos filas: las viejas abajo, las más caídas
       const NL = Math.max(1, Math.round(o.leaves ?? 5));
       // en 3D, las dos filas en un plano girado respecto de la página: unas hojas vienen hacia
-      // quien mira y otras se van (dística, 180°)
-      const row = gauss(r, 0.45);
+      // quien mira y otras se van (dística, 180°); de frente o de tres cuartos, nunca de canto
+      const row = range(r, -1, 1);
       for (let k = 0; k < NL; k++) {
         const age = NL === 1 ? 0.5 : 1 - k / (NL - 1);
         const side = k % 2 === 0 ? 1 : -1;
@@ -832,8 +850,8 @@ export function orchid(o: OrchidOptions = {}): Species {
         });
         const L = H * range(r, 0.85, 1.1) * (k ? 0.8 : 1);
         const birth0 = 0.3 + 0.1 * k;
-        // la vara se arquea algo hacia quien mira: las flores se ven de frente
-        const plane = stemPlane(ctx.ux, ctx.uy, (sgn > 0 ? 0 : Math.PI) + sgn * range(r, 0.2, 0.6));
+        // la vara se arquea hacia un lado, más bien hacia quien mira (hacia la luz): las flores se ven de frente
+        const plane = stemPlane(ctx.ux, ctx.uy, (sgn > 0 ? 0 : Math.PI) + sgn * range(r, -0.5, 1.1));
         const spike = stalk(b, ctx, nodes[1] ?? c.node, { phi, sgn, len: L, radius: (u) => 1.15 - 0.45 * u, tone: 1, birth: [birth0, birth0 + 0.4], plane });
         const first = Math.round(from * n);
         const open = Math.max(1, Math.round((o.flowers ?? 6) * (k ? 0.7 : 1)));
@@ -852,12 +870,14 @@ export function orchid(o: OrchidOptions = {}): Species {
       }
       // raíces aéreas: salen sobre la corteza, gruesas, y se apoyan en el borde
       const R = Math.max(0, Math.round(o.roots ?? 3));
+      const psiRoot = r() * Math.PI * 2;
       for (let k = 0; k < R; k++) {
         const sgn = k % 2 === 0 ? 1 : -1;
         const len = range(r, 18, 42);
         stalk(b, ctx, c.node, {
           phi: elastica(6, varied({ lean: 1.2, settle: Infinity, sag: 1.2, taper: 0.2 }, r)), sgn, len,
           radius: () => 1.25, tone: (u) => (u > 0.8 ? 3 : 2), birth: [0.2, 0.5], drape: true,
+          plane: ctx.pot ? stemPlane(ctx.ux, ctx.uy, fitAzimuth(psiRoot + k * DIVERGENCE.golden, len, b.z(c.node), 4)) : undefined,
         });
       }
       return { skeleton: b.build({ radius: "given" }), pins };

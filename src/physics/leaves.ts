@@ -844,8 +844,9 @@ export class FallingLeaves {
         } else if (PUSHED3.axis === 1 && PUSHED3.sign > 0) {
           this.vy[i] = Math.abs(this.vy[i]) * 0.2;
         } else if (PUSHED3.axis === 2) {
-          // entró por delante a una tarjeta que flota y salió hacia atrás: sigue por el hueco
-          this.vz[i] = -Math.abs(this.vz[i]) * 0.3;
+          // entró por delante a una tarjeta que flota y salió hacia atrás (sigue por el hueco), o
+          // salió por delante de un macetero
+          this.vz[i] = PUSHED3.sign * Math.abs(this.vz[i]) * 0.3;
         }
       }
       if (this.state[i] === FREE) this.clearBlade(i, rad, solids);
@@ -953,7 +954,7 @@ export class FallingLeaves {
     // sin salida: la lámina es más ancha que el hueco entre dos letras y cada empujón la mete en
     // la de al lado. Se apoya arriba de la última que la empujó, como al caer sobre ella
     // (en el hueco de una tarjeta que flota no: subirla a su cara de arriba sería un salto)
-    if (stuck < 0 || (solids[stuck].back ?? 0) > 0) return;
+    if (stuck < 0 || ((solids[stuck].back ?? 0) > 0 && solids[stuck].front === undefined)) return;
     const s = solids[stuck];
     this.x[i] = Math.min(Math.max(this.x[i], s.x + 1), s.x + s.w - 1);
     this.y[i] = s.y - rad;
@@ -980,8 +981,10 @@ export class FallingLeaves {
     // sobre una tarjeta que flota, no más adelante que su cara de delante: el prisma le tapa el
     // sol a esa cara, y una hoja echada a 150 px de la pared le ponía su sombra sobre el texto.
     // De frente y sin perspectiva, cambiar z no la mueve en la página
-    const front = s.back && s.back > 0 ? s.ref.front ?? s.back : Infinity;
-    if (this.z[i] > front) this.z[i] = Math.max(s.back! + 0.5, front - 0.5);
+    // sobre un macetero, dentro de su fondo
+    const front = s.front !== undefined ? s.front : s.back && s.back > 0 ? s.ref.front ?? s.back : Infinity;
+    if (this.z[i] > front) this.z[i] = Math.max((s.back ?? 0) + 0.5, front - 0.5);
+    if (s.front !== undefined && s.back && this.z[i] < s.back) this.z[i] = Math.min(s.back + 0.5, front - 0.5);
     this.lie(i);
   }
 

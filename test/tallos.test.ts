@@ -220,18 +220,19 @@ describe("revisión de t3", () => {
 
   it("los pecíolos de las rosetas siguen arqueándose (no son rayos rectos) sin doblarse en exceso", async () => {
     const R = await import("../src/species/rosette");
-    // giro medio de cada pecíolo, del primer tramo al último
+    // giro medio de cada pecíolo, del primer tramo al último, en 3D (desde el 11-oct-2026 los
+    // pecíolos salen hacia todos lados: proyectado en la página, uno que viene hacia quien mira y
+    // cae parece girar el doble de lo que gira)
     const turn = (sp: Species) => {
       const sk = growIn(sp, ctx()).grown.skeleton, L = sk.leaves;
+      const dir = (a: number, b: number) => { const d = [sk.x[a] - sk.x[b], sk.y[a] - sk.y[b], sk.z[a] - sk.z[b]], l = Math.hypot(d[0], d[1], d[2]) || 1; return d.map((v) => v / l); };
       let sum = 0;
       for (let k = 0; k < L.count; k++) {
         let n = L.node[k];
-        const p = sk.parent[n];
-        const a1 = Math.atan2(sk.y[n] - sk.y[p], sk.x[n] - sk.x[p]);
+        const d1 = dir(n, sk.parent[n]);
         while (sk.parent[sk.parent[n]] >= 0 && sk.tone[sk.parent[n]] === 1) n = sk.parent[n];
-        const q = sk.parent[n];
-        const a0 = Math.atan2(sk.y[n] - sk.y[q], sk.x[n] - sk.x[q]);
-        sum += Math.abs(Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0)));
+        const d0 = dir(n, sk.parent[n]);
+        sum += Math.acos(Math.max(-1, Math.min(1, d0[0] * d1[0] + d0[1] * d1[1] + d0[2] * d1[2])));
       }
       return sum / L.count;
     };

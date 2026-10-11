@@ -2,11 +2,11 @@
  * que las hojas se apoyen en ellos. */
 
 import { describe, expect, it } from "vitest";
-import { penetration } from "../src/core/geom";
+import { penetration, penetration3 } from "../src/core/geom";
 import type { DomWorld, Solid } from "../src/dom";
 import { DEFAULT_FALL, FallingLeaves } from "../src/physics/leaves";
 import { Wind } from "../src/physics/wind";
-import { Plant } from "../src/plant";
+import { Plant, potDepth } from "../src/plant";
 import { POT_FINISHES, POT_SHAPES, type PotShape, buildPot, paintPot, potBox, potColors, potExtent, resolvePot } from "../src/pot";
 import { rng } from "../src/core/rng";
 import { latte, mocha, monochrome } from "../src/render/palette";
@@ -66,22 +66,31 @@ describe("maceteros", () => {
     });
   });
 
-  it("una enredadera en un macetero lo envuelve, pero no pasa por donde se apoya", () => {
-    const card = tracked({ x: 100, y: 600, w: 300, h: 120 });
-    const p = new Plant(vine({ leaf: "pothos", length: 1 }), { on: "x", pot: { shape: "cylinder" } }, 5);
-    p.anchor = card;
-    const box = p.frame()!;
-    const solids: Solid[] = [{ ...card, ref: card, glyph: -1 }, { ...box, ref: card, glyph: -2 }];
-    p.grow(world(solids), 0, mocha, true);
-    const b = p.view!.bend;
-    let pinnedNear = 0;
-    for (let i = 0; i < b.n; i++) {
-      for (const s of solids) expect(penetration(b.x[i], b.y[i], s, 0)).toBe(0);
-      if (!b.pinned[i]) continue;
-      const dx = Math.max(box.x - b.x[i], 0, b.x[i] - (box.x + box.w)), dy = Math.max(box.y - b.y[i], 0, b.y[i] - (box.y + box.h));
-      if (Math.hypot(dx, dy) < 12) pinnedNear++;
+  // desde el 11-oct-2026: en un macetero (con fondo, garden.ts potDepth) la enredadera no abraza su
+  // contorno como el de una tarjeta; sus guías cuelgan por fuera, hacia todos lados
+  it("una enredadera en un macetero cuelga por fuera de él, sin entrar en él ni en lo que lo sostiene", () => {
+    for (const z of [undefined, "free"] as const) {
+      let below = 0, front = 0, back = 0;
+      for (const seed of [5, 6, 7]) {
+        const card = tracked({ x: 100, y: 600, w: 300, h: 120 });
+        const p = new Plant(vine({ leaf: "pothos", length: 1, strands: 0.6, strandLength: 120 }), { on: "x", pot: { shape: "cylinder" }, z }, seed);
+        p.anchor = card;
+        const box = p.frame()!;
+        const potSolid = (): Solid => ({ ...box, ...potDepth(p.potView()!, 0), ref: card, glyph: -2 });
+        const solids: Solid[] = [{ ...card, ref: card, glyph: -1 }, potSolid()];
+        p.grow(world(solids), 0, mocha, true);
+        solids[1] = potSolid();
+        const b = p.view!.bend, pz = p.baseZ(), r = box.w / 2;
+        for (let i = 0; i < b.n; i++) {
+          if (!b.pinned[i]) for (const s of solids) expect(penetration3(b.x[i], b.y[i], b.z[i], s, 0), `${z} ${seed}`).toBe(0);
+          if (b.y[i] > box.y + 10) below++;
+          if (b.z[i] > pz + r) front++;
+          if (b.z[i] < pz - r) back++;
+        }
+      }
+      expect(below, `${z}`).toBeGreaterThan(30);
+      if (z === "free") { expect(front, z).toBeGreaterThan(10); expect(back, z).toBeGreaterThan(10); }
     }
-    expect(pinnedNear).toBeGreaterThan(20);
   });
 
   it("una hoja que cae se apoya en el borde del macetero y se va con él", () => {

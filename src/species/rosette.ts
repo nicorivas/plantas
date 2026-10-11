@@ -14,7 +14,7 @@ import { type LeafName, type LeafSpec, resolveLeaf } from "../leaves/spec";
 import { type BendParams, DEFAULT_BEND } from "../physics/bend";
 import { DEFAULT_LEAF, type LeafParams } from "../physics/leaves";
 import { SkeletonBuilder } from "../skeleton";
-import { type PlacedBlade, type StemPlane, bladeCrossings, bladePose, clearPose, elastica, faceViewer, fitAzimuth, limitTip, planeDir, stemPlane, varied } from "./elastica";
+import { type PlacedBlade, type StemPlane, bladeCrossings, bladePose, clearPose, elastica, faceViewer, fitAzimuth, keepFront, limitTip, planeDir, stemPlane, varied } from "./elastica";
 import { DIVERGENCE } from "./phyllotaxis";
 import { type ColorOverride, type GrowContext, type Grown, type Palette, type Pin, type Species, edgePoint } from "./types";
 
@@ -164,15 +164,21 @@ export function growRosette(o: RosetteOptions, ctx: GrowContext, b: SkeletonBuil
   // banano, ficus) tienen un brote.
   const nShoots = Math.max(1, Math.min(n, o.shoots ?? (stem > 0 ? 1 : n)));
   const clump = nShoots === 1 ? 0 : o.clump ?? Math.min(edgeLen > 0 ? edgeLen * 0.7 : Infinity, H * 0.35);
-  // hasta dónde se reparten en z: la mitad del ancho, sin pasar de la pared
-  const zr = flat ? 0 : Math.max(0, Math.min(clump * 0.4, ctx.z - 4));
+  // en un disco del ancho de la mata (Vogel: el brote k a √(k/n) del centro y 137,5° del anterior,
+  // parejos sin cuadrícula), sin pasar de la pared: contra ella, la mata se aplasta en z
+  const zr = flat ? 0 : Math.max(0, Math.min(clump / 2, ctx.z - 4));
+  const a0 = r() * Math.PI * 2;
   const shoots: RosetteShoot[] = [];
   for (let k = 0; k < nShoots; k++) {
-    const off = nShoots === 1 ? 0 : (k / (nShoots - 1) - 0.5) * clump + gauss(r, clump * 0.06);
+    let off = 0, dz = 0;
+    if (nShoots > 1 && flat) off = (k / (nShoots - 1) - 0.5) * clump + gauss(r, clump * 0.06);
+    else if (nShoots > 1) {
+      const rho = (clump / 2) * Math.sqrt((k + 0.5) / nShoots) * range(r, 0.85, 1.1), a = a0 + k * DIVERGENCE.golden;
+      off = rho * Math.cos(a);
+      dz = Math.max(-zr, Math.min(zr, rho * Math.sin(a)));
+    }
     const t = edgeLen > 0 ? Math.max(0, Math.min(1, ctx.at + off / edgeLen)) : ctx.at;
     const [bx, by] = A ? edgePoint(A, ctx.side, t, 0) : [ctx.x + px * off, ctx.y + py * off];
-    const e = clump > 0 ? Math.min(1, Math.abs(off) / (clump / 2)) : 1;
-    const dz = zr * Math.sqrt(Math.max(0, 1 - e * e)) * range(r, -1, 1);
     const bz = ctx.z + dz;
     // sin tallo, el pie de la mata abraza las vainas de los pecíolos más gruesos
     const root = b.node(bx, by, -1, 0, stem ? (o.stemWidth ?? 6) / 2 : Math.max(1.2, petioleRadius(o, size * 1.05) * (1 + (o.sheath ?? 0.7))), 0, bz);
@@ -199,18 +205,22 @@ export function growRosette(o: RosetteOptions, ctx: GrowContext, b: SkeletonBuil
   // las hojas viejas, en los brotes de afuera; las nuevas, en los del centro
   const order = shoots.map((_, k) => k).sort((a, c) => Math.hypot(shoots[c].off, shoots[c].dz) - Math.hypot(shoots[a].off, shoots[a].dz));
 
-  // hacia dónde mira cada hoja: arriba y adelante, el cuarto de cielo que la pared deja abierto
-  const toward: Vec3 = [ux * 0.5, uy * 0.5, 1];
-  // el azimut: en espiral (137,5° entre hojas) o en un abanico dístico, de plano casi de frente
+  // hacia dónde mira cada hoja: arriba, a la luz del cuarto, y algo hacia adelante, donde está la
+  // ventana (el sol de la escena viene de adelante). Antes, sobre todo hacia adelante (z 1 contra
+  // 0,5 arriba): cada lámina se ponía de frente y la planta entera quedaba en el plano de la página
+  const toward: Vec3 = flat ? [ux * 0.5, uy * 0.5, 1] : [ux, uy, 0.6];
+  // el azimut: en espiral (137,5° entre hojas), decusado o en abanico dístico. El abanico es de
+  // cada brote: una calathea es una mata de abanicos que miran a todos lados; con un solo brote,
+  // el abanico se ve de frente o de tres cuartos, nunca de canto
   const fan = o.phyllotaxis === "distichous";
-  const psi0 = fan ? gauss(r, 0.3) : r() * Math.PI * 2;
+  const psi0 = fan && nShoots === 1 ? range(r, -1, 1) : r() * Math.PI * 2;
   const step = o.phyllotaxis === "decussate" ? Math.PI / 2 : DIVERGENCE.golden;
 
   const placed: PlacedBlade[] = [];
   for (let k = 0; k < n; k++) {
     // k = 0 la más vieja; la última, la más nueva
     const age = n === 1 ? 1 : 1 - k / (n - 1);
-    const sh = shoots[order[Math.min(nShoots - 1, Math.floor((k * nShoots) / n))]];
+    const si = order[Math.min(nShoots - 1, Math.floor((k * nShoots) / n))], sh = shoots[si];
     const side = sh.off !== 0 ? Math.sign(sh.off) : k % 2 === 0 ? 1 : -1;
     const unfurling = o.unfurl && k === n - 1;
     const trunk = sh.trunk;
@@ -223,7 +233,7 @@ export function growRosette(o: RosetteOptions, ctx: GrowContext, b: SkeletonBuil
     const own = spread * (0.12 + 0.6 * age) * range(r, 0.7, 1.15) + Math.abs(gauss(r, 0.04));
     let psi: number;
     if (flat) psi = side > 0 ? 0 : Math.PI;
-    else if (fan) psi = psi0 + (k % 2 === 0 ? 0 : Math.PI) + gauss(r, 0.12);
+    else if (fan) psi = psi0 + si * DIVERGENCE.golden + (k % 2 === 0 ? 0 : Math.PI) + gauss(r, 0.12);
     else if (o.phyllotaxis === "decussate") psi = psi0 + Math.floor(k / 2) * step + (k % 2) * Math.PI + gauss(r, 0.1);
     else psi = psi0 + k * step + gauss(r, 0.15);
     const half = clump > 0 ? clump / 2 : 1;
@@ -262,8 +272,10 @@ export function growRosette(o: RosetteOptions, ctx: GrowContext, b: SkeletonBuil
     const ang = (phiEnd: number, f: number) => Math.max(0.1, Math.min(Math.PI * 0.97, (phiEnd + drop) * (1 - 0.85 * f)));
     // la pose de la lámina, girada sobre su nervio para no quedar de canto a quien mira (una
     // mata de hojas de canto se lee como recortes de papel)
-    const blade = (pl: StemPlane, phi: number, dt = 0): [Vec3, Vec3] => {
-      const [t, n] = limitTip(...bladePose(pl, phi, toward, fc, 1.1, tw + dt), 0.45);
+    const zWall = (A?.back ?? 0) + 2;
+    const blade = (pl: StemPlane, phi: number, dt = 0, z = Infinity, Ls = L): [Vec3, Vec3] => {
+      // la punta no pasa detrás de la pared: ahora que las láminas también apuntan hacia ella
+      const [t, n] = keepFront(...limitTip(...bladePose(pl, phi, toward, fc, 1.1, tw + dt), flat ? 0.45 : TIP_Z), z, Ls, zWall);
       return [t, faceViewer(t, n, viewer)];
     };
     const hw = L * aspect * 0.5;
@@ -282,7 +294,7 @@ export function growRosette(o: RosetteOptions, ctx: GrowContext, b: SkeletonBuil
       }
       const made = q - 1;
       if (made < 1) return 0;
-      const free = clearPose(x, y, z, L, hw, ctx.solids, (f) => blade(p, ang(curve[made - 1], f)), behind)[2];
+      const free = clearPose(x, y, z, L, hw, ctx.solids, (f) => blade(p, ang(curve[made - 1], f), 0, z), behind)[2];
       return made + (free ? segs : 0);
     };
     // un pecíolo que topa con el borde del macetero, o que deja la lámina sobre el borde (donde
@@ -329,12 +341,12 @@ export function growRosette(o: RosetteOptions, ctx: GrowContext, b: SkeletonBuil
     // se prueba girada sobre el nervio o más o menos caída
     const poseOf = (Ls: number): [Vec3, Vec3, boolean] => {
       const hs = Ls * aspect * 0.5;
-      let [tip, nrm, free] = clearPose(x, y, z, Ls, hs, ctx.solids, (f) => blade(pl, ang(phiEnd, f)), behind);
+      let [tip, nrm, free] = clearPose(x, y, z, Ls, hs, ctx.solids, (f) => blade(pl, ang(phiEnd, f), 0, z, Ls), behind);
       if (free && placed.length) {
         let most = bladeCrossings({ x, y, z, t: tip, n: nrm, L: Ls, hw: hs }, placed);
         for (let c = 0; c < TRIES.length && most > 0; c++) {
           const [dt, dd] = TRIES[c];
-          const [t2, n2, ok] = clearPose(x, y, z, Ls, hs, ctx.solids, (f) => blade(pl, ang(phiEnd + dd, f), dt), behind);
+          const [t2, n2, ok] = clearPose(x, y, z, Ls, hs, ctx.solids, (f) => blade(pl, ang(phiEnd + dd, f), dt, z, Ls), behind);
           if (!ok) continue;
           const m = bladeCrossings({ x, y, z, t: t2, n: n2, L: Ls, hw: hs }, placed);
           if (m < most) { most = m; tip = t2; nrm = n2; }
@@ -363,6 +375,13 @@ export function growRosette(o: RosetteOptions, ctx: GrowContext, b: SkeletonBuil
   }
   return shoots;
 }
+
+/**
+ * Cuánto puede apuntar una lámina hacia quien mira o hacia la pared (la z de su punta): 0,75, unos
+ * 49°, que de frente se ve acortada a dos tercios. Con 0,45 (27°) todas las puntas quedaban casi en
+ * el plano de la página y la mata se veía prensada, como en un herbario.
+ */
+const TIP_Z = 0.75;
 
 /** El radio de un pecíolo para una lámina de largo `L`, en px. */
 export function petioleRadius(o: Pick<RosetteOptions, "petiole" | "petioleWidth">, L: number): number {

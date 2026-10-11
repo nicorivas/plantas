@@ -141,6 +141,14 @@
   .vivero.ancha { grid-template-columns: minmax(0, 1fr); }
   .vivero.ancha .escaparate { position: static; }
   .ficha { display: grid; gap: 4px; }
+  /* bajo la vitrina: el nombre y, al lado, la planta vista de costado (la pared a la izquierda, la mesa abajo) */
+  .bajo { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: start; }
+  .costado {
+    position: relative; width: 168px; height: 168px; background: var(--tarjeta);
+    border: 1px solid var(--linea); border-left: 3px solid var(--linea); border-bottom: 3px solid var(--hundido);
+  }
+  .costado span { position: absolute; right: 0; top: calc(100% + 6px); font: 10px/1 var(--mono); color: var(--tenue); white-space: nowrap; }
+  .bajo { padding-bottom: 14px; }
   .ficha h2 { margin: 0; font: 400 24px/1.2 var(--display); text-wrap: balance; }
   .latin { font: italic 13px/1.4 var(--mono); color: var(--tenue); }
   .acciones-v { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -186,6 +194,7 @@
     .vivero { grid-template-columns: minmax(0, 1fr); }
     .escaparate { position: static; }
     .vitrina { height: 460px; }
+    .costado { width: 124px; height: 124px; }
   }
   @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
 </style>
@@ -327,9 +336,12 @@
           <div class="regla" id="regla" data-solid hidden></div>
           <div class="mesa" id="mesa" data-solid></div>
         </div>
-        <div class="ficha">
-          <h2 id="nombre">Monstera en cono con patas</h2>
-          <span class="latin" id="latin">Monstera deliciosa</span>
+        <div class="bajo">
+          <div class="ficha">
+            <h2 id="nombre">Monstera en cono con patas</h2>
+            <span class="latin" id="latin">Monstera deliciosa</span>
+          </div>
+          <div class="costado" id="costado" title="La misma planta vista de costado: la pared a la izquierda, tú a la derecha"><span>de costado</span></div>
         </div>
         <div class="acciones-v">
           <button class="boton" id="otra" type="button">Otra</button>
@@ -802,7 +814,8 @@
     // las flores, de cerca en la vitrina: más grandes hasta llenar su alto (una flor de 12 px no se lee)
     if (extra.vitrina && p.escala.includes("scale")) k = Math.min(1.8, Math.max(1, 390 / especie(p, 1, extra.variedad).reach));
     const pot = opcionesMaceta(formaDe(p, macetaId), potK, extra.pot);
-    sembradas.set(el, g.plant(especie(p, k, extra.variedad), { on: el, edge: extra.edge ?? "top", at: 0.5, pot, seed, growTime: extra.growTime ?? 1.6 }));
+    // en la vitrina, de pie en medio de la mesa (no contra el fondo): la planta se abre hacia todos lados
+    sembradas.set(el, g.plant(especie(p, k, extra.variedad), { on: el, edge: extra.edge ?? "top", at: 0.5, pot, seed, growTime: extra.growTime ?? 1.6, z: extra.vitrina ? "free" : undefined }));
   }
 
   const rejillaPlantas = $("plantas"), rejillaMacetas = $("maceteros"), terminaciones = $("terminaciones"), familias = $("familias");
@@ -872,10 +885,12 @@
       arrancar(el);
       const forma = formaDe(p, estado.maceta);
       const pot = forma && t.maceta ? opcionesMaceta(forma, 1, { width: Math.round(t.maceta[0] * PX_CM), height: Math.round(t.maceta[1] * PX_CM) }) : opcionesMaceta(forma, 1.25);
-      sembradas.set(el, g.plant(P[p.f](opcionesReales(p, t)), { on: el, edge: "top", at: 0.5, pot, seed: estado.semilla, growTime: 2.5 }));
-      return;
-    }
-    sembrar(el, p, estado.maceta, 1, 1.25, colgada ? { edge: "bottom", pot: { hang: 60 }, growTime: 2.5, variedad: estado.variedad, vitrina: true } : { growTime: 2.5, variedad: estado.variedad, vitrina: true }, estado.semilla);
+      sembradas.set(el, g.plant(P[p.f](opcionesReales(p, t)), { on: el, edge: "top", at: 0.5, pot, seed: estado.semilla, growTime: 2.5, z: "free" }));
+    } else sembrar(el, p, estado.maceta, 1, 1.25, colgada ? { edge: "bottom", pot: { hang: 60 }, growTime: 2.5, variedad: estado.variedad, vitrina: true } : { growTime: 2.5, variedad: estado.variedad, vitrina: true }, estado.semilla);
+    // la misma planta, de costado: de frente no se ve su fondo (solo en 3D)
+    const en3D = g.stats().renderer === "3d";
+    $("costado").style.display = en3D ? "" : "none";
+    g.sideView($("costado"), en3D ? sembradas.get(el) ?? null : null);
   }
   function resembrarTodo() {
     resembrarEscaparate();
@@ -908,7 +923,7 @@
     const escala = t ? `// a escala, 1 px = 0,5 cm: ${p.art} ${p.nombre.toLowerCase()} de ${t.nombre}\n` : "";
     const potTxt = pot ? `, pot: { ${Object.entries(pot).filter(([key]) => key !== "width" && key !== "height").map(([key, v]) => `${key}: ${JSON.stringify(v)}`).join(", ")} }` : "";
     const edge = estado.colgar && pot ? `, edge: "bottom"` : "";
-    $("codigo").textContent = `import { Garden, ${p.f} } from "plantas";\n\nconst g = new Garden();\n${escala}g.plant(${p.f}(${args ? `{ ${args} }` : ""}), { on: "#estante"${edge}${potTxt} });`;
+    $("codigo").textContent = `import { Garden, ${p.f} } from "plantas";\n\nconst g = new Garden();\n${escala}g.plant(${p.f}(${args ? `{ ${args} }` : ""}), { on: "#estante"${edge}${potTxt}, z: "free" });`;
   }
   /** Los botones de variedad de la planta elegida (solo las flores tienen). */
   let variedadesDeQuien = null;

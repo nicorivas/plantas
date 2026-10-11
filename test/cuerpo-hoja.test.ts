@@ -86,7 +86,9 @@ describe("las láminas no quedan de canto a quien mira", () => {
           const w = L.length[i] ** 2;
           area += w; count++; nz += z;
           if (z < 0.3) edge += w;
-          expect(Math.abs(L.tip[i * 3 + 2]), name).toBeLessThanOrEqual(0.6 + 1e-4);
+          // hasta 0,75 de z en la punta (rosette.ts, TIP_Z): desde el 11-oct-2026 las láminas apuntan
+          // también hacia quien mira y hacia la pared (con 0,45 la mata quedaba prensada en la página)
+          expect(Math.abs(L.tip[i * 3 + 2]), name).toBeLessThanOrEqual(0.75 + 1e-4);
         }
       }
       expect(edge / area, name).toBeLessThan(0.05);

@@ -14,7 +14,7 @@
  */
 
 import { insideAny, insideAny3, segmentHitsAny3 } from "../core/geom";
-import type { Vec3 } from "../core/quat";
+import { type Vec3, cross, norm } from "../core/quat";
 import { gauss, range } from "../core/rng";
 import { type BendParams, DEFAULT_BEND } from "../physics/bend";
 import { DEFAULT_LEAF, type LeafParams } from "../physics/leaves";
@@ -23,6 +23,7 @@ import { type LeafName, type LeafSpec, resolveLeaf } from "../leaves/spec";
 import { placeBloom } from "../flowers/inflorescence";
 import type { FlowerSpec } from "../flowers/spec";
 import { type ColorOverride, type GrowContext, type Grown, type Palette, type Pin, SIDE_NORMAL, type Side, type Species, edgePoint } from "./types";
+import { potGuide } from "./trail";
 
 export interface VineOptions {
   /** Qué fracción del perímetro cubre, de 0 a 1. */
@@ -81,6 +82,61 @@ export function vine(o: VineOptions = {}): Species {
   const step = 6;
   const spec = resolveLeaf(o.leaf, "ivy");
   const size = o.leafSize ?? (spec.name === "ivy" ? 9 : 14);
+
+  /**
+   * En un macetero: guías que salen de la tierra, cada una en su azimut (a 137,5° de la anterior),
+   * pasan sobre el borde y cuelgan por fuera, por delante, por detrás o por los costados, con hojas
+   * alternas de cara hacia afuera y algo hacia la luz, y flores si las tiene.
+   */
+  const potted = (ctx: GrowContext): Grown => {
+    const r = ctx.rng, b = new SkeletonBuilder(ctx.z), pins: Pin[] = [];
+    const R = ctx.pot!.r, up: Vec3 = [ctx.ux, ctx.uy, 0];
+    const n = Math.max(3, Math.round(3 + 8 * (o.strands ?? 0.22) + 4 * (o.drape ?? 0)));
+    const psi0 = r() * Math.PI * 2;
+    for (let k = 0; k < n; k++) {
+      const psi = psi0 + k * 2.39996 + gauss(r, 0.2);
+      // unas largas, otras recién salidas que no pasan del borde
+      const len = (o.strandLength ?? 70) * (r() < 0.15 ? range(r, 0.25, 0.45) : range(r, 0.6, 1.3)) + R;
+      const birth0 = 0.05 + 0.4 * (k / n);
+      const { nodes } = potGuide(b, ctx, pins, r, {
+        psi, rho0: R * 0.5 * Math.sqrt(r()), len, lift: size * range(r, 0.5, 1.1), clear: size * 0.45 + 1.5, step,
+        sway: size * 1.2, radius: (u) => 0.85 * (1 - 0.5 * u) + 0.25, birth: [birth0, Math.min(1, birth0 + 0.45)],
+      });
+      const H: Vec3 = [-ctx.uy * Math.cos(psi), ctx.ux * Math.cos(psi), Math.sin(psi)];
+      nodes.forEach((node, j) => {
+        if (j < 1 || r() > 0.8) return;
+        const p = b.parentOf(node);
+        const T = norm([b.x(node) - b.x(p), b.y(node) - b.y(p), b.z(node) - b.z(p)]);
+        // la cara hacia afuera del macetero, hacia arriba y algo hacia quien mira (la luz)
+        const n0 = norm([H[0] - up[0] * 0.6 + gauss(r, 0.3), H[1] - up[1] * 0.6 + gauss(r, 0.3), H[2] + 0.5 + gauss(r, 0.3)]);
+        const s = j % 2 ? 1 : -1, al = range(r, 0.6, 1.2);
+        const B = norm(cross(n0, T));
+        const tip = norm([T[0] * Math.cos(al) + s * B[0] * Math.sin(al), T[1] * Math.cos(al) + s * B[1] * Math.sin(al), T[2] * Math.cos(al) + s * B[2] * Math.sin(al)]);
+        const dt = n0[0] * tip[0] + n0[1] * tip[1] + n0[2] * tip[2];
+        const nrm = norm([n0[0] - dt * tip[0], n0[1] - dt * tip[1], n0[2] - dt * tip[2]]);
+        const u = j / Math.max(1, nodes.length);
+        const L = size * range(r, 0.72, 1.05) * (1 - 0.25 * u);
+        // junto a la raíz, una hoja que entraría en la tierra no sale
+        if ([0.3, 0.55, 1].some((a) => insideAny3(b.x(node) + tip[0] * a * L, b.y(node) + tip[1] * a * L, b.z(node) + tip[2] * a * L, ctx.solids, 0.5 + L * spec.aspect * 0.5))) return;
+        const lf = b.leaf(node, s * al, L, range(r, 0.85, 1.15), Math.floor(r() * 4), Math.min(LAST_LEAF, b.birthOf(node) + 0.04));
+        b.leafPose(lf, tip, nrm);
+        // las flores (el copihue): cuelgan de un pedicelo corto, hacia afuera y abajo
+        if (o.flower && o.blossoms && j > 2 && r() < o.blossoms * 0.35) {
+          const fs = (o.flowerSize ?? size * 1.5) * range(r, 0.85, 1.15), pl = fs * range(r, 1, 1.4);
+          const d = norm([H[0] * 0.5 - up[0] * 0.6, H[1] * 0.5 - up[1] * 0.6, H[2] * 0.5 + 0.3]);
+          const x = b.x(node), y = b.y(node), z = b.z(node);
+          const nx = x + d[0] * pl, ny = y + d[1] * pl, nz = Math.max((ctx.anchor?.back ?? 0) + 3, z + d[2] * pl);
+          if (segmentHitsAny3(x, y, z, nx, ny, nz, ctx.solids, 1)) return;
+          let pn = node;
+          const birth = b.birthOf(node);
+          for (let q = 1; q <= 3; q++) pn = b.node(x + ((nx - x) * q) / 3, y + ((ny - y) * q) / 3, pn, Math.min(1, birth + 0.04), 0.4, 0, z + ((nz - z) * q) / 3);
+          const open = Math.min(1.3, birth + 0.18);
+          placeBloom(b, { solids: ctx.solids, zMin: (ctx.anchor?.back ?? 0) + 3, up }, pn, d, { genome: 0, spec: o.flower, size: fs, open, birth: birth + 0.05, seed: r() * 1e9 }, open);
+        } else if (!o.flower && o.blossoms && r() < o.blossoms * 0.3) b.flower(node, size * 0.45, 5, Math.floor(r() * 6), Math.min(1, b.birthOf(node) + 0.1));
+      });
+    }
+    return { skeleton: b.build({ radius: "given" }), pins };
+  };
   return {
     kind: "vine",
     reach: Math.max((o.strandLength ?? 70) * 1.6 + 40, (o.climb ?? 0) * 1.1),
@@ -99,6 +155,8 @@ export function vine(o: VineOptions = {}): Species {
     grow(ctx: GrowContext): Grown {
       const A = ctx.anchor;
       if (!A) throw new Error("una enredadera necesita un elemento al que trepar");
+      // en un macetero no abraza su contorno: sus guías cuelgan por fuera, hacia todos lados
+      if (ctx.pot && ctx.side === 0 && !o.climb) return potted(ctx);
       const r = ctx.rng;
       const b = new SkeletonBuilder(ctx.z);
       const pins: Pin[] = [];

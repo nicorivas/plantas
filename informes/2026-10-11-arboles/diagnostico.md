@@ -150,3 +150,68 @@ Tres causas:
    propósito.
 3. **La cámara**, ortográfica y de frente: aun una planta redonda muestra su fondo solo por lo que
    tapa, la luz y la sombra. En el vivero no hay cómo verla de costado.
+
+## Lo que se cambió (Nico: «Sí dale con todas»)
+
+Las tres cosas, para todas las plantas del vivero:
+
+1. **De pie en medio de la mesa** (`z: "free"` en `Plant`). La planta crece una vez lejos de la
+   pared, se mide cuánto se va hacia atrás y su base (o el eje del macetero) queda eso más 6 px
+   adelante. La vitrina lo usa; en la página los maceteros siguen contra la pared, como en una
+   repisa.
+2. **Matas y hojas hacia todos lados.**
+   - Los brotes de cada mata se reparten en un disco de la tierra (Vogel) y no en una fila a lo
+     ancho: rosetas, follaje, palmeras, helechos, flores, hijuelos de suculentas y cabezas de cactus.
+   - Las láminas de follaje se giran a una luz que viene sobre todo de arriba (`[u, 0,6]`; antes
+     `[u/2, 1]`, de frente) y la punta puede apuntar hasta 0,75 en z (antes 0,45).
+   - Los abanicos dísticos (calathea, maranta) son de cada brote. Uno solo (la ave del paraíso, la
+     orquídea) se pone de frente o de tres cuartos, y no siempre en el plano de la página.
+   - Las paletas de la tuna y los eslabones del cactus de Navidad crecen en el plano de su madre,
+     girado. Las horquetas del jade se abren cada una en el plano perpendicular a la anterior.
+   - Los brazos del saguaro salen a cualquier lado. El abeto es tan hondo como ancho (antes 0,6).
+3. **El macetero tiene fondo.** Como sólido, el macetero era un prisma hasta quien mira, como el
+   texto: lo que colgaba solo podía caer por los costados. Ahora su prisma termina en su diámetro
+   (`Box.front`, `potDepth`), y por delante y por detrás de él puede colgar algo.
+   - Con eso, la enredadera en macetero ya no abraza su contorno como el de una tarjeta. Sus guías
+     salen de la tierra hacia todos lados y cuelgan por fuera (`species/trail.ts`).
+   - Lo mismo la cola de burro y el collar de perlas.
+   - El pasto y los prados en macetero se reparten en su tierra, no en franjas desde la pared.
+4. **De costado** (`Garden.sideView`). Un recuadro bajo la vitrina dibuja la misma planta vista
+   desde la izquierda: la pared a la izquierda, quien mira a la derecha. Es una segunda pasada del
+   renderizador 3D, solo con la planta y su macetero.
+
+Fondo / ancho de la planta de pie (σz/σx de nodos y puntas de hoja, `test/zz-fondo.test.ts`; 1 es
+redonda vista desde arriba):
+
+| | antes | ahora |
+|---|---|---|
+| Follaje (21: Monstera, alocasia, calathea, ficus, anthurium, begonia…) | 0,32 a 0,95 (mediana 0,58) | 0,88 a 1,04 (mediana 0,94) |
+| Palmeras, helechos, cinta, orquídea, ave del paraíso | 0,12 a 0,87 (mediana 0,34) | 0,66 a 1,02 (mediana 0,92) |
+| Enredaderas y colgantes | 0,09 a 0,19 (mediana 0,14) | 0,98 a 1,08 (mediana 1,03) |
+| Suculentas | 0,23 a 1,34 (mediana 0,83) | 0,98 a 1,29 (mediana 1,03) |
+| Cactus de varias partes (tuna, Navidad, mammillaria, viejito) | 0,09 a 0,23 (mediana 0,14) | 0,72 a 1,07 (mediana 0,84) |
+| Flores (28) | 0,25 a 1,15 (mediana 0,48) | 0,76 a 1,24 (mediana 0,99) |
+| Árboles | 0,87 a 0,98 | 0,88 a 0,92 |
+
+Las que quedan bajo 0,8 lo son por su forma: la orquídea (0,66) y la ave del paraíso (0,79) son
+abanicos, y el ciprés es una columna.
+
+Lo que no se hizo: asentar cada brote en la tierra que se ve a su profundidad. En 3D la boca del
+macetero se inclina hacia quien mira (`mouthTilt`, hasta ~6 px), así que un brote de adelante puede
+quedar unos px sobre la tierra; ajustarlo rompía la regla de que todo nace en el borde del macetero.
+
+Pruebas: 682 pasan. Siete describían el diseño plano y se actualizaron:
+- la z de la punta, hasta 0,75;
+- el giro del pecíolo, medido en 3D;
+- la enredadera y las colas, que cuelgan alrededor;
+- la penetración de las suculentas, en 3D.
+
+Penetración 0 en el vivero (diez plantas, a 1440 y 390 px, mocha y latte) y en las doce páginas de
+la demo.
+
+Costo, alternando antes y ahora tres veces con el laptop a carga ~4, en mediana / p90 de CPU:
+- **Demo con scroll:** de 3,4 / 6,3 a 3,4 / 6,4 ms, con 11.066 hojas contra 10.389.
+- **Vivero con la Monstera de 85 cm y la vista de costado:** de 1,5 / 4,0 a 1,7 / 4,3 ms.
+
+`capturas/vivero-de-pie-y-de-costado.jpg`: diez plantas en la vitrina, cada una con su recuadro de
+costado. `capturas/vivero-telefono-y-latte.jpg`: a 390 px y en latte.
