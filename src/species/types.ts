@@ -57,6 +57,11 @@ export interface GrowContext {
    * que cuelga puede caer por delante y por detrás de él, no solo por los costados.
    */
   pot?: { r: number };
+  /**
+   * Si crece en el escenario de una vista (`Garden.view`), lejos de la página: sin el contenido
+   * delante ni la sombra sobre él, no hacen falta los topes que la cuidan (el fondo de una copa).
+   */
+  stage?: boolean;
 }
 
 export interface Grown {

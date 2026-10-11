@@ -264,6 +264,7 @@ export class Plant {
       solids,
       bounds: this.stage ? this.stage.bounds : { x: 0, y: 0, w: world.docW, h: world.docH },
       pot: this.pot ? { r: A.w / 2 } : undefined,
+      stage: !!this.stage,
     };
     let ctx = ctx0;
     if (this.placement.z === "free") {

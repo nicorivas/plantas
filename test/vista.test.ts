@@ -77,6 +77,24 @@ describe("vistas", () => {
   });
 });
 
+describe("el fondo de la copa en una vista", () => {
+  it("un roble de 6 m a escala tiene la copa tan honda como ancha (sin el tope que cuida la página)", () => {
+    const v = new View(el(0, 0, 500, 640), { floor: 34, scale: 0.5 });
+    const { solids: s0 } = v.update();
+    const p = new Plant(oak({ height: 1200, width: 880, leafSize: 20 }), { on: v, z: "free" }, 1);
+    p.stage = v;
+    p.anchor = v.ground;
+    v.ground.anchors++;
+    p.grow(world(s0.map((s) => ({ ...s, back: 0, glyph: -1 })) as Solid[]), 0, mocha, true);
+    const sk = p.view!.sk;
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < sk.count; i++) { x0 = Math.min(x0, sk.x[i]); x1 = Math.max(x1, sk.x[i]); z0 = Math.min(z0, sk.z[i]); z1 = Math.max(z1, sk.z[i]); }
+    // antes, con el tope de 240 px de medio fondo: 0,54
+    expect((z1 - z0) / (x1 - x0)).toBeGreaterThan(0.8);
+    expect(z0).toBeGreaterThan(0);
+  });
+});
+
 describe("mover la vista", () => {
   it("se mueve como lo que se arrastra, hasta ver entera la planta y sin bajar del piso; el zoom la mantiene", () => {
     const v = new View(el(0, 0, 400, 600), { floor: 34, scale: 2 });

@@ -100,7 +100,8 @@ export interface TreeOptions {
   /**
    * Profundidad de la copa, en fracción de su ancho (kz, 0,9 por omisión: casi redonda vista
    * desde arriba). Con un tope de 240 px de medio fondo (`MAX_HALF_DEPTH`): en un gigante, el
-   * fondo proporcional pasaba de 700 px, y la sombra de la copa caería lejos sobre la página.
+   * fondo proporcional pasaba de 700 px, y la sombra de la copa caería lejos sobre la página. En el
+   * escenario de una vista (`Garden.view`) no hay página y no hay tope.
    */
   depth?: number;
   /**
@@ -186,7 +187,9 @@ export function tree(o: TreeOptions = {}): Species {
 
       // primero el tronco, hacia la luz; la copa va donde él llegue, no encima de la base
       const wall = ctx.anchor?.back ?? 0;
-      const rz = Math.min(kz * ra, MAX_HALF_DEPTH);
+      // el tope de fondo cuida la página (la sombra de un gigante caería lejos sobre el texto); en el
+      // escenario de una vista no hay página: un roble de 6 m tiene la copa tan honda como ancha
+      const rz = Math.min(kz * ra, ctx.stage ? Infinity : MAX_HALF_DEPTH);
       // el centro de la copa, encima del pie. Si el pie está más cerca de la pared que medio
       // fondo de la copa (un macetero), la copa se aparta hasta ahí y la pared recorta el resto
       const cz = Math.max(ctx.z, wall + rz * 0.5 + step);
