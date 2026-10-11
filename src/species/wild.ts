@@ -238,7 +238,7 @@ export const copihue: WildFlower<CopihueOptions> = Object.assign(
     const { variety, scale = 1, ...rest } = o;
     const flower = (variety && COPIHUES[variety]) || COPIHUES.red;
     return vine({
-      leaf: LEAF.copihue, leafSize: 12 * scale, blossoms: 0.2, flowerSize: 19 * scale, strands: 0.35, strandLength: 80 * scale, drape: 0.25, length: 0.6, tendrils: 0,
+      leaf: LEAF.copihue, leafSize: 12 * scale, blossoms: 0.16, flowerSize: 19 * scale, strands: 0.35, strandLength: 80 * scale, drape: 0.25, length: 0.6, tendrils: 0,
       ...rest, flower,
     });
   },

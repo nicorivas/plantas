@@ -159,9 +159,10 @@ export function vine(o: VineOptions = {}): Species {
       const blossom = (node: number, side: Side, x: number, y: number, z: number, birth: number) => {
         if (!o.flower) { b.flower(node, size * 0.45, 5, Math.floor(r() * 6), Math.min(1, birth + 0.1)); return; }
         if (side === 0) return;
-        const fs = (o.flowerSize ?? size * 1.5) * range(r, 0.85, 1.15), pl = fs * range(r, 0.7, 1.1);
+        const fs = (o.flowerSize ?? size * 1.5) * range(r, 0.85, 1.15), pl = fs * range(r, 1, 1.4);
         const nrm = SIDE_NORMAL[side];
-        const d: Vec3 = [nrm[0] * 0.55, nrm[1] * 0.55 + 0.75, 0.45];
+        // hacia quien mira lo bastante para que la campana no toque la pared al colgar
+        const d: Vec3 = [nrm[0] * 0.45, nrm[1] * 0.45 + 0.45, 0.8];
         const l = Math.hypot(d[0], d[1], d[2]);
         const nx = x + (d[0] / l) * pl, ny = y + (d[1] / l) * pl, nz = Math.max(zLo, z + (d[2] / l) * pl);
         if (segmentHitsAny3(x, y, z, nx, ny, nz, others, 1)) return;
@@ -320,6 +321,7 @@ export function vine(o: VineOptions = {}): Species {
           const birth = Math.min(1, birth0 + 0.25 * u);
           parent = b.node(nx, ny, parent, birth, 0.75 * (1 - 0.6 * u) + 0.2, 0, nz);
           x = nx; y = ny; z = nz;
+          if (o.flower && o.blossoms && j > 2 && r() < o.blossoms * 0.3) blossom(parent, 2, x, y, z, birth);
           if (r() < 0.8 && !insideAny(x, y, floatingAll, -size * 0.3)) {
             // las hojas de la guía, alternas, con la cara hacia afuera y la punta hacia abajo; hasta
             // la punta (más chicas, pero no migas: con 5 px la guía se leía como un alambre pelado)

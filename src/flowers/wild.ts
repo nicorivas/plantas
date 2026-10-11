@@ -257,7 +257,7 @@ export const CLOVERS: Record<string, FlowerSpec> = {
 /* ─── copihue ───────────────────────────────────────────────────────────────── */
 
 /** El carmesí del copihue (real `#b3183a`): en mocha el rojo de la paleta hacia un granate. */
-const COPIHUE_RED = two((c) => mix(c.red, CRIMSON, 0.42), (c) => mix(mix(c.peach, c.red, 0.9), c.text, 0.2));
+const COPIHUE_RED = two((c) => mix(c.red, CRIMSON, 0.52), (c) => mix(mix(c.peach, c.red, 0.9), c.text, 0.2));
 /** Las pintas claras de los tépalos. */
 const COPIHUE_FLECK = two((c) => mix(c.maroon, c.text, 0.25), (c) => mix(c.pink, c.white, 0.45));
 
@@ -275,10 +275,10 @@ function copihueFlower(name: string, color: Hue, fleck: PetalPattern): FlowerSpe
   return {
     name, face: "down", droop: 0.92, open: 0.1, last: 0.9, wilt: 0.2, fate: "wither",
     whorls: [
-      { organ: "tepal", count: 3, color, length: 0.88, radius: 0.09, height: 0, angle: [0.04, 0.24, 0.12], budLength: 0.6, budCurl: 0.2,
+      { organ: "tepal", count: 3, color, length: 0.88, radius: 0.09, height: 0, angle: [0.04, 0.3, 0.12], budLength: 0.6, budCurl: 0.2,
         petal: copihueTepal(0.5, color, fleck) },
-      { organ: "tepal", count: 3, color, length: 1, radius: 0.07, height: 0.02, angle: [0.03, 0.2, 0.1], budLength: 0.6, budCurl: 0.2,
-        petal: copihueTepal(0.6, color, fleck) },
+      { organ: "tepal", count: 3, color, length: 1, radius: 0.07, height: 0.02, angle: [0.03, 0.26, 0.1], budLength: 0.6, budCurl: 0.2,
+        petal: copihueTepal(0.66, color, fleck) },
       stamens(6, { length: 0.78, radius: 0.04, angle: [0.03, 0.1, 0.05], anther: PARTS.pollen, color: PARTS.white }),
       pistil({ length: 0.86, color: PARTS.white, petal: { aspect: 0.1, widest: 0.85, claw: 0.6, tip: 0, cup: 0, curl: 0, reflex: 0, thickness: 0.04, translucency: 0.2, pattern: { tip: PARTS.stigma, tipFrom: 0.85 } } }),
     ],
@@ -353,16 +353,19 @@ function ananuca(name: string, color: Hue, throat: Hue): FlowerSpec {
     whorls: [
       { ...tepal(1, 0.42), turn: 0 },
       tepal(0.95, 0.38),
-      stamens(6, { length: 0.85, radius: 0.03, angle: [0.05, 0.3, 0.2], anther: PARTS.pollen, color: two((c) => mix(c.red, c.text, 0.45), (c) => mix(c.pink, c.white, 0.4)),
-        zygo: { angle: [-0.15, -0.15, 0.05, 0.1, 0.05, -0.15] }, petal: { aspect: 0.05, widest: 0.9, claw: 0.7, tip: 0, cup: 0, curl: -0.5, thickness: 0.02, translucency: 0.2, pattern: { tip: PARTS.pollen, tipFrom: 0.86 } } }),
-      pistil({ length: 0.95, color: two((c) => mix(c.red, c.text, 0.5), (c) => mix(c.pink, c.white, 0.4)), petal: { aspect: 0.05, widest: 0.5, claw: 1, tip: 0, cup: 0, curl: -0.4, reflex: 0, thickness: 0.02, translucency: 0.2, pattern: { tip: PARTS.white, tipFrom: 0.9 } } }),
+      stamens(6, { length: 0.75, radius: 0.03, angle: [0.05, 0.22, 0.2], anther: PARTS.pollen, color: throat,
+        zygo: { angle: [-0.1, -0.1, 0.05, 0.1, 0.05, -0.1] }, petal: { aspect: 0.035, widest: 0.9, claw: 0.7, tip: 0, cup: 0, curl: -0.25, thickness: 0.015, translucency: 0.2, pattern: { tip: PARTS.pollen, tipFrom: 0.88 } } }),
+      pistil({ length: 0.85, color: throat, petal: { aspect: 0.035, widest: 0.5, claw: 1, tip: 0, cup: 0, curl: -0.2, reflex: 0, thickness: 0.015, translucency: 0.2, pattern: { tip: PARTS.white, tipFrom: 0.92 } } }),
     ],
   };
 }
 
 /** Las añañucas: la fucsia (R. laeta), la roja (R. phycelloides) y la amarilla (R. bagnoldii). */
+/** La garganta verde amarillenta clara, que se lee como garganta y no como gris. */
+const THROAT = two((c) => mix(mix(c.green, c.yellow, 0.6), c.text, 0.25), (c) => mix(mix(c.green, c.yellow, 0.6), c.white, 0.35));
+
 export const ANANUCAS: Record<string, FlowerSpec> = {
-  fuchsia: ananuca("añañuca fucsia", two((c) => mix(c.red, c.mauve, 0.3), (c) => mix(c.red, c.pink, 0.5)), two((c) => mix(c.pink, c.text, 0.4), (c) => mix(c.pink, c.white, 0.5))),
+  fuchsia: ananuca("añañuca fucsia", two((c) => mix(c.red, c.mauve, 0.3), (c) => mix(c.red, c.pink, 0.5)), THROAT),
   red: ananuca("añañuca roja", two((c) => mix(c.peach, SCARLET, 0.6), (c) => mix(c.peach, c.red, 0.7)), two(() => GOLD, (c) => c.yellow)),
   yellow: ananuca("añañuca amarilla", two((c) => mix(c.yellow, GOLD, 0.65), (c) => c.yellow), two((c) => mix(c.green, c.yellow, 0.5), (c) => mix(c.green, c.yellow, 0.6))),
 };
