@@ -457,7 +457,8 @@ export function palm(o: PalmOptions = {}): Species {
           psiF = fitAzimuth(psiF, reachF, b.z(top), 4);
           const pf = tiltedPlane(U3, psiF, ctx.ux, ctx.uy);
           const rach = stalk(b, ctx, top, {
-            phi, sgn: side, len: Lr, radius: (u) => (spear ? 2.2 : 1.6) - 1.1 * u, tone: 2, birth: [birth0, Math.min(1, birth0 + 0.3)], up: topDir, plane: pf,
+            // el pecíolo y el raquis con el grosor de su fronda (no un hilo) y la vaina abajo
+            phi, sgn: side, len: Lr, radius: (u) => Math.max(spear ? 2.2 : 1.6, Lr / 70) * (1 - 0.72 * u) * (1 + 0.6 * Math.max(0, 1 - u / 0.12) ** 2), tone: 2, birth: [birth0, Math.min(1, birth0 + 0.3)], up: topDir, plane: pf,
             clear: Lr * (kentia ? 0.3 : 0.25) * 0.6,
           });
           const Lmax = Lr * (kentia ? 0.3 : 0.25);
@@ -625,7 +626,7 @@ function rosettePlus(
 export function strelitzia(o: RosettePreset & { flowers?: number } = {}): Species {
   const ro: RosetteOptions = {
     leaf: "strelitzia", phyllotaxis: "distichous", count: 9, shoots: 3, height: 150, size: 86, youngSize: 0.5, spread: 0.42, droop: 0.12,
-    hang: 0.15, arch: 0.05, settle: 0.7, lift: 0.2, petioleWidth: 2.6, ...o,
+    hang: 0.15, arch: 0.05, settle: 0.7, lift: 0.2, petioleWidth: 2.6, petiole: 1 / 26, ...o,
   };
   const H = ro.height! + ro.size! * 0.55;
   // 0 y 1 los pecíolos, 2 la espata, 3 los sépalos naranjos, 4 los pétalos azules
@@ -702,7 +703,7 @@ export function peaceLily(o: RosettePreset & { flowers?: number } = {}): Species
     leaf: "spathiphyllum", count: 13, shoots: 6, height: 95, size: 62, youngSize: 0.55, spread: 0.6, droop: 0.25,
     // las hojas siguen al pecíolo, de la horizontal (las viejas) a 70° (las nuevas): con más
     // `hang` y `settle` colgaban de pecíolos abiertos en V, como alambres
-    hang: 0.5, arch: 0.3, lift: 0.2, petioleWidth: 1.5, ...o,
+    hang: 0.5, arch: 0.3, lift: 0.2, petioleWidth: 1.5, petiole: 1 / 34, ...o,
   };
   const H = ro.height! + ro.size! * 0.55;
   // 0 y 1 los pecíolos, 2 la espata blanca, 3 la espata vieja, verdosa
