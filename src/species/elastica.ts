@@ -17,7 +17,7 @@
  * positivo hacia afuera. Quien lo usa lo suma al ángulo de "arriba" con su signo.
  */
 
-import { type Box, penetration, segmentHitsAny, segmentHitsBox } from "../core/geom";
+import { type Box, insideAny3, penetration, segmentHitsAny, segmentHitsBox } from "../core/geom";
 import { type Vec3, cross, dot, len, norm, rotateAxis } from "../core/quat";
 import { type Rng, range } from "../core/rng";
 
@@ -255,4 +255,37 @@ export function keepFront(t: Vec3, n: Vec3, z: number, L: number, zMin = 2): [Ve
   const k = dot(n, t2);
   const m: Vec3 = [n[0] - k * t2[0], n[1] - k * t2[1], n[2] - k * t2[2]];
   return [t2, len(m) > 1e-4 ? norm(m) : n];
+}
+
+/**
+ * Una pose de hoja que no entre en un sólido. `pose(f)` da la orientación con la hoja levantada
+ * una fracción `f` (0 como la pidió la especie, 1 lo más levantada, −1 lo más bajada); se prueba
+ * la punta, el medio, lo ancho de cada lado (`halfW`, en px) y, en una peltada, lo que queda
+ * detrás de la unión (`behind`, en fracción del largo), y se queda la primera libre. Al crecer,
+ * porque en la física la hoja solo se defiende girando alrededor de z, y una que cuelga hacia
+ * quien mira sobre un macetero no sale de su prisma girando así. Devuelve [punta, haz, libre].
+ */
+export function clearPose(
+  x: number, y: number, z: number, L: number, halfW: number, solids: readonly Box[], pose: (f: number) => [Vec3, Vec3], behind = 0, steps = 6,
+): [Vec3, Vec3, boolean] {
+  const pts: [number, number][] = [[1, 0], [0.55, 0], [0.45, 1], [0.45, -1], [0.8, 0.6], [0.8, -0.6], [0.15, 0.7], [0.15, -0.7]];
+  if (behind > 0) pts.push([-behind, 0], [-behind * 0.5, 0.8], [-behind * 0.5, -0.8]);
+  // de a poco, hacia arriba y hacia abajo: la pose libre más cercana a la que pidió la especie
+  const fs = [0];
+  for (let s = 1; s <= steps; s++) fs.push(s / steps, -s / steps);
+  let top: [Vec3, Vec3] | null = null;
+  for (const f of fs) {
+    const [t, n] = pose(f);
+    if (f === 1) top = [t, n];
+    const w = cross(n, t);
+    let hit = false;
+    for (const [a, b] of pts) {
+      const px = x + t[0] * a * L + w[0] * b * halfW, py = y + t[1] * a * L + w[1] * b * halfW, pz = Math.max(0, z + t[2] * a * L + w[2] * b * halfW);
+      if (insideAny3(px, py, pz, solids, 1)) { hit = true; break; }
+    }
+    if (!hit) return [t, n, true];
+  }
+  // ninguna: la más levantada
+  const [t, n] = top ?? pose(1);
+  return [t, n, false];
 }

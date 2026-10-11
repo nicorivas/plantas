@@ -14,7 +14,7 @@ import { type LeafName, type LeafSpec, resolveLeaf } from "../leaves/spec";
 import { type BendParams, DEFAULT_BEND } from "../physics/bend";
 import { DEFAULT_LEAF, type LeafParams } from "../physics/leaves";
 import { SkeletonBuilder } from "../skeleton";
-import { bladePose, elastica, fitAzimuth, planeDir, stemPlane, varied } from "./elastica";
+import { bladePose, clearPose, elastica, fitAzimuth, planeDir, stemPlane, varied } from "./elastica";
 import { DIVERGENCE } from "./phyllotaxis";
 import { type ColorOverride, type GrowContext, type Grown, type Palette, type Pin, type Species, edgePoint } from "./types";
 
@@ -136,6 +136,8 @@ export function growRosette(o: RosetteOptions, ctx: GrowContext, b: SkeletonBuil
   const lift = o.lift ?? 0.15;
   const vary = o.vary ?? 0.3;
   const face = o.face ?? 0.65;
+  const lspec = resolveLeaf(o.leaf, "elliptic");
+  const aspect = lspec.aspect, behind = lspec.peltate ?? 0;
   const r = ctx.rng;
   const { ux, uy } = ctx;
   const px = -uy, py = ux;
@@ -238,6 +240,40 @@ export function growRosette(o: RosetteOptions, ctx: GrowContext, b: SkeletonBuil
     let reach = L;
     for (let q = 0; q < segs; q++) reach += Math.max(0, Math.sin(curve[q])) * (P / segs);
     psi = fitAzimuth(psi, reach, b.z(from), 4);
+    // la lámina en 3D: la punta en el plano del pecíolo, `drop` más abajo; el haz al cielo, girado
+    // sobre el nervio hacia la luz y quien mira (más las nuevas, que todavía se orientan). Si así
+    // entra en un sólido (cuelga hacia quien mira sobre el macetero), se levanta (`f`)
+    const fc = face * (0.7 + 0.5 * (1 - age)), tw = gauss(r, 0.18);
+    const ang = (phiEnd: number, f: number) => Math.max(0.1, Math.min(Math.PI * 0.97, (phiEnd + drop) * (1 - 0.85 * f)));
+    const hw = L * aspect * 0.5;
+    // cuánto vale el azimut `ps`: los tramos del pecíolo que caben antes de topar con algo y, si
+    // caben todos, que la lámina tenga una pose libre
+    const score = (ps: number) => {
+      const p = stemPlane(ux, uy, ps);
+      let x = b.x(from), y = b.y(from), z = b.z(from), q = 1;
+      for (; q <= segs; q++) {
+        const d = planeDir(p, curve[q - 1]);
+        const nx = x + d[0] * (P / segs), ny = y + d[1] * (P / segs), nz = Math.max(4, z + d[2] * (P / segs));
+        if (segmentHitsAny3(x, y, z, nx, ny, nz, ctx.solids, 1.5)) break;
+        x = nx; y = ny; z = nz;
+      }
+      const made = q - 1;
+      if (made < 1) return 0;
+      const free = clearPose(x, y, z, L, hw, ctx.solids, (f) => bladePose(p, ang(curve[made - 1], f), toward, fc, 1.1, tw), behind)[2];
+      return made + (free ? segs : 0);
+    };
+    // un pecíolo que topa con el borde del macetero, o que deja la lámina sobre el borde (donde
+    // no hay pose que no entre en él), se va a otro azimut cercano que pase
+    if (!flat) {
+      let best = psi, most = score(psi);
+      for (let q = 1; q <= 6 && most < 2 * segs; q++) {
+        for (const sg of [1, -1]) {
+          const ps = fitAzimuth(psi + sg * q * 0.35, reach, b.z(from), 4), m = score(ps);
+          if (m > most) { most = m; best = ps; }
+        }
+      }
+      psi = best;
+    }
     const pl = stemPlane(ux, uy, psi);
     let node = from, x = b.x(from), y = b.y(from), z = b.z(from);
     const birth0 = 0.1 + 0.7 * (1 - age) * range(r, 0.9, 1.05);
@@ -260,9 +296,13 @@ export function growRosette(o: RosetteOptions, ctx: GrowContext, b: SkeletonBuil
     const arch = unfurling ? 0 : towardDown * (o.arch ?? 0.3) * (0.4 + 0.6 * age) * range(r, 0.8, 1.2);
     const leaf = b.leaf(node, towardDown * drop, L, unfurling ? 0.2 : range(r, 0.9, 1.1), Math.floor(r() * 4), Math.min(1, birth0 + 0.15), age, maturity, arch);
     if (flat) continue;
-    // en 3D: la punta en el plano del pecíolo, `drop` más abajo; el haz al cielo, girado sobre
-    // el nervio hacia la luz y quien mira (más las nuevas, que todavía se orientan)
-    const [tip, nrm] = bladePose(pl, Math.min(Math.PI * 0.97, phiEnd + drop), toward, face * (0.7 + 0.5 * (1 - age)), 1.1, gauss(r, 0.18));
+    let [tip, nrm, free] = clearPose(x, y, z, L, hw, ctx.solids, (f) => bladePose(pl, ang(phiEnd, f), toward, fc, 1.1, tw), behind);
+    // una hoja acorralada contra el borde: de frente en la página, como en 2D, donde la física
+    // sí la saca girando
+    if (!free) {
+      const flatPl = stemPlane(ux, uy, side > 0 ? 0 : Math.PI);
+      [tip, nrm] = clearPose(x, y, z, L, hw, ctx.solids, (f) => [planeDir(flatPl, ang(phiEnd, f)), [0, 0, 1]], behind);
+    }
     b.leafPose(leaf, tip, nrm);
   }
   return shoots;

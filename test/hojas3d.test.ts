@@ -3,7 +3,7 @@
  * el aspecto por genoma. */
 
 import { describe, expect, it } from "vitest";
-import { type Box, penetration3, segmentHitsAny3 } from "../src/core/geom";
+import { type Box, insideAny3, penetration3, segmentHitsAny3 } from "../src/core/geom";
 import { type Vec3, dot, len } from "../src/core/quat";
 import { LEAVES } from "../src/leaves/spec";
 import { leafLook3D } from "../src/render3d/leaves3d";
@@ -71,6 +71,26 @@ describe("rosetas y follaje en 3D", () => {
       // la misma semilla, la misma planta
       const again = growIn(make(), context(POT, 0, 0.5, SOLIDS, 3)).grown.skeleton;
       expect(Array.from(again.z), name).toEqual(Array.from(sk.z));
+    });
+  }
+});
+
+describe("las láminas no se apoyan dentro del macetero", () => {
+  // una lámina que cuelga hacia quien mira sobre el borde del macetero queda dentro de su prisma,
+  // y la física (que la gira alrededor de z) no la saca: se vio en una peperomia
+  for (const [name, make] of ALL) {
+    it(name, () => {
+      for (const seed of [2, 5, 8, 11]) {
+        const sk = growIn(make(), context(POT, 0, 0.5, SOLIDS, seed)).grown.skeleton, L = sk.leaves;
+        for (let i = 0; i < L.count; i++) {
+          const k = L.node[i];
+          for (const a of [0.55, 1]) {
+            const x = sk.x[k] + L.tip[i * 3] * a * L.length[i], y = sk.y[k] + L.tip[i * 3 + 1] * a * L.length[i];
+            const z = Math.max(0, sk.z[k] + L.tip[i * 3 + 2] * a * L.length[i]);
+            expect(insideAny3(x, y, z, SOLIDS, -0.5), `${name} ${seed} hoja ${i}`).toBe(false);
+          }
+        }
+      }
     });
   }
 });

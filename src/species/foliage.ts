@@ -18,7 +18,7 @@ import { type BendParams, DEFAULT_BEND } from "../physics/bend";
 import { DEFAULT_LEAF, type LeafParams } from "../physics/leaves";
 import { leafTone, mix } from "../render/palette";
 import { SkeletonBuilder } from "../skeleton";
-import { type StemPlane, bladePose, clearTurn, elastica, fitAzimuth, keepFront, pinnaPose, planeDir, stemPlane, tiltedPlane, varied } from "./elastica";
+import { type StemPlane, bladePose, clearPose, clearTurn, elastica, fitAzimuth, keepFront, pinnaPose, planeDir, stemPlane, tiltedPlane, varied } from "./elastica";
 import { DIVERGENCE } from "./phyllotaxis";
 import { type FernOptions, fern } from "./conifer";
 import { type RosetteOptions, growRosette, rosetteDepth } from "./rosette";
@@ -116,6 +116,11 @@ interface StemSpec {
    * a la profundidad de donde nace.
    */
   plane?: StemPlane;
+  /**
+   * En 3D, cuánto más lejos se queda de los sólidos (salvo del que lo sostiene): un raquis con
+   * folíolos no pasa pegado bajo una tarjeta, donde ningún folíolo tendría lugar.
+   */
+  clear?: number;
 }
 
 /** Un tallo desde `from`; devuelve sus nodos (se corta si topa con un div y no se apoya). */
@@ -127,12 +132,15 @@ function stalk(b: SkeletonBuilder, ctx: GrowContext, from: number, s: StemSpec):
   const z0 = b.z(from);
   if (s.plane) {
     let z = z0;
+    // lo que lo sostiene (la tierra de su macetero, la tarjeta en que nace) no cuenta para `clear`
+    const far = s.clear ? ctx.solids.filter((q) => !(x > q.x - 2 && x < q.x + q.w + 2 && y > q.y - 2 && y < q.y + q.h + 2)) : null;
     for (let k = 0; k < n; k++) {
       const u = (k + 1) / n;
       const d = planeDir(s.plane, s.phi[k]);
       // nada detrás de la pared: lo que se iría atrás se queda a 4 px de ella
       const nx = x + d[0] * L, ny = y + d[1] * L, nz = Math.max(4, z + d[2] * L);
       if (segmentHitsAny3(x, y, z, nx, ny, nz, ctx.solids, 1.5)) break;
+      if (far && segmentHitsAny3(x, y, z, nx, ny, nz, far, s.clear!)) break;
       const tone = typeof s.tone === "number" ? s.tone : s.tone(u, k);
       node = b.node(nx, ny, node, s.birth[0] + (s.birth[1] - s.birth[0]) * u, s.radius(u), tone, nz);
       out.push(node);
@@ -173,6 +181,15 @@ function looks(o: Common, spec: LeafSpec, stems: (p: Palette) => string[], flowe
 
 /** A qué profundidad nace sin macetero: una fracción de su alto, con tope (como `rosetteDepth`). */
 const depthOf = (h: number) => Math.round(Math.min(120, h));
+
+/**
+ * La pose de una hoja que no entra en un sólido (`clearPose`): `pose(f)` la levanta una fracción
+ * `f`; si ninguna queda libre, la más levantada (la física termina de acomodarla girándola).
+ */
+function freePose(b: SkeletonBuilder, ctx: GrowContext, node: number, L: number, aspect: number, pose: (f: number) => [Vec3, Vec3]): [Vec3, Vec3] {
+  const [t, n] = clearPose(b.x(node), b.y(node), b.z(node), L, L * aspect * 0.5, ctx.solids, pose);
+  return [t, n];
+}
 
 /** Hacia dónde se giran las láminas: arriba y adelante, el cuarto de cielo que deja la pared. */
 const towardLight = (ctx: GrowContext): Vec3 => [ctx.ux * 0.5, ctx.uy * 0.5, 1];
@@ -230,7 +247,8 @@ export function sansevieria(o: SansevieriaOptions = {}): Species {
           let [psi, th] = aim(own, psi0 + k * DIVERGENCE.golden + gauss(r, 0.2), c, half, 0.15);
           psi = fitAzimuth(psi, Math.sin(th) * L, b.z(s0), 4);
           // espadas rígidas: casi no se giran hacia la luz, sí sobre su eje
-          const [t, nrm] = bladePose(stemPlane(ctx.ux, ctx.uy, psi), th, towardLight(ctx), 0.2, 0.5, gauss(r, 0.3));
+          const pl = stemPlane(ctx.ux, ctx.uy, psi), tw = gauss(r, 0.3);
+          const [t, nrm] = freePose(b, ctx, s0, L, spec.aspect, (f) => bladePose(pl, th * (1 - 0.8 * f), towardLight(ctx), 0.2, 0.5, tw));
           b.leafPose(leaf, t, nrm);
         }
       });
@@ -295,7 +313,8 @@ export function spiderPlant(o: SpiderPlantOptions = {}): Species {
         const curl = towardDown(ctx, ang, side) * (0.35 + 1.75 * age) * Math.min(1.3, L / S) * range(r, 0.8, 1.2);
         const leaf = b.leaf(top, wrap(ang - dirOf(b, top, up)), L, range(r, 0.85, 1.2), Math.floor(r() * 4), 0.1 + 0.7 * (1 - age), age, 1, curl);
         const psi = fitAzimuth(psi0 + k * DIVERGENCE.golden + gauss(r, 0.15), Math.sin(Math.min(own, Math.PI / 2)) * L, b.z(top), 4);
-        const [t, nrm] = bladePose(stemPlane(ctx.ux, ctx.uy, psi), own, towardLight(ctx), 0.3, 0.6, gauss(r, 0.2));
+        const pl = stemPlane(ctx.ux, ctx.uy, psi), tw = gauss(r, 0.2);
+        const [t, nrm] = freePose(b, ctx, top, L, spec.aspect, (f) => bladePose(pl, own * (1 - 0.7 * f), towardLight(ctx), 0.3, 0.6, tw));
         b.leafPose(leaf, t, nrm);
       }
       // los estolones: suben, se arquean con el peso de la plantita y caen; se apoyan en
@@ -329,7 +348,8 @@ export function spiderPlant(o: SpiderPlantOptions = {}): Species {
           const leaf = b.leaf(at, wrap(ang - dirOf(b, at, up)), L, range(r, 0.9, 1.3), Math.floor(r() * 4), Math.min(1, birth + 0.05 * q), age * 0.6, 1, curl);
           // una rosetita en 3D: las hojitas dan la vuelta y miran hacia arriba
           const psi = fitAzimuth(p0 + q * DIVERGENCE.golden, Math.sin(Math.min(own, Math.PI / 2)) * L, b.z(at), 4);
-          const [t, nrm] = bladePose(stemPlane(ctx.ux, ctx.uy, psi), own, towardLight(ctx), 0.3, 0.6);
+          const pl = stemPlane(ctx.ux, ctx.uy, psi);
+          const [t, nrm] = freePose(b, ctx, at, L, spec.aspect, (f) => bladePose(pl, own * (1 - 0.7 * f), towardLight(ctx), 0.3, 0.6));
           b.leafPose(leaf, t, nrm);
         }
         const roots = 1 + Math.floor(r() * 3 * scale);
@@ -438,6 +458,7 @@ export function palm(o: PalmOptions = {}): Species {
           const pf = tiltedPlane(U3, psiF, ctx.ux, ctx.uy);
           const rach = stalk(b, ctx, top, {
             phi, sgn: side, len: Lr, radius: (u) => (spear ? 2.2 : 1.6) - 1.1 * u, tone: 2, birth: [birth0, Math.min(1, birth0 + 0.3)], up: topDir, plane: pf,
+            clear: Lr * (kentia ? 0.3 : 0.25) * 0.6,
           });
           const Lmax = Lr * (kentia ? 0.3 : 0.25);
           rach.forEach((node, k) => {
@@ -460,7 +481,8 @@ export function palm(o: PalmOptions = {}): Species {
               // areca: en V, a 50–70° del raquis, y caen un poco en las frondas viejas
               else { a = s * range(r, 0.85, 1.15) + td * 0.35 * age; a3 = range(r, 0.85, 1.15); rise = range(r, 0.35, 0.6) - 0.5 * age; }
               const leaf = b.leaf(node, a, L, range(r, 0.85, 1.1), tone, birth, age * 0.9, 1, td * range(r, 0.15, 0.45));
-              const [t, nrm] = keepFront(...pinnaPose(d3, pf, s, a3, rise), b.z(node), L);
+              // si cuelga dentro de algo, se cierra contra el raquis y se levanta
+              const [t, nrm] = freePose(b, ctx, node, L, spec.aspect, (f) => keepFront(...pinnaPose(d3, pf, s, a3 * (1 - 0.7 * f), rise + f * (1.1 - rise)), b.z(node), L));
               b.leafPose(leaf, t, nrm);
             }
           });
@@ -529,7 +551,7 @@ export function zamioculcas(o: ZamioculcasOptions = {}): Species {
         psi = fitAzimuth(psi, L * Math.sin(Math.min(1.2, theta + 0.3)) + H * 0.22, b.z(c.node), 4);
         const pl = stemPlane(ctx.ux, ctx.uy, psi);
         const rach = stalk(b, ctx, c.node, {
-          phi, sgn: Math.sign(theta) || 1, len: L, plane: pl,
+          phi, sgn: Math.sign(theta) || 1, len: L, plane: pl, clear: H * 0.22 * 0.6,
           // hinchado en la base, como una papa que asoma
           radius: (u) => (1.1 + 1.9 * Math.exp(-u / 0.1)) * (1 - 0.45 * u) + 0.3,
           // manchas transversales en la mitad de abajo
@@ -549,7 +571,8 @@ export function zamioculcas(o: ZamioculcasOptions = {}): Species {
             const a3 = young ? range(r, 0.15, 0.3) : range(r, 0.7, 1.0);
             const leaf = b.leaf(node, s * a3, Lf, range(r, 0.9, 1.1), Math.floor(r() * 4), birth, age * 0.9, 1, gauss(r, 0.08));
             // una pluma rígida: los folíolos en el plano de la hoja, algo levantados en V
-            const [t, nrm] = keepFront(...pinnaPose(d3, pl, s, a3, young ? 0.5 : range(r, 0.15, 0.4)), b.z(node), Lf);
+            const rise = young ? 0.5 : range(r, 0.15, 0.4);
+            const [t, nrm] = freePose(b, ctx, node, Lf, spec.aspect, (f) => keepFront(...pinnaPose(d3, pl, s, a3 * (1 - 0.7 * f), rise + f * (1.1 - rise)), b.z(node), Lf));
             b.leafPose(leaf, t, nrm);
           }
         }
@@ -557,7 +580,8 @@ export function zamioculcas(o: ZamioculcasOptions = {}): Species {
         if (rach.length === segs) {
           const tipNode = rach[segs - 1];
           const leaf = b.leaf(tipNode, gauss(r, 0.1), H * 0.18 * (0.7 + 0.3 * age), 1, 0, Math.min(1, birth0 + 0.35), age * 0.9);
-          const [t, nrm] = pinnaPose(dir3(b, tipNode, pl.U), pl, 1, Math.abs(gauss(r, 0.1)), 0.3);
+          const Lt = H * 0.18 * (0.7 + 0.3 * age), a0 = Math.abs(gauss(r, 0.1));
+          const [t, nrm] = freePose(b, ctx, tipNode, Lt, spec.aspect, (f) => pinnaPose(dir3(b, tipNode, pl.U), pl, 1, a0 * (1 - f), 0.3 + f));
           b.leafPose(leaf, t, nrm);
         }
       });
@@ -778,7 +802,8 @@ export function orchid(o: OrchidOptions = {}): Species {
         const L = S * range(r, 0.85, 1.08) * (0.7 + 0.3 * age);
         const leaf = b.leaf(at, wrap(ang - dirOf(b, at, up)), L, range(r, 0.95, 1.15), Math.floor(r() * 4), 0.05 + 0.5 * (1 - age), age, 1, towardDown(ctx, ang, side) * (0.12 + 0.3 * age));
         const psi = fitAzimuth((side > 0 ? 0 : Math.PI) + row + gauss(r, 0.12), L, b.z(at), 4);
-        const [t, nrm] = bladePose(stemPlane(ctx.ux, ctx.uy, psi), own, towardLight(ctx), 0.3, 0.6, gauss(r, 0.12));
+        const pl = stemPlane(ctx.ux, ctx.uy, psi), tw = gauss(r, 0.12);
+        const [t, nrm] = freePose(b, ctx, at, L, spec.aspect, (f) => bladePose(pl, own * (1 - 0.6 * f), towardLight(ctx), 0.3, 0.6, tw));
         b.leafPose(leaf, t, nrm);
       }
       // las varas: salen de la axila de una hoja baja, suben derechas y se arquean al final
