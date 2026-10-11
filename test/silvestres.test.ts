@@ -122,8 +122,8 @@ describe("lo que hace a cada especie", () => {
   it("trébol: al marchitarse solo las florecitas de abajo se doblan (y se ponen pardas)", () => {
     for (const f of Object.values(F.CLOVERS)) {
       const fates = f.whorls.map((w) => w.fate);
-      expect(fates[0]).toBe("wither");
-      expect(fates.slice(1).every((x) => x === "never")).toBe(true);
+      expect(fates[1]).toBe("wither");
+      expect(fates.filter((x) => x !== "never").length).toBe(1);
     }
   });
 

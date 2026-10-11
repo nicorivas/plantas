@@ -196,11 +196,11 @@ const CORNFLOWER_BLUE = two((c) => mix(c.blue, "#3b5fd0", 0.4), () => "#4063d4")
 export const CORNFLOWER: FlowerSpec = {
   name: "aciano", face: "stalk", open: 0.1, last: 0.55, wilt: 0.15, fate: "wither",
   whorls: [
-    { organ: "bract", count: 14, spiral: true, color: two((c) => mix(c.green, c.overlay1, 0.45), (c) => mix(c.green, c.overlay1, 0.4)), length: 0.38, radius: 0.18, height: -0.28, angle: [0.18, 0.32, 0.05], budLength: 1, fate: "never",
+    { organ: "bract", count: 14, spiral: true, color: two((c) => mix(c.green, c.overlay1, 0.45), (c) => mix(c.green, c.overlay1, 0.4)), length: 0.46, radius: 0.2, height: -0.4, angle: [0.15, 0.3, 0.05], budLength: 1, fate: "never",
       petal: { aspect: 0.62, widest: 0.6, claw: 0.7, tip: 0.2, teeth: 6, toothDepth: 0.05, cup: 0.9, curl: -0.1, thickness: 0.03, translucency: 0.25,
         pattern: { edge: two((c) => mix(c.crust, c.overlay0, 0.3), (c) => mix(c.text, c.crust, 0.2)), edgeWidth: 0.2 } } },
-    { organ: "petal", count: 9, spiral: true, color: CORNFLOWER_BLUE, length: 1, radius: 0.22, height: 0.12, angle: [0.12, 1.12, 0.45], jitter: 0.1, budLength: 0.35,
-      petal: { aspect: 0.62, widest: 0.86, claw: 0.12, tip: 0, teeth: 5, toothDepth: 0.16, cup: 1.4, curl: 0.25, reflex: 0.1, thickness: 0.014, finish: "powder", translucency: 0.7, pigment: 0.55,
+    { organ: "petal", count: 13, spiral: true, color: CORNFLOWER_BLUE, length: 1, radius: 0.2, height: 0.14, angle: [0.12, 1.0, 0.45], jitter: 0.16, budLength: 0.35,
+      petal: { aspect: 0.48, widest: 0.92, claw: 0.06, tip: 0, teeth: 5, toothDepth: 0.2, cup: 2.1, curl: 0.3, reflex: 0.15, thickness: 0.014, finish: "powder", translucency: 0.7, pigment: 0.55,
         pattern: { veins: 5, veinDark: 0.12 } } },
     // las flores del centro: tubitos oscuros con la antera clara
     { organ: "stamen", count: 16, spiral: true, color: two((c) => mix(c.mauve, c.base, 0.55), (c) => mix(c.mauve, c.text, 0.65)), length: 0.42, radius: 0.04, height: 0.14, angle: [0.08, 0.45, 0.2], jitter: 0.12, budLength: 0.6,
@@ -226,18 +226,22 @@ export const CORNFLOWERS: Record<string, FlowerSpec> = {
  * la referencia); las de arriba quedan.
  */
 function cloverHead(name: string, color: Hue, top: Hue, globe: number): FlowerSpec {
+  // cada florecita nace en la superficie de la bola (centro a 0,34, radio 0,28) y sale hacia afuera
   const floret = (count: number, a: number, len: number, c: Hue, fate: Whorl["fate"]): Whorl => ({
-    organ: "petal", count, spiral: true, color: c, length: len, radius: 0.1, height: 0.05, angle: [0.05, a, 0.9], jitter: 0.1, budLength: 0.5, fate,
-    petal: { aspect: 0.34, widest: 0.75, claw: 0.25, tip: 0.35, cup: 1.1, curl: -0.25, thickness: 0.03, finish: "powder", translucency: 0.55, pigment: 0.6, pattern: { claw: PARTS.sepal, clawTo: 0.18 } },
+    organ: "petal", count, spiral: true, color: c, length: len, radius: 0.28 * Math.sin(a), height: 0.34 + 0.28 * Math.cos(a), angle: [0.05, a, 0.9], jitter: 0.12, budLength: 0.5, fate,
+    petal: { aspect: 0.2, widest: 0.7, claw: 0.35, tip: 0.3, cup: 1.7, curl: -0.2, thickness: 0.035, finish: "powder", translucency: 0.55, pigment: 0.6, pattern: { claw: PARTS.sepal, clawTo: 0.22 } },
   });
   return {
     name, face: "up", open: 0.12, last: 0.7, wilt: 0.3, fate: "wither",
     whorls: [
-      floret(14, 1.95 * globe, 0.9, color, "wither"),
-      floret(14, 1.45 * globe, 0.95, color, "never"),
-      floret(12, 0.95, 1, color, "never"),
-      floret(8, 0.5, 0.9, top, "never"),
-      floret(4, 0.18, 0.7, top, "never"),
+      // el corazón de la cabezuela: una bola que llena entre las florecitas
+      { organ: "pistil", count: 1, color, length: 0.34 * Math.PI, radius: 0, height: 0.0, angle: [Math.PI / 2, Math.PI / 2], fuse: 1, budLength: 1, fate: "never",
+        petal: { aspect: 1, widest: 0.5, claw: 1, tip: 0, cup: 0, curl: -Math.PI, thickness: 0.05, translucency: 0.3, finish: "powder" } },
+      floret(16, 2.05 * globe, 0.62, color, "wither"),
+      floret(18, 1.55 * globe, 0.66, color, "never"),
+      floret(16, 1.05, 0.66, color, "never"),
+      floret(11, 0.6, 0.6, top, "never"),
+      floret(5, 0.2, 0.5, top, "never"),
     ],
   };
 }
