@@ -289,3 +289,115 @@ export const PEONIES: Record<string, FlowerSpec> = {
   coral: tint(PEONY, "peonía coral", two((c) => mix(c.peach, c.red, 0.35), (c) => mix(mix(c.peach, c.red, 0.4), c.base, 0.2))),
   single: PEONY_SINGLE,
 };
+
+/* ─── cosmos ────────────────────────────────────────────────────────────────── */
+
+/**
+ * Cosmos (C. bipinnatus): un capítulo abierto y plano de 8 lígulas anchas, obovadas, con la punta
+ * cortada en dientes finos, de papel (mucha luz a contraluz); el disco amarillo chico; dos filas de
+ * brácteas. Se marchita y suelta las lígulas.
+ */
+export const COSMOS: FlowerSpec = {
+  name: "cosmos", face: "stalk", open: 0.12, last: 0.45, wilt: 0.15, fate: "drop",
+  whorls: [
+    sepals(8, { organ: "bract", length: 0.3, radius: 0.16, height: -0.04, angle: [0.25, 1.7, 0.2], color: PARTS.sepal }),
+    { organ: "ligule", count: 8, length: 1, radius: 0.24, angle: [0.1, 1.5, 0.6], jitter: 0.08, budLength: 0.3, budCurl: 0.5,
+      color: two((c) => mix(mix(c.red, c.mauve, 0.25), c.base, 0.1), (c) => mix(mix(c.red, c.pink, 0.65), c.base, 0.3)),
+      petal: { aspect: 0.62, widest: 0.75, claw: 0.3, tip: 0, teeth: 5, toothDepth: 0.05, cup: 0.3, curl: 0.12, wave: 0.03, waves: 2, thickness: 0.01,
+        finish: "paper", translucency: 0.82, pigment: 0.55, pattern: { veins: 7, veinDark: 0.08 } } },
+    { organ: "disc", count: 1, color: PARTS.discYellow, back: PARTS.discBud, length: 0.27, radius: 0, height: 0.08, angle: [1.4, 1.48], fuse: 1, budLength: 1,
+      petal: { aspect: 1, claw: 1, widest: 0.5, tip: 0, cup: 0, curl: 0.9, thickness: 0.06, translucency: 0.15, finish: "powder" } },
+  ],
+};
+
+/** Cosmos sulphureus: más chico, naranja, semidoble (dos vueltas de lígulas). */
+export const COSMOS_ORANGE: FlowerSpec = {
+  ...COSMOS, name: "cosmos naranja",
+  whorls: [
+    COSMOS.whorls[0],
+    { ...COSMOS.whorls[1], count: 13, spiral: true, rows: 2, color: two((c) => mix(c.peach, c.base, 0.05), (c) => mix(c.peach, c.yellow, 0.25)),
+      petal: { ...COSMOS.whorls[1].petal, aspect: 0.7, cup: 0.5 } },
+    COSMOS.whorls[2],
+  ],
+};
+
+export const COSMOSES: Record<string, FlowerSpec> = {
+  pink: COSMOS,
+  magenta: tint(COSMOS, "cosmos magenta", two((c) => mix(mix(c.red, c.mauve, 0.3), "#8c1c52", 0.3), (c) => mix(c.red, c.mauve, 0.2))),
+  white: tint(COSMOS, "cosmos blanco", PARTS.white),
+  // 'Picotee': blanco con el borde y unas rayas carmín
+  picotee: tint(COSMOS, "cosmos picotee", PARTS.white, { edge: two(deepRed(0.2), (c) => mix(c.red, c.mauve, 0.2)), edgeWidth: 0.12, veins: 5, veinDark: 0, veinColor: two((c) => mix(c.red, c.pink, 0.5), (c) => mix(c.red, c.pink, 0.5)) }),
+  orange: COSMOS_ORANGE,
+};
+
+/* ─── crisantemo ────────────────────────────────────────────────────────────── */
+
+/**
+ * Crisantemo decorativo (C. × morifolium 'Rose Delano'): ~120 lígulas angostas en seis vueltas, las
+ * de afuera echadas atrás y las de adentro curvadas hacia el centro, que lo tapan (el disco casi no
+ * se ve). Abre de afuera hacia adentro y dura mucho.
+ */
+export const MUM: FlowerSpec = {
+  name: "crisantemo", face: "stalk", open: 0.16, last: 0.8, wilt: 0.2, fate: "wither",
+  whorls: [
+    sepals(10, { organ: "bract", length: 0.25, radius: 0.12, height: -0.04, angle: [0.25, 1.8, 0.2], color: PARTS.sepal, spiral: true }),
+    { organ: "ligule", count: 120, spiral: true, rows: 6, length: 1, radius: 0.12, angle: [0.06, 1.8, 0.4], jitter: 0.08, budLength: 0.35, budCurl: 0.5,
+      color: two((c) => mix(c.yellow, c.peach, 0.3), (c) => mix(c.yellow, "#f2b705", 0.3)),
+      petal: { aspect: 0.27, widest: 0.6, claw: 0.5, tip: 0.3, cup: 0.9, curl: 0.25, thickness: 0.014, finish: "satin", translucency: 0.6, pigment: 0.6 } },
+    hiddenCenter(0.1),
+  ],
+};
+
+/** Crisantemo sencillo (coreano): una vuelta de lígulas y el disco amarillo a la vista, como una margarita grande. */
+export const MUM_SINGLE: FlowerSpec = {
+  ...MUM, name: "crisantemo sencillo",
+  whorls: [
+    MUM.whorls[0],
+    { organ: "ligule", count: 21, spiral: true, length: 1, radius: 0.3, angle: [0.08, 1.5, 0.6], jitter: 0.07, budLength: 0.3,
+      color: two((c) => mix(c.pink, c.mauve, 0.3), (c) => mix(c.pink, c.mauve, 0.3)),
+      petal: { aspect: 0.3, widest: 0.6, claw: 0.5, tip: 0.2, cup: 0.25, curl: 0.12, thickness: 0.012, finish: "satin", translucency: 0.7, pigment: 0.6 } },
+    { organ: "disc", count: 1, color: PARTS.discYellow, back: PARTS.discBud, length: 0.34, radius: 0, height: 0.08, angle: [1.45, 1.5], fuse: 1, budLength: 1,
+      petal: { aspect: 1, claw: 1, widest: 0.5, tip: 0, cup: 0, curl: 0.7, thickness: 0.05, translucency: 0.15, finish: "powder" } },
+  ],
+};
+
+export const MUMS: Record<string, FlowerSpec> = {
+  yellow: MUM,
+  white: tint(MUM, "crisantemo blanco", PARTS.white),
+  bronze: tint(MUM, "crisantemo bronce", two((c) => mix(mix(c.peach, c.red, 0.25), c.base, 0.2), (c) => mix(mix(c.peach, c.red, 0.3), c.text, 0.3))),
+  purple: tint(MUM, "crisantemo morado", two((c) => mix(mix(c.red, c.mauve, 0.5), c.base, 0.2), (c) => mix(mix(c.red, c.mauve, 0.6), c.text, 0.25))),
+  // 'Rose Delano': rosado con el centro jaspeado
+  pink: tint(MUM, "crisantemo rosado", two((c) => mix(c.pink, c.red, 0.25), (c) => mix(c.pink, c.red, 0.2)), { claw: two((c) => mix(c.red, c.base, 0.45), (c) => mix(c.red, c.text, 0.4)), clawTo: 0.25 }),
+  single: MUM_SINGLE,
+};
+
+/* ─── clavel ────────────────────────────────────────────────────────────────── */
+
+const CARNATION_PINK = two((c) => mix(mix(c.red, c.pink, 0.55), c.base, 0.05), (c) => mix(mix(c.red, c.pink, 0.75), c.base, 0.2));
+
+/**
+ * Clavel (Dianthus caryophyllus): un cáliz largo en tubo, gris verde, de 5 sépalos soldados, y saliendo
+ * de su boca unos 40 pétalos en abanico, de uña larga y borde aserrado en flecos, ondulados, en cuatro
+ * vueltas: una pompa con el centro alto. Se enrolla y se seca pegado.
+ */
+export const CARNATION: FlowerSpec = {
+  name: "clavel", face: "stalk", open: 0.14, last: 0.9, wilt: 0.2, fate: "curl",
+  whorls: [
+    sepals(5, { length: 0.8, radius: 0.16, angle: [0.03, 0.08, 0.05], fuse: 0.82, budLength: 1, color: pair("#88a395", "#6f8f7a"),
+      petal: { aspect: 0.5, widest: 0.5, claw: 1, tip: 0.8, cup: 0, curl: 0.05, thickness: 0.025, translucency: 0.3, finish: "wax", pigment: 0.5 } }),
+    { organ: "petal", count: 40, spiral: true, rows: 4, length: 1, radius: 0.1, height: 0.62, angle: [0.05, 1.35, 0.4], jitter: 0.1, budLength: 0.35, budCurl: 0.3,
+      color: CARNATION_PINK,
+      petal: { aspect: 0.82, widest: 0.82, claw: 0.12, tip: 0, teeth: 11, toothDepth: 0.07, cup: 0.6, curl: 0.2, wave: 0.07, waves: 3, thickness: 0.012, finish: "velvet", translucency: 0.6, pigment: 0.7 } },
+  ],
+};
+
+export const CARNATIONS: Record<string, FlowerSpec> = {
+  pink: CARNATION,
+  red: tint(CARNATION, "clavel rojo", two(deepRed(0.35), (c) => mix(c.red, c.text, 0.15))),
+  white: tint(CARNATION, "clavel blanco", PARTS.white),
+  // picotee: blanco con el borde aserrado de otro color
+  picotee: tint(CARNATION, "clavel picotee", PARTS.white, { edge: two(deepRed(0.15), (c) => mix(c.red, c.pink, 0.3)), edgeWidth: 0.12 }),
+  yellow: tint(CARNATION, "clavel amarillo", two((c) => mix(c.yellow, c.peach, 0.35), (c) => mix(c.yellow, "#f0c020", 0.45))),
+  // jaspeado: rayas rojas sobre blanco
+  striped: tint(CARNATION, "clavel jaspeado", PARTS.white, { veins: 6, veinDark: 0, veinColor: two(deepRed(0.2), (c) => mix(c.red, c.pink, 0.2)) }),
+};

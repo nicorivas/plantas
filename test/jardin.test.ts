@@ -10,7 +10,7 @@ import * as F from "../src/flowers/garden";
 import { latte } from "../src/render/palette";
 import { CARDS, GROUND, SCENE, context, growIn } from "./helpers";
 
-const SPECIES: Record<string, G.GardenFlower> = { tulip: G.tulip, rose: G.rose, sunflower: G.sunflower, dahlia: G.dahlia, peony: G.peony };
+const SPECIES: Record<string, G.GardenFlower> = { tulip: G.tulip, rose: G.rose, sunflower: G.sunflower, dahlia: G.dahlia, peony: G.peony, cosmos: G.cosmos, chrysanthemum: G.chrysanthemum, carnation: G.carnation };
 
 /** Las piezas de la corola (pétalos, tépalos, lígulas) de un genoma. */
 const corolla = (f: FlowerSpec) => f.whorls.filter((w) => w.organ === "petal" || w.organ === "tepal" || w.organ === "ligule");

@@ -10,7 +10,7 @@
  */
 
 import { mix } from "../core/color";
-import { DAHLIAS, PEONIES, ROSES, SUNFLOWERS, TULIPS } from "../flowers/garden";
+import { CARNATIONS, COSMOSES, DAHLIAS, MUMS, PEONIES, ROSES, SUNFLOWERS, TULIPS } from "../flowers/garden";
 import type { FlowerSpec } from "../flowers/spec";
 import { LEAVES } from "../leaves/spec";
 import type { InflorescenceSpec } from "../flowers/inflorescence";
@@ -139,4 +139,36 @@ export const peony = gardenSpecies({
     leaf: { ...LEAVES.lanceolate, name: "peonía", aspect: 0.32, defects: 0.1 }, basal: 0, leafSize: 26, stemLeaves: 5, stemLeafSize: 1,
   },
   per: { single: { load: 0.8, sag: 0.4, size: 14 } },
+});
+
+/** Cosmos: varas finas y altas, ramificadas, con hojas plumosas (partidas en lacinias) y capítulos sueltos en la punta de pedicelos largos. */
+export const cosmos = gardenSpecies({
+  flower: COSMOSES,
+  base: {
+    stems: [4, 6], height: 135, size: 11, lean: 0.3, sag: 0.45, lift: 0.6, thickness: 1.2, clump: 30,
+    leaf: { ...LEAVES.pinna, name: "cosmos", aspect: 0.55, margin: { type: "lobed", count: 7, depth: 0.93 }, defects: 0 }, basal: 0, leafSize: 22, stemLeaves: 4, stemLeafSize: 1,
+    inflorescence: { kind: "corymb", count: [2, 3], length: 26, pedicel: [22, 12], angle: [0.55, 0.25], order: "out", span: 0.25 },
+  },
+  per: { orange: { height: 100, size: 8 } },
+});
+
+/** Crisantemo: una mata de varas firmes con hojas lobuladas y un ramillete de capítulos en cada una. */
+export const chrysanthemum = gardenSpecies({
+  flower: MUMS,
+  base: {
+    stems: [7, 10], height: 62, size: 9, lean: 0.45, sag: 0.3, lift: 0.55, thickness: 1.6, clump: 40,
+    leaf: { ...LEAVES.oak, name: "crisantemo", aspect: 0.6, defects: 0.1 }, basal: 0, leafSize: 20, stemLeaves: 6, stemLeafSize: 1,
+    inflorescence: { kind: "corymb", count: [2, 3], length: 14, pedicel: [12, 6], angle: [0.6, 0.3], order: "out", span: 0.2 },
+  },
+  per: { single: { size: 9 } },
+});
+
+/** Clavel: varas rígidas con nudos y hojas angostas, opuestas y glaucas; una flor por vara, sobre su cáliz. */
+export const carnation = gardenSpecies({
+  flower: CARNATIONS,
+  base: {
+    stems: [3, 5], height: 85, size: 8, lean: 0.2, sag: 0.25, lift: 0.7, thickness: 1.4, clump: 24,
+    leaf: { ...LEAVES.willow, name: "clavel", aspect: 0.1, margin: { type: "entire", count: 0, depth: 0 }, curl: 0.6, defects: 0 }, basal: 8, basalLean: [0.6, 1.1], leafSize: 20, stemLeaves: 4, stemLeafSize: 0.8,
+  },
+  leaves: glaucous(0.55),
 });
