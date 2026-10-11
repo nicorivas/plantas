@@ -326,9 +326,13 @@ export const alocasia = (o: Preset = {}) =>
 export const calathea = (o: Preset = {}) =>
   rosette({ leaf: "calathea", phyllotaxis: "distichous", count: 16, height: 125, size: 70, youngSize: 0.7, spread: 0.6, droop: 0.12, hang: 0.75, arch: 0.35, petioleWidth: 1.4, ...o });
 
-/** Banano: un pseudotallo y hojas enormes que se arquean y se rasgan. */
+/**
+ * Banano: un pseudotallo y hojas enormes que se arquean y se rasgan. En 3D las láminas se giran
+ * de lleno hacia quien mira (`face` 1) y se arquean menos: con el arco de 2D y el giro de omisión
+ * colgaban junto al tallo como banderas, y las que quedaban horizontales se veían de canto.
+ */
 export const banana = (o: Preset = {}) =>
-  rosette({ leaf: "banana", count: 7, stem: 230, stemWidth: 14, greenStem: true, height: 60, size: 180, spread: 0.85, droop: 0.9, hang: 0.1, arch: 1.1, petioleWidth: 3, ...o });
+  rosette({ leaf: "banana", count: 7, stem: 230, stemWidth: 14, greenStem: true, height: 60, size: 180, spread: 0.85, droop: 0.9, hang: 0.1, arch: 0.7, face: 1, petioleWidth: 3, ...o });
 
 /** Pilea: monedas sobre pecíolos finos que salen en todas direcciones. */
 export const pilea = (o: Preset = {}) =>
