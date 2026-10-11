@@ -28,3 +28,16 @@ Cada agente agrega aquí su carpeta con su plan, su informe o su revisión.
 - `b3-guias-revision/`: la revisión de la pista 3 con ojos nuevos: `revision.md` (las guías que
   seguían peladas, la lámina de las hojas que caen dentro de las tarjetas, lo que cae por el hueco
   dibujado encima en 2D, las hojas detrás de la pared; qué se arregló y qué queda) y `capturas/`.
+- `b1-arboles/` y `b1-arboles-revision/`: árboles y coníferas con racimos de hojas (tanda B,
+  pista 1): `plan.md`, `informe.md`, `revision.md`, `capturas/` y `medir/` (cobertura de copas,
+  anillos de los tubos contra los sólidos).
+- `b2-hojas/` y `b2-hojas-revision/`: rosetas, follaje y el grosor de las hojas (tanda B, pista 2):
+  `plan.md`, `informe.md`, `revision.md`, `capturas/` y `medir/` (lo que tapa el lienzo, quién
+  penetra).
+- `b4-volumenes/` y `b4-volumenes-revision/`: maceteros, cactus y suculentas en 3D (tanda B,
+  pista 4): `plan.md`, `informe.md`, `revision.md`, `capturas/` y `medir/` (lo dibujado delante del
+  contenido, las hojas carnosas contra los sólidos).
+- `fusion/`: las cuatro pistas de la tanda B en `main`: `fusion.md` (el orden, los conflictos y
+  cómo se resolvieron, el arreglo de las hojas que caen entre letras, las medidas de todas las
+  páginas y lo que queda para la integración), `capturas/` (hojas de contacto de `main` en mocha y
+  latte) y `medir/` (`medir.sh` por página, `quien.js` y `caen.js` para encontrar qué penetra).

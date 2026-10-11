@@ -4,7 +4,9 @@
 
 import { describe, expect, it } from "vitest";
 import { type Box, penetration3 } from "../src/core/geom";
+import type { Solid } from "../src/dom";
 import { rng } from "../src/core/rng";
+import type { LeafGeom } from "../src/leaves/build";
 import { DEFAULT_FALL, FallingLeaves, LeafModel } from "../src/physics/leaves";
 import { Wind } from "../src/physics/wind";
 import { dressLeaves } from "../src/plant";
@@ -39,6 +41,35 @@ describe("la lámina de las hojas que caen", () => {
       }
     }
     expect(centre).toBe(0);
+    expect(blade).toBeLessThan(0.6);
+  });
+
+  it("entre letras: la punta que pasa de un largo y la hoja que se suelta por el canto (fusión)", () => {
+    // una fila de letras con 6 px entre una y otra, como el título de la demo. Las sondas de un
+    // genoma llegan a ~1,1 largos desde el centro (con la poda de 1 largo, la punta entraba), y una
+    // lámina más ancha que el hueco entre dos letras pasaba de una a otra sin salir nunca
+    const T = tracked({ x: 200, y: 300, w: 324, h: 41 });
+    T.letters = true;
+    T.glyphs = new Float32Array(40);
+    const S: Solid[] = [];
+    for (let k = 0; k < 10; k++) {
+      T.glyphs.set([k * 33, 0, 27, 41], k * 4);
+      S.push({ x: 200 + k * 33, y: 300, w: 27, h: 41, ref: T, glyph: k });
+    }
+    const geom = { probes: new Float32Array([1.3, 0, 0, 0, 0.55, 0.4, 0.55, -0.4]) } as unknown as LeafGeom;
+    const F = new FallingLeaves({ ...DEFAULT_FALL }, rng(5));
+    const r = rng(6);
+    for (let k = 0; k < 150; k++) F.spawn(190 + r() * 340, 150 + r() * 130, 0, 0, r() * 6.28, 9 + r() * 5, geom, "#888888", 1, 0, 10 + r() * 200);
+    const wind = new Wind(3, { strength: 1 });
+    let blade = 0;
+    for (let s = 0; s < 600; s++) {
+      wind.advance(DT);
+      F.step(DT, wind, S, [], 900, still);
+      for (let i = 0; i < F.count; i++) {
+        if (F.isDead(i) || F.isResting(i)) continue;
+        F.probes(i, (x, y, z) => { for (const b of S) blade = Math.max(blade, penetration3(x, y, z, b, 0)); });
+      }
+    }
     expect(blade).toBeLessThan(0.6);
   });
 

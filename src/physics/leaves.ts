@@ -679,7 +679,13 @@ export class FallingLeaves {
             if (k >= 0 && PUSHED3.axis === 1 && PUSHED3.sign < 0) { this.land(i, solids[k]); continue; }
             this.lx[i] = this.x[i] - ref.x; this.ly[i] = this.y[i] - ref.y;
           }
-          if (this.lx[i] < sx - 1 || this.lx[i] > sx + sw + 1) { this.release(i); this.vx[i] = t[0] * 20; continue; }
+          if (this.lx[i] < sx - 1 || this.lx[i] > sx + sw + 1) {
+            // se suelta por el canto de la letra: echada, su lámina puede quedar metida en esa letra
+            // o en la de al lado (entre dos letras hay pocos px), y este cuadro no pasa por clearBlade
+            this.release(i); this.vx[i] = t[0] * 20;
+            this.clearBlade(i, rad, solids);
+            continue;
+          }
         } else if (this.floor[i] && floorY !== null) {
           this.y[i] = floorY - rad;
         }
@@ -824,27 +830,47 @@ export class FallingLeaves {
    */
   private clearBlade(i: number, rad: number, solids: readonly Solid[]) {
     const P = BLADE, x0 = this.x[i], y0 = this.y[i], z0 = this.z[i], L = this.len[i];
-    // lejos de todo (y de la pared), la lámina tampoco toca nada: casi todas las que caen
-    if (z0 > L && !near(x0, y0, L, solids, NO_CIRCLES)) return;
+    // lejos de todo (y de la pared), la lámina tampoco toca nada: casi todas las que caen. El
+    // alcance de las sondas desde el centro llega a ~1,1 largos (la punta del genoma pasa de 1
+    // con el pecíolo): con un radio de 1 largo, la punta entraba en una letra sin que se viera
+    const R = 1.5 * L + 1;
+    if (z0 > R && !near(x0, y0, R, solids, NO_CIRCLES)) return;
     this.nb = 0;
     this.probes(i, this.collect);
-    for (let q = 0; q < this.nb; q += 3) {
-      // la sonda, ya corrida por lo que movieron las anteriores
-      const px = P[q] + this.x[i] - x0, py = P[q + 1] + this.y[i] - y0, pz = P[q + 2] + this.z[i] - z0;
-      if (!pushOut3(px, py, pz, 0.5, solids, NO_CIRCLES, 0)) continue;
-      const k = PUSHED3.k;
-      this.x[i] += PUSHED3.x - px; this.y[i] += PUSHED3.y - py; this.z[i] += PUSHED3.z - pz;
-      if (k < 0) continue;
-      if (PUSHED3.axis === 1 && PUSHED3.sign < 0 && this.vy[i] >= 0) {
-        // apoyada por la punta: se echa sobre la cara de arriba, con el centro donde lo pone el centro
-        this.y[i] = solids[k].y - rad;
-        this.land(i, solids[k]);
-        return;
+    // hasta tres pasadas: sacar una sonda de una letra puede meter otra en la de al lado
+    let stuck = -1;
+    for (let pass = 0; pass < 3; pass++) {
+      let moved = false;
+      stuck = -1;
+      for (let q = 0; q < this.nb; q += 3) {
+        // la sonda, ya corrida por lo que movieron las anteriores
+        const px = P[q] + this.x[i] - x0, py = P[q + 1] + this.y[i] - y0, pz = P[q + 2] + this.z[i] - z0;
+        if (!pushOut3(px, py, pz, 0.5, solids, NO_CIRCLES, 0)) continue;
+        moved = true;
+        const k = PUSHED3.k;
+        this.x[i] += PUSHED3.x - px; this.y[i] += PUSHED3.y - py; this.z[i] += PUSHED3.z - pz;
+        if (k < 0) continue;
+        stuck = k;
+        if (PUSHED3.axis === 1 && PUSHED3.sign < 0 && this.vy[i] >= 0) {
+          // apoyada por la punta: se echa sobre la cara de arriba, con el centro donde lo pone el centro
+          this.y[i] = solids[k].y - rad;
+          this.land(i, solids[k]);
+          return;
+        }
+        if (PUSHED3.axis === 0) this.vx[i] = PUSHED3.sign * Math.abs(this.vx[i]) * 0.3;
+        else if (PUSHED3.axis === 1) this.vy[i] = Math.abs(this.vy[i]) * 0.2;
+        else this.vz[i] = PUSHED3.sign * Math.abs(this.vz[i]) * 0.3;
       }
-      if (PUSHED3.axis === 0) this.vx[i] = PUSHED3.sign * Math.abs(this.vx[i]) * 0.3;
-      else if (PUSHED3.axis === 1) this.vy[i] = Math.abs(this.vy[i]) * 0.2;
-      else this.vz[i] = PUSHED3.sign * Math.abs(this.vz[i]) * 0.3;
+      if (!moved) return;
     }
+    // sin salida: la lámina es más ancha que el hueco entre dos letras y cada empujón la mete en
+    // la de al lado. Se apoya arriba de la última que la empujó, como al caer sobre ella
+    // (en el hueco de una tarjeta que flota no: subirla a su cara de arriba sería un salto)
+    if (stuck < 0 || (solids[stuck].back ?? 0) > 0) return;
+    const s = solids[stuck];
+    this.x[i] = Math.min(Math.max(this.x[i], s.x + 1), s.x + s.w - 1);
+    this.y[i] = s.y - rad;
+    this.land(i, s);
   }
 
   /** La proyección de la hoja i en la página, para el dibujo 2D. */
