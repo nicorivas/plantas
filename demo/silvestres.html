@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="es" class="mocha">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>plantas · silvestres</title>
+  <link rel="stylesheet" href="./style.css" />
+  <style>
+    .fila { display: grid; grid-template-columns: repeat(var(--n, 4), 1fr); padding: 0 24px; }
+    .fila > div { position: relative; display: flex; align-items: flex-end; }
+    .suelo { width: 100%; height: 18px; border-top: 1px solid var(--linea); background: var(--tarjeta); }
+    .repisa { position: absolute; left: 22%; right: 22%; top: 34px; height: 72px; border: 1px solid var(--linea); background: var(--tarjeta); border-radius: 4px; }
+    .nombre { position: absolute; left: 8px; bottom: 22px; font: 11px ui-monospace, monospace; color: var(--tenue); }
+    .titulo { position: fixed; top: 10px; left: 16px; font: 12px ui-monospace, monospace; color: var(--tenue); }
+    #cerca { padding-top: 34px; }
+  </style>
+</head>
+<body>
+  <div class="titulo" id="titulo"></div>
+  <div class="fila" id="cerca"></div>
+  <div class="fila" id="macizo"></div>
+  <script type="module" src="./silvestres.ts"></script>
+</body>
+</html>

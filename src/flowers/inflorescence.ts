@@ -43,10 +43,17 @@ export interface InflorescenceSpec {
   sterileTip?: number;
   /** Ramas de una panícula. */
   branches?: number;
+  /** En una panícula, la punta de cada rama sin flores, en fracción del largo de la rama (el chagual: 0,4–0,5). */
+  branchTip?: number;
   /** Medio ángulo del casquete de una umbela, en radianes (por omisión 1,1: una media bola abierta). */
   cap?: number;
   /** El eje florido se endereza hacia arriba: 0 sigue derecho, 1 termina vertical (la espiga que se levanta). */
   rise?: number;
+  /**
+   * El ápice apretado (racimo, espiga): las flores se juntan hacia la punta, donde los entrenudos
+   * todavía no se alargan (la dedalera, el lupino). 1 parejo; 1,5–2 los botones de arriba juntos.
+   */
+  crowd?: number;
 }
 
 export interface BloomTarget {
@@ -236,9 +243,15 @@ export function growInflorescence(
       const nb = panicle ? Math.max(2, I.branches ?? 5) : n;
       for (let k = 0; k < nb; k++) {
         const u = nb === 1 ? 0 : k / (nb - 1);
-        const at = Math.min(rachis.length - 1, Math.floor(u * (1 - tipFree) * (rachis.length - 0.001)));
+        // con `crowd` la posición en el eje se aprieta hacia la punta (la derivada se anula arriba)
+        const pu = I.crowd && I.crowd !== 1 ? 1 - Math.pow(1 - u, I.crowd) : u;
+        const at = Math.min(rachis.length - 1, Math.floor(pu * (1 - tipFree) * (rachis.length - 0.001)));
         const h = dirs[at];
         let az = k * div;
+        // corimbo: las dos primeras a uno y otro lado de quien mira, no una hacia la cámara y otra
+        // detrás (con 2 o 3 cabezas y la cámara de frente se tapaban: un cosmos salía como un ramo
+        // apretado), y ninguna de las de abajo hacia la pared, donde la cabeza no cabe
+        if (corymb) az += frontAzimuth(h, U) - div / 2;
         if (sec > 0) {
           // todas hacia el lado que mira a quien mira: el desvío de cada una se achica
           const f = frontAzimuth(h, U), dd = ((((az - f) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;
@@ -263,6 +276,12 @@ export function growInflorescence(
             const fn = segment(b, cx, nn, fd, Math.max(1.5, lerp2(I.pedicel, u, 3) * 0.5), 0.25, tone, t.birth);
             put(fn, fd, orderOf(I.order, (u + v / nb) / (1 + 1 / nb), r), k * 31 + q);
             bd = norm([bd[0] + (U[0] - bd[0]) * 0.15, bd[1] + (U[1] - bd[1]) * 0.15, bd[2] + (U[2] - bd[2]) * 0.15]);
+          }
+          // la punta de la rama sin flores (el chagual: la percha de los pájaros)
+          for (let q = 0, tipLen = I.branchTip ? (Lb * I.branchTip) / (1 - I.branchTip) : 0; tipLen > 1 && q < 3 && bn >= 0; q++) {
+            const nn = segment(b, cx, bn, bd, tipLen / 3, Math.max(0.2, stemRadius * 0.2), tone, t.birth);
+            if (nn < 0) break;
+            bn = nn;
           }
           continue;
         }
