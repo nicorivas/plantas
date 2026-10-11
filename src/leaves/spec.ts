@@ -10,6 +10,7 @@
 
 import type { LeafTone } from "../render/palette";
 import type { Fleshy } from "./fleshy";
+import type { LeafLook3D } from "../render3d/leaves3d";
 
 /** Un tono de hoja con nombre: lo resuelve la paleta (`leafTone` en `render/palette.ts`). */
 export type { LeafTone };
@@ -133,6 +134,11 @@ export interface LeafSpec {
   tone?: { dh?: number; ds?: number; dl?: number; pick?: number };
   /** t5: hoja carnosa, con grosor (suculentas; `leaves/fleshy.ts`). */
   fleshy?: Fleshy;
+  /**
+   * Cómo es en el espacio, lo que el atlas plano no dice (render3d/leaves3d.ts): doblez por el
+   * nervio, curva, translucidez, brillo, terciopelo y cera. Lo que falte se deduce del genoma.
+   */
+  look3D?: Partial<LeafLook3D>;
 }
 
 const P = {

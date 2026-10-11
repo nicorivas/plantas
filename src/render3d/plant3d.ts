@@ -15,22 +15,29 @@ import { crownShell } from "../skeleton";
 import type { FallingLeaves } from "../physics/leaves";
 import { type AtlasCell, paintAtlas, pickVariants } from "./atlas";
 import { linearRGB } from "./light";
-import { type LeafInstances, type LeafLook3D, buildLeafInstances, leafLook3D, updateLeafInstances } from "./leaves3d";
-import { type BranchUniforms, type LeafUniforms, branchMaterials, branchUniforms, leafMaterials, leafUniforms } from "./materials";
+import { type LeafInstances, type LeafLook3D, buildLeafInstances, leafLayers, leafLook3D, updateLeafInstances } from "./leaves3d";
+import { type BranchUniforms, type LeafUniforms, applyLeafLook, branchMaterials, branchUniforms, leafMaterials, leafUniforms } from "./materials";
 import { POSE_W, packPose, poseRows } from "./pose";
 import type { BuildContext3D, Frame3D, Part3D } from "./registry";
 import { buildBlades } from "./grass3d";
 import { type TubeData, buildTubes } from "./tubes";
 import { clusterMesh } from "./clusters";
 
-/** Un cuadro subdividido para las hojas: `sx` × `sy` tramos, en [0, 1]². */
-export function leafGrid(sx: number, sy: number) {
+/**
+ * Un cuadro subdividido para las hojas: `sx` × `sy` tramos, en [0, 1]², repetido en `layers`
+ * capas (z de 1, el haz, a −1, el envés) para dar grosor a la lámina (materials.ts).
+ */
+export function leafGrid(sx: number, sy: number, layers = 1) {
   const g = new InstancedBufferGeometry();
   const pos: number[] = [], uv: number[] = [], idx: number[] = [];
-  for (let j = 0; j <= sy; j++) for (let i = 0; i <= sx; i++) { pos.push(i / sx, j / sy, 0); uv.push(i / sx, j / sy); }
-  for (let j = 0; j < sy; j++) for (let i = 0; i < sx; i++) {
-    const a = j * (sx + 1) + i, b = a + 1, c = a + sx + 1, d = c + 1;
-    idx.push(a, b, c, b, d, c);
+  const per = (sx + 1) * (sy + 1);
+  for (let l = 0; l < layers; l++) {
+    const z = layers === 1 ? 1 : 1 - (2 * l) / (layers - 1);
+    for (let j = 0; j <= sy; j++) for (let i = 0; i <= sx; i++) { pos.push(i / sx, j / sy, z); uv.push(i / sx, j / sy); }
+    for (let j = 0; j < sy; j++) for (let i = 0; i < sx; i++) {
+      const a = l * per + j * (sx + 1) + i, b = a + 1, c = a + sx + 1, d = c + 1;
+      idx.push(a, b, c, b, d, c);
+    }
   }
   g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3));
   g.setAttribute("uv", new BufferAttribute(new Float32Array(uv), 2));
@@ -117,11 +124,15 @@ export class PlantMesh implements Part3D {
       this.atlas = tex;
       const look = { ...leafLook3D(v.look.leaf, !!sk.crown, meanL), ...(ctx.look3D?.(v) ?? {}) };
       this.look = look;
+      let maxL = 0;
+      for (let i = 0; i < S.count; i++) maxL = Math.max(maxL, S.length[i]);
+      const layers = leafLayers(look, maxL, ctx.dpr);
+      applyLeafLook(this.lu, look, layers);
       const I = buildLeafInstances(v, { variants, cells: A.cells, look, toSun: ctx.toSun, seed: hashSeed(sk.count, 0x3d) });
       this.inst = I;
       for (let i = 0; i < S.count; i++) if (v.leaves.geoms[i]) ctx.own(v.leaves.geoms[i], this, variants.of[i]);
       const big = meanL > 40;
-      const g = leafGrid(big ? 6 : 4, big ? 3 : 2);
+      const g = leafGrid(big ? 6 : 4, big ? 3 : 2, layers);
       const at = (name: string, arr: Float32Array, size: number, dynamic: boolean) => {
         const a = new InstancedBufferAttribute(arr, size);
         if (dynamic) a.setUsage(35048); // DYNAMIC_DRAW
@@ -145,7 +156,7 @@ export class PlantMesh implements Part3D {
       // las que caen: la misma forma y el mismo material, con todos sus datos por cuadro
       const cap = Math.min(256, Math.max(32, S.count));
       this.fallenCap = cap;
-      const fg = leafGrid(4, 2);
+      const fg = leafGrid(4, 2, layers);
       for (const [name, size] of [["aBase", 4], ["aTip", 3], ["aNorm", 3], ["aBox", 4], ["aShape", 4], ["aCellF", 4], ["aCellB", 4], ["aTint", 3], ["aMisc", 4]] as const) {
         const a = new InstancedBufferAttribute(new Float32Array(cap * size), size);
         a.setUsage(35048);

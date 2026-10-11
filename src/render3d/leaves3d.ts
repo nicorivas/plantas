@@ -9,6 +9,7 @@
  */
 
 import { rng } from "../core/rng";
+import { GENOME_LOOK3D } from "../leaves/look3d";
 import type { LeafSpec } from "../leaves/spec";
 import type { PlantView } from "../plant";
 import { type Crown, crownShell } from "../skeleton";
@@ -25,6 +26,42 @@ export interface LeafLook3D {
   translucency: number;
   /** Cuánto se mezcla su normal con la de la copa (0 cada hoja se lee sola, 0,7 una masa). */
   round: number;
+  /** Brillo del haz, de 0 (mate) a 1 (el gomero, la Zamioculca): un reflejo del sol hoja por hoja. */
+  gloss?: number;
+  /** Terciopelo, de 0 a 1 (anthurium clarinervium, alocasia Frydek): mate de frente, borde claro de canto. */
+  sheen?: number;
+  /** Cera, de 0 a 1: el envés (y algo el haz) agrisado y azulado (Strelitzia, eucalipto). */
+  wax?: number;
+  /**
+   * Grosor de la lámina en el nervio, en fracción de su largo (con tope de `LEAF_THICK_MAX` px):
+   * de canto, la hoja es una banda con cuerpo y no una línea. 0, papel (lo de los árboles, cuyas
+   * hojas son de 2 a 20 px). Se afina hacia el borde y la punta.
+   */
+  thickness?: number;
+  /**
+   * La sección curvada a lo ancho, además del doblez: positiva, en taza (los bordes suben hacia
+   * el haz); negativa, en lomo (los bordes caen). Es lo que se gira la lámina en el borde, en
+   * radianes, para una hoja de ancho igual a su largo. De canto, una medialuna y no una línea.
+   */
+  cup?: number;
+}
+
+/** Tope del grosor dibujado de una hoja, en px: lo que la física no ve no puede crecer mucho. */
+export const LEAF_THICK_MAX = 3.2;
+
+/** El grosor de una hoja de largo `L` px en el nervio, en px. */
+export function leafThickness(look: LeafLook3D, L: number): number {
+  return Math.min(LEAF_THICK_MAX, Math.max(0, look.thickness ?? 0) * L);
+}
+
+/**
+ * Cuántas capas lleva la malla de las hojas de una planta para que el canto se vea lleno: una
+ * cada ~1,5 px de dispositivo entre el haz y el envés, hasta 4. Una sola (sin grosor) si la hoja
+ * más grande no llega a 1 px de dispositivo de grosor.
+ */
+export function leafLayers(look: LeafLook3D, maxLength: number, dpr: number): number {
+  const h = leafThickness(look, maxLength) * dpr;
+  return h < 1 ? 1 : Math.min(4, Math.ceil(h / 1.5) + 1);
 }
 
 /**
@@ -34,12 +71,23 @@ export interface LeafLook3D {
 export function leafLook3D(spec: LeafSpec, crowned: boolean, meanLength: number): LeafLook3D {
   const fleshy = !!spec.fleshy;
   const big = meanLength > 40;
-  return {
+  const base: LeafLook3D = {
     fold: fleshy ? 0.05 : big ? 0.12 : 0.32,
     curl: fleshy ? 0 : big ? -0.25 : -0.4,
     translucency: fleshy ? 0.1 : spec.glossy ? 0.3 : 0.6,
     round: fleshy ? 0 : crowned ? 0.78 : big ? 0.3 : 0.42,
+    gloss: fleshy ? 0.25 : spec.glossy ? 0.5 : 0.12,
+    sheen: 0,
+    wax: spec.under === "pale" ? 0.12 : 0,
+    // una hoja de cuero tiene más cuerpo que una fina; las carnosas tienen su propio dibujo. En
+    // una copa, papel: miles de hojas chicas en las que el canto no se ve y las capas costarían
+    thickness: fleshy || crowned ? 0 : spec.glossy ? 0.022 : 0.016,
+    cup: fleshy ? 0 : big ? -0.35 : 0,
   };
+  // lo que se sabe del genoma (leaves/look3d.ts) y lo que el genoma dice de sí (`look3D`) mandan
+  // sobre lo deducido; la redondez no: depende de si la planta es una copa
+  const own = { ...GENOME_LOOK3D[spec.name], ...spec.look3D };
+  return { ...base, ...own, round: own.round ?? base.round };
 }
 
 export interface LeafInstances {
@@ -144,7 +192,10 @@ export function buildLeafInstances(v: PlantView, o: BuildLeafOptions): LeafInsta
     const line = !!g?.line;
     // una aguja lleva doblez −1: el sombreador la gira sobre su eje hacia quien mira
     I.shape[i * 4] = line ? -1 : L3.fold * (0.6 + 0.8 * r());
-    I.shape[i * 4 + 1] = line ? 0 : L3.curl * (0.5 + r());
+    // la curva: la del genoma; si la especie pidió un arco a la hoja (`curl` del esqueleto) y la
+    // orientó en 3D, el arco cae hacia el envés (en 2D el signo era el del lado de la página)
+    const arch = S.curl[i], posed = !Number.isNaN(S.tip[i * 3]);
+    I.shape[i * 4 + 1] = line ? 0 : posed && Number.isFinite(arch) ? -Math.abs(arch) * 0.9 + L3.curl * 0.5 * (0.5 + r()) : L3.curl * (0.5 + r());
     I.shape[i * 4 + 2] = M.flip[i] < 0 ? -1 : 1;
     I.shape[i * 4 + 3] = L3.translucency;
     const k = S.node[i];
