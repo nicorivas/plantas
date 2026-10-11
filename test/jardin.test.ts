@@ -64,3 +64,70 @@ describe("lo que hace a cada especie", () => {
     expect(Math.abs(d - Math.PI / 3)).toBeLessThan(0.05);
   });
 });
+
+describe("lo que vio la revisión", () => {
+  /** Distancia de color CIE76 (Lab), para saber si dos variedades se distinguen a la vista. */
+  const lab = (hex: string) => {
+    const n = parseInt(hex.slice(1), 16);
+    const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v > 0.04045 ? ((v + 0.055) / 1.055) ** 2.4 : v / 12.92; });
+    const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+    const X = f((r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047), Y = f(r * 0.2126 + g * 0.7152 + b * 0.0722), Z = f((r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883);
+    return [116 * Y - 16, 500 * (X - Y), 200 * (Y - Z)];
+  };
+  const dE = (a: string, b: string) => { const p = lab(a), q = lab(b); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
+
+  it("en mocha y en latte, dos variedades que solo cambian de color se distinguen (ΔE ≥ 10)", () => {
+    // en mocha el tulipán rojo era el rosado, el lupino azul el púrpura y el bicolor el rosa
+    const bad: string[] = [];
+    for (const [name, make] of Object.entries(SPECIES)) {
+      const looks = make.varieties.map((v) => make({ variety: v }).look(latte).blooms![0]);
+      for (const pal of ["mocha", "latte"] as const) {
+        const col = (f: FlowerSpec, w: number) => { const c = corolla(f)[w].color!; return typeof c === "string" ? c : c[pal]; };
+        const shape = (f: FlowerSpec) => JSON.stringify(corolla(f).map((w) => [w.count, w.petal.pattern]));
+        for (let i = 0; i < looks.length; i++) for (let j = i + 1; j < looks.length; j++) {
+          if (shape(looks[i]) !== shape(looks[j])) continue;
+          // el verticilo que más cambia (el iris bicolor cambia los standards, no los falls)
+          const d = Math.max(...corolla(looks[i]).map((_, w) => dE(col(looks[i], w), col(looks[j], w))));
+          if (d < 10) bad.push(`${name} ${pal}: ${make.varieties[i]} ~ ${make.varieties[j]} (ΔE ${d.toFixed(1)})`);
+        }
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it("los amarillos de mocha son amarillos, no crema (el girasol salía margarita)", () => {
+    // la saturación del amarillo de la corola: el crema de antes (#facb9b) daba b* ≈ 30
+    for (const f of [F.SUNFLOWER, F.TULIPS.yellow, F.MUM, F.IRISES.yellow, F.LILIES.yellow]) {
+      const c = corolla(f)[0].color as { mocha: string };
+      expect(lab(c.mocha)[2]).toBeGreaterThan(40);
+    }
+  });
+
+  it("un corimbo de 2 o 3 cabezas las abre a los lados: no se tapan de frente (cosmos, crisantemo)", () => {
+    for (const [make, want] of [[G.cosmos, 0.8], [G.chrysanthemum, 0.6]] as const) {
+      const mins: number[] = [];
+      for (let seed = 1; seed <= 9; seed++) {
+        const sk = growIn(make({ stems: 1 }), context(GROUND, 0, 0.5, [GROUND], seed)).grown.skeleton, Fl = sk.flowers;
+        let m = Infinity;
+        for (let i = 0; i < Fl.count; i++) for (let j = i + 1; j < Fl.count; j++) {
+          const a = Fl.node[i], b = Fl.node[j];
+          m = Math.min(m, Math.hypot(sk.x[a] - sk.x[b], sk.y[a] - sk.y[b]) / (Fl.reach[i] + Fl.reach[j]));
+        }
+        if (Fl.count > 1) mins.push(m);
+      }
+      mins.sort((a, b) => a - b);
+      // la mediana de la distancia en pantalla entre las dos cabezas más cercanas, en sumas de radios
+      expect(mins[mins.length >> 1]).toBeGreaterThan(want);
+    }
+  });
+
+  it("hortensia: ph acepta el tipo y da azul en suelo ácido, rosado en neutro", () => {
+    const blue = G.hydrangea({ ph: 4.5 }).look(latte).blooms![0], pink = G.hydrangea({ ph: 6.5 }).look(latte).blooms![0];
+    for (const pal of ["mocha", "latte"] as const) {
+      const b = lab((corolla(blue)[0].color as Record<string, string>)[pal]), p = lab((corolla(pink)[0].color as Record<string, string>)[pal]);
+      // b* más negativo (más azul) y a* menor (menos rojo)
+      expect(b[2]).toBeLessThan(p[2]);
+      expect(b[1]).toBeLessThan(p[1]);
+    }
+  });
+});

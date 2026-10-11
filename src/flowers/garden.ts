@@ -3,8 +3,9 @@
  * Cuentas, tamaños, formas y colores de referencias/flores-especies.md §1 (con su fuente: patentes
  * de plantas, nzflora, HortFlora); los arquetipos, de su §5: verticilos libres, doble en espiral,
  * capítulo, tubo o campana, bilabiada, espata, bola estéril. Una variedad es el mismo genoma con
- * otros colores (`recolor`). Los colores van por paleta: en mocha un rojo oscuro sale rosado (la
- * paleta no tiene rojo oscuro), así que los rojos se escriben hacia el durazno y el `base`.
+ * otros colores (`recolor`). Los colores van por paleta: en mocha un rojo sale rosado (la paleta no
+ * tiene rojo oscuro) y un amarillo, crema; los rojos van hacia un granate (`deepRed`) y los amarillos
+ * hacia un dorado (`GOLD`).
  */
 
 import { mix } from "../core/color";
@@ -44,7 +45,9 @@ const tint = (f: FlowerSpec, name: string, color: Hue, pattern?: PetalPattern, b
 
 /** Un rojo que en mocha no se vuelva rosado ni malva: el rojo de la paleta hacia un granate. */
 const deepRed = (k: number) => (c: Cat) => mix(c.red, "#8c1c32", k);
-const TULIP_RED = two(deepRed(0.25), (c) => mix(c.peach, c.red, 0.8));
+/** El dorado hacia el que van los amarillos de mocha (pastel, casi crema: un girasol salía margarita). */
+const GOLD = "#f0b020";
+const TULIP_RED = two(deepRed(0.38), (c) => mix(c.peach, c.red, 0.8));
 
 /**
  * Tulipán (Tulipa gesneriana): 6 tépalos libres en dos verticilos de 3 (el de adentro girado 60°),
@@ -73,7 +76,7 @@ export const TULIP: FlowerSpec = {
 
 export const TULIPS: Record<string, FlowerSpec> = {
   red: TULIP,
-  yellow: tint(TULIP, "tulipán amarillo", two((c) => mix(c.yellow, c.peach, 0.6), (c) => mix(c.yellow, "#f0c020", 0.5)), { eye: two((c) => mix(c.green, c.yellow, 0.5), (c) => mix(c.green, c.yellow, 0.6)), eyeTo: 0.1 }),
+  yellow: tint(TULIP, "tulipán amarillo", two((c) => mix(c.yellow, GOLD, 0.35), (c) => mix(c.yellow, "#f0c020", 0.5)), { eye: two((c) => mix(c.green, c.yellow, 0.5), (c) => mix(c.green, c.yellow, 0.6)), eyeTo: 0.1 }),
   pink: tint(TULIP, "tulipán rosado", two((c) => mix(c.red, c.pink, 0.55), (c) => mix(c.pink, c.red, 0.35)), { eye: two((c) => mix(c.yellow, c.base, 0.1), (c) => c.yellow), eyeTo: 0.1 }),
   white: tint(TULIP, "tulipán blanco", PARTS.white, { eye: two((c) => mix(c.green, c.yellow, 0.4), (c) => mix(c.green, c.yellow, 0.5)), eyeTo: 0.12 }),
   // 'Queen of Night': un granate casi negro, que en mocha sólo puede ser un ciruela hondo
@@ -141,7 +144,7 @@ export const ROSES: Record<string, FlowerSpec> = {
 
 /* ─── girasol ───────────────────────────────────────────────────────────────── */
 
-const SUN_YELLOW = two((c) => mix(c.yellow, c.peach, 0.5), (c) => mix(c.yellow, "#f2b705", 0.35));
+const SUN_YELLOW = two((c) => mix(c.yellow, GOLD, 0.5), (c) => mix(c.yellow, "#f2b705", 0.35));
 /** El disco del girasol: casi negro abierto; cerrado al centro, verde pardo. */
 const SUN_DISC = pair("#5a463f", "#6b4632");
 const SUN_DISC_BUD = pair("#7d7a55", "#6f6a2a");
@@ -169,9 +172,9 @@ export const SUNFLOWER: FlowerSpec = {
 export const SUNFLOWERS: Record<string, FlowerSpec> = {
   classic: SUNFLOWER,
   // 'Velvet Queen': lígulas granate a bronce, con la punta más clara
-  red: recolor(SUNFLOWER, "girasol rojo", (w) => (corolla(w) ? { color: two((c) => mix(mix(c.peach, c.red, 0.45), c.base, 0.35), (c) => mix(mix(c.peach, c.red, 0.5), c.text, 0.45)), pattern: { tip: two((c) => mix(c.peach, c.base, 0.15), (c) => mix(c.peach, c.yellow, 0.5)), tipFrom: 0.82 } } : undefined)),
+  red: recolor(SUNFLOWER, "girasol rojo", (w) => (corolla(w) ? { color: two((c) => mix(mix(c.peach, c.red, 0.45), "#7a2a1e", 0.35), (c) => mix(mix(c.peach, c.red, 0.5), c.text, 0.45)), pattern: { tip: two((c) => mix(c.peach, c.base, 0.15), (c) => mix(c.peach, c.yellow, 0.5)), tipFrom: 0.82 } } : undefined)),
   // 'Lemon Queen': amarillo limón pálido y disco pardo claro
-  lemon: recolor(SUNFLOWER, "girasol limón", (w) => (corolla(w) ? { color: two((c) => mix(c.yellow, c.text, 0.25), (c) => mix(c.yellow, "#e8d040", 0.6)) } : w.organ === "disc" ? { color: pair("#7a6248", "#8a6a3a") } : undefined)),
+  lemon: recolor(SUNFLOWER, "girasol limón", (w) => (corolla(w) ? { color: two((c) => mix(c.yellow, "#f0e040", 0.3), (c) => mix(c.yellow, "#e8d040", 0.6)) } : w.organ === "disc" ? { color: pair("#7a6248", "#8a6a3a") } : undefined)),
   // 'Ring of Fire': la mitad de abajo de cada lígula roja
   fire: recolor(SUNFLOWER, "girasol anillo de fuego", (w) => (corolla(w) ? { pattern: { claw: two((c) => mix(mix(c.peach, c.red, 0.5), c.base, 0.3), (c) => mix(c.red, c.text, 0.35)), clawTo: 0.5 } } : undefined)),
 };
@@ -229,7 +232,7 @@ export const DAHLIA_SINGLE: FlowerSpec = {
   whorls: [
     dahliaBracts,
     { organ: "ligule", count: 8, length: 1, radius: 0.32, angle: [0.1, 1.5, 0.6], budLength: 0.4,
-      color: two((c) => mix(mix(c.red, c.peach, 0.35), c.base, 0.12), (c) => mix(c.red, c.peach, 0.25)), petal: dahliaLigule({ aspect: 0.62, widest: 0.6, tip: 0.2, cup: 0.4, curl: 0.12, finish: "satin" }) },
+      color: two((c) => mix(mix(c.red, c.peach, 0.45), "#a8241c", 0.35), (c) => mix(c.red, c.peach, 0.25)), petal: dahliaLigule({ aspect: 0.62, widest: 0.6, tip: 0.2, cup: 0.4, curl: 0.12, finish: "satin" }) },
     { organ: "disc", count: 1, color: PARTS.discDark, back: pair("#6f5a3e", "#7b6031"), length: 0.38, radius: 0, height: 0.06, angle: [1.45, 1.5], fuse: 1, budLength: 1,
       petal: { aspect: 1, claw: 1, widest: 0.5, tip: 0, cup: 0, curl: 0.6, thickness: 0.05, translucency: 0.15, finish: "powder" } },
   ],
@@ -285,7 +288,7 @@ export const PEONIES: Record<string, FlowerSpec> = {
   pink: PEONY,
   white: tint(PEONY, "peonía blanca", PARTS.white),
   // 'Red Charm': rojo hondo y brillante
-  red: tint(PEONY, "peonía roja", two((c) => mix(mix(c.red, c.maroon, 0.5), c.base, 0.25), (c) => mix(c.red, c.text, 0.25))),
+  red: tint(PEONY, "peonía roja", two(deepRed(0.45), (c) => mix(c.red, c.text, 0.25))),
   // 'Coral Charm': coral, que palidece a durazno
   coral: tint(PEONY, "peonía coral", two((c) => mix(c.peach, c.red, 0.35), (c) => mix(mix(c.peach, c.red, 0.4), c.base, 0.2))),
   single: PEONY_SINGLE,
@@ -324,7 +327,7 @@ export const COSMOS_ORANGE: FlowerSpec = {
 
 export const COSMOSES: Record<string, FlowerSpec> = {
   pink: COSMOS,
-  magenta: tint(COSMOS, "cosmos magenta", two((c) => mix(mix(c.red, c.mauve, 0.3), "#8c1c52", 0.3), (c) => mix(c.red, c.mauve, 0.2))),
+  magenta: tint(COSMOS, "cosmos magenta", two((c) => mix(mix(c.red, c.mauve, 0.3), "#8c1c52", 0.45), (c) => mix(c.red, c.mauve, 0.2))),
   white: tint(COSMOS, "cosmos blanco", PARTS.white),
   // 'Picotee': blanco con el borde y unas rayas carmín
   picotee: tint(COSMOS, "cosmos picotee", PARTS.white, { edge: two(deepRed(0.2), (c) => mix(c.red, c.mauve, 0.2)), edgeWidth: 0.12, veins: 5, veinDark: 0, veinColor: two((c) => mix(c.red, c.pink, 0.5), (c) => mix(c.red, c.pink, 0.5)) }),
@@ -343,7 +346,7 @@ export const MUM: FlowerSpec = {
   whorls: [
     sepals(10, { organ: "bract", length: 0.25, radius: 0.12, height: -0.04, angle: [0.25, 1.8, 0.2], color: PARTS.sepal, spiral: true }),
     { organ: "ligule", count: 120, spiral: true, rows: 6, length: 1, radius: 0.12, angle: [0.06, 1.8, 0.4], jitter: 0.08, budLength: 0.35, budCurl: 0.5,
-      color: two((c) => mix(c.yellow, c.peach, 0.3), (c) => mix(c.yellow, "#f2b705", 0.3)),
+      color: two((c) => mix(c.yellow, GOLD, 0.4), (c) => mix(c.yellow, "#f2b705", 0.3)),
       petal: { aspect: 0.27, widest: 0.6, claw: 0.5, tip: 0.3, cup: 0.9, curl: 0.25, thickness: 0.014, finish: "satin", translucency: 0.6, pigment: 0.6 } },
     hiddenCenter(0.1),
   ],
@@ -398,7 +401,7 @@ export const CARNATIONS: Record<string, FlowerSpec> = {
   white: tint(CARNATION, "clavel blanco", PARTS.white),
   // picotee: blanco con el borde aserrado de otro color
   picotee: tint(CARNATION, "clavel picotee", PARTS.white, { edge: two(deepRed(0.15), (c) => mix(c.red, c.pink, 0.3)), edgeWidth: 0.12 }),
-  yellow: tint(CARNATION, "clavel amarillo", two((c) => mix(c.yellow, c.peach, 0.35), (c) => mix(c.yellow, "#f0c020", 0.45))),
+  yellow: tint(CARNATION, "clavel amarillo", two((c) => mix(c.yellow, GOLD, 0.35), (c) => mix(c.yellow, "#f0c020", 0.45))),
   // jaspeado: rayas rojas sobre blanco
   striped: tint(CARNATION, "clavel jaspeado", PARTS.white, { veins: 6, veinDark: 0, veinColor: two(deepRed(0.2), (c) => mix(c.red, c.pink, 0.2)) }),
 };
@@ -431,7 +434,7 @@ const callaTint = (name: string, color: Hue, throat?: Hue) =>
 export const CALLAS: Record<string, FlowerSpec> = {
   white: CALLA,
   // los híbridos de color (Z. elliottiana, Z. rehmannii): espata más chica, con la garganta oscura
-  yellow: callaTint("cala amarilla", two((c) => mix(c.yellow, c.peach, 0.35), (c) => mix(c.yellow, "#f0c020", 0.4))),
+  yellow: callaTint("cala amarilla", two((c) => mix(c.yellow, GOLD, 0.35), (c) => mix(c.yellow, "#f0c020", 0.4))),
   pink: callaTint("cala rosada", two((c) => mix(c.pink, c.red, 0.3), (c) => mix(c.pink, c.red, 0.25)), two((c) => mix(c.red, c.base, 0.4), (c) => mix(c.red, c.text, 0.4))),
   black: callaTint("cala negra", two((c) => mix(mix(c.red, c.mauve, 0.6), c.base, 0.55), (c) => mix(mix(c.red, c.mauve, 0.6), c.text, 0.6))),
   orange: callaTint("cala naranja", two((c) => mix(c.peach, c.red, 0.15), (c) => mix(c.peach, c.red, 0.2))),
@@ -467,7 +470,7 @@ const irisColors = (name: string, falls: Hue, standards: Hue, beard: Hue = IRIS_
 export const IRISES: Record<string, FlowerSpec> = {
   violet: IRIS,
   white: irisColors("iris blanco", PARTS.white, PARTS.white),
-  yellow: irisColors("iris amarillo", two((c) => mix(c.yellow, c.peach, 0.45), (c) => mix(c.yellow, "#f0c020", 0.4)), two((c) => mix(c.yellow, c.text, 0.2), (c) => mix(c.yellow, c.base, 0.3)), two((c) => c.peach, (c) => c.peach)),
+  yellow: irisColors("iris amarillo", two((c) => mix(c.yellow, "#e8a820", 0.45), (c) => mix(c.yellow, "#f0c020", 0.4)), two((c) => mix(c.yellow, "#f0c030", 0.25), (c) => mix(c.yellow, c.base, 0.3)), two((c) => c.peach, (c) => c.peach)),
   // amoena: standards blancos, falls violeta
   bicolor: irisColors("iris bicolor", two((c) => mix(c.mauve, c.base, 0.3), (c) => mix(mix(c.mauve, c.blue, 0.3), c.text, 0.45)), PARTS.white),
   dusky: irisColors("iris oscuro", two((c) => mix(mix(c.mauve, c.red, 0.3), c.base, 0.5), (c) => mix(mix(c.mauve, c.red, 0.3), c.text, 0.6)), two((c) => mix(mix(c.mauve, c.red, 0.3), c.base, 0.42), (c) => mix(mix(c.mauve, c.red, 0.3), c.text, 0.5))),
@@ -521,7 +524,7 @@ export const ASIATIC_LILY: FlowerSpec = {
   name: "lirio asiático", face: "up", open: 0.12, last: 0.45, wilt: 0.15, fate: "wither",
   whorls: lilyWhorls({ aspect: 0.34, widest: 0.5, claw: 0.35, tip: 0.6, cup: 0.6, curl: 0.45, reflex: 0.45, wave: 0.03, waves: 3, thickness: 0.016, finish: "satin", translucency: 0.6, pigment: 0.65,
     pattern: { spots: LILY_SPOTS, spotCount: 8, spotFrom: 0.08, spotTo: 0.35, veins: 1, veinDark: 0.1 } },
-    two((c) => mix(c.yellow, c.peach, 0.4), (c) => mix(c.yellow, "#f0c020", 0.35)), [0.06, 1.12, 0.3]),
+    two((c) => mix(c.yellow, GOLD, 0.35), (c) => mix(c.yellow, "#f0c020", 0.35)), [0.06, 1.12, 0.3]),
 };
 
 export const LILIES: Record<string, FlowerSpec> = {
@@ -636,7 +639,7 @@ export const FOXGLOVES: Record<string, FlowerSpec> = {
 
 /* ─── lupino ────────────────────────────────────────────────────────────────── */
 
-const LUPINE_BLUE = two((c) => mix(c.mauve, c.base, 0.1), (c) => mix(mix(c.mauve, c.blue, 0.4), c.text, 0.3));
+const LUPINE_BLUE = two((c) => mix(mix(c.blue, c.mauve, 0.4), c.base, 0.1), (c) => mix(mix(c.mauve, c.blue, 0.4), c.text, 0.3));
 
 /**
  * Lupino (L. polyphyllus): flor papilionácea de 5 piezas desde la de arriba: el estandarte ancho y
@@ -660,9 +663,9 @@ export const LUPINES: Record<string, FlowerSpec> = {
   blue: lupineFlower("lupino azul", LUPINE_BLUE, two((c) => mix(c.text, c.lavender, 0.3), (c) => mix(c.base, c.lavender, 0.3))),
   purple: lupineFlower("lupino púrpura", two((c) => mix(c.mauve, c.base, 0.25), (c) => mix(mix(c.mauve, c.red, 0.15), c.text, 0.3))),
   pink: lupineFlower("lupino rosa", two((c) => mix(c.red, c.mauve, 0.25), (c) => mix(c.pink, c.red, 0.2))),
-  yellow: lupineFlower("lupino amarillo", two((c) => mix(c.yellow, c.peach, 0.4), (c) => mix(c.yellow, "#f0c020", 0.4))),
+  yellow: lupineFlower("lupino amarillo", two((c) => mix(c.yellow, GOLD, 0.35), (c) => mix(c.yellow, "#f0c020", 0.4))),
   // 'The Governor' y los bicolores: quilla y alas de un color, estandarte de otro
-  bicolor: lupineFlower("lupino bicolor", two((c) => mix(c.red, c.mauve, 0.3), (c) => mix(c.red, c.mauve, 0.35)), two((c) => mix(c.yellow, c.peach, 0.3), (c) => mix(c.yellow, c.base, 0.2))),
+  bicolor: lupineFlower("lupino bicolor", two((c) => mix(mix(c.mauve, c.red, 0.35), c.base, 0.2), (c) => mix(c.red, c.mauve, 0.35)), two((c) => mix(c.yellow, c.peach, 0.3), (c) => mix(c.yellow, c.base, 0.2))),
 };
 
 /* ─── boca de dragón ────────────────────────────────────────────────────────── */
@@ -687,7 +690,7 @@ export const SNAPDRAGON: FlowerSpec = {
 
 export const SNAPDRAGONS: Record<string, FlowerSpec> = {
   pink: SNAPDRAGON,
-  yellow: tint(SNAPDRAGON, "boca de dragón amarilla", two((c) => mix(c.yellow, c.peach, 0.4), (c) => mix(c.yellow, "#f0c020", 0.45)), { claw: two((c) => c.peach, (c) => c.peach) }),
+  yellow: tint(SNAPDRAGON, "boca de dragón amarilla", two((c) => mix(c.yellow, GOLD, 0.35), (c) => mix(c.yellow, "#f0c020", 0.45)), { claw: two((c) => c.peach, (c) => c.peach) }),
   white: tint(SNAPDRAGON, "boca de dragón blanca", PARTS.white),
   red: tint(SNAPDRAGON, "boca de dragón roja", two(deepRed(0.3), (c) => mix(c.red, c.text, 0.15))),
   // 'Sonnet Bronze': bronce con el paladar amarillo

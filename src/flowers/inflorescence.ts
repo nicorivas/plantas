@@ -246,6 +246,10 @@ export function growInflorescence(
         const at = Math.min(rachis.length - 1, Math.floor(pu * (1 - tipFree) * (rachis.length - 0.001)));
         const h = dirs[at];
         let az = k * div;
+        // corimbo: las dos primeras a uno y otro lado de quien mira, no una hacia la cámara y otra
+        // detrás (con 2 o 3 cabezas y la cámara de frente se tapaban: un cosmos salía como un ramo
+        // apretado), y ninguna de las de abajo hacia la pared, donde la cabeza no cabe
+        if (corymb) az += frontAzimuth(h, U) - div / 2;
         if (sec > 0) {
           // todas hacia el lado que mira a quien mira: el desvío de cada una se achica
           const f = frontAzimuth(h, U), dd = ((((az - f) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;

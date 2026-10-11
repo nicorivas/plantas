@@ -28,7 +28,9 @@ const escala = +(q.get("escala") ?? 2);
 const crecer = +(q.get("crecer") ?? 0);
 const seed = +(q.get("seed") ?? 1);
 const opts = JSON.parse(q.get("opts") ?? "{}");
-document.getElementById("titulo")!.textContent = `${especies.join(" · ")} · ${vista}`;
+// el título nombra lo que se ve: con &cerca= y sin especies, lo de cerca (no el tulipán de omisión)
+const nombres = q.get("cerca") && !una && !q.get("especies") ? [...new Set(cerca.map(([s]) => s))] : especies;
+document.getElementById("titulo")!.textContent = `${nombres.join(" · ")} · ${vista}`;
 const g = new P.Garden({ wind: { strength: +(q.get("viento") ?? 0) }, seed: 1, palette: tema, ...(renderer ? { renderer } : {}) });
 
 /** Una celda con su suelo (un sólido) y un nombre. */

@@ -27,7 +27,7 @@ export interface GardenFlowerOptions extends FloweringOptions {
   scale?: number;
 }
 
-export type GardenFlower = ((o?: GardenFlowerOptions) => Species) & { varieties: readonly string[] };
+export type GardenFlower<O extends GardenFlowerOptions = GardenFlowerOptions> = ((o?: O) => Species) & { varieties: readonly string[] };
 
 interface GardenDef {
   /** Un genoma por variedad; la primera es la de omisión. */
@@ -150,7 +150,7 @@ export const cosmos = gardenSpecies({
   base: {
     stems: [4, 6], height: 135, size: 11, lean: 0.3, sag: 0.45, lift: 0.6, thickness: 1.2, clump: 30,
     leaf: { ...LEAVES.pinna, name: "cosmos", aspect: 0.55, margin: { type: "lobed", count: 7, depth: 0.93 }, defects: 0 }, basal: 0, leafSize: 22, stemLeaves: 4, stemLeafSize: 1,
-    inflorescence: { kind: "corymb", count: [2, 3], length: 26, pedicel: [22, 12], angle: [0.55, 0.25], order: "out", span: 0.25 },
+    inflorescence: { kind: "corymb", count: [2, 3], length: 26, pedicel: [26, 15], angle: [0.7, 0.3], order: "out", span: 0.25 },
   },
   per: { orange: { height: 100, size: 8 } },
 });
@@ -161,7 +161,7 @@ export const chrysanthemum = gardenSpecies({
   base: {
     stems: [7, 10], height: 62, size: 9, lean: 0.45, sag: 0.3, lift: 0.55, thickness: 1.6, clump: 40,
     leaf: { ...LEAVES.oak, name: "crisantemo", aspect: 0.6, defects: 0.1 }, basal: 0, leafSize: 20, stemLeaves: 6, stemLeafSize: 1,
-    inflorescence: { kind: "corymb", count: [2, 3], length: 14, pedicel: [12, 6], angle: [0.6, 0.3], order: "out", span: 0.2 },
+    inflorescence: { kind: "corymb", count: [2, 3], length: 14, pedicel: [14, 7], angle: [0.7, 0.35], order: "out", span: 0.2 },
   },
   per: { single: { size: 9 } },
 });
@@ -241,7 +241,7 @@ const hydrangeaBase = gardenSpecies({
  * flores estériles en la punta de cada una, que pesa y la arquea. `ph` da el color del suelo: 4,5
  * azul, 6 rosada (el aluminio del suelo ácido).
  */
-export const hydrangea: GardenFlower = Object.assign(
+export const hydrangea: GardenFlower<GardenFlowerOptions & { ph?: number }> = Object.assign(
   (o: GardenFlowerOptions & { ph?: number } = {}) => {
     if (o.ph === undefined) return hydrangeaBase(o);
     const { ph, ...rest } = o;

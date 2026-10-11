@@ -502,11 +502,14 @@ export const tulip = (o = {}) => flowering({ flower: TULIP, stems: [1, 3], heigh
   hoja angosta, `strap` o `willow`), `basal` (roseta) y `stemLeaves` con `stemLeafSize`. Una
   variedad de color es el mismo genoma con otro `color` en sus verticilos
   (`{ ...TULIP, whorls: TULIP.whorls.map(…) }`); en mocha cuidar que no salga rosado lo que es
-  rojo (la paleta no tiene rojo oscuro).
+  rojo (la paleta no tiene rojo oscuro), ni crema lo que es amarillo (el amarillo de mocha es pastel:
+  llevarlo hacia un dorado, como `GOLD` en `flowers/garden.ts`).
 - **El orden de apertura** sale de la posición: 0 es abajo en un eje (racimo, espiga, panícula,
   corimbo: lo de abajo es también lo de afuera del techo) y el borde en una umbela; `order: "up"` u
   `"out"` abren eso primero, `"down"` al revés. Los botones aparecen con su tramo del eje (el ápice
-  los arma mientras se alarga) y abren cuando les toca. Lo prueba `flores-revision.test.ts`.
+  los arma mientras se alarga) y abren cuando les toca. Lo prueba `flores-revision.test.ts`. En un
+  corimbo las dos primeras cabezas salen a uno y otro lado de quien mira (con la cámara de frente,
+  una que apunta a la cámara tapa a la de atrás: un cosmos se veía como un ramo apretado).
 - **La flor de siempre** (`b.flower(node, size, petals, tone, birth)`) sigue andando: el motor la
   traduce a `simpleFlower(petals, look.flowers[tone], look.pollen)`, que abre rápido y no se marchita.
 
