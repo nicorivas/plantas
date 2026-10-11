@@ -93,6 +93,17 @@ export class LeafModel {
   readonly normal: Float32Array;
   /** 1 colgada, 0 caída. */
   readonly attached: Uint8Array;
+  /** 1 si en este cuadro la hoja tocaba algo y la colisión la giró. */
+  readonly contact: Uint8Array;
+  /**
+   * Dónde quedó asentada: el aleteo hacia el que tira su resorte, además del viento. Una hoja que
+   * se apoya en el suelo o en un div se acomoda ahí (el resorte deja de empujarla contra él) y,
+   * cuando queda libre, vuelve de a poco a su reposo. Sin esto el resorte la metía en el suelo
+   * en cada cuadro, la colisión la sacaba de un salto y la hoja tiritaba (informes/2026-10-11-arboles/).
+   */
+  readonly seat: Float32Array;
+  /** Hacia qué lado la sacó la colisión la última vez: se prueba primero, para que no salte de un lado al otro. */
+  private side: Int8Array;
   /** Tiempo en que (re)apareció: para la animación de crecer. */
   readonly bornAt: Float32Array;
   readonly regrowAt: Float32Array;
@@ -125,6 +136,9 @@ export class LeafModel {
     this.tip = new Float32Array(n * 3);
     this.normal = new Float32Array(n * 3);
     this.attached = new Uint8Array(n).fill(1);
+    this.contact = new Uint8Array(n);
+    this.seat = new Float32Array(n);
+    this.side = new Int8Array(n);
     this.bornAt = new Float32Array(n).fill(-1e9);
     this.regrowAt = new Float32Array(n);
     for (let i = 0; i < n; i++) {
@@ -283,16 +297,27 @@ export class LeafModel {
       const u = dx * fy - dy * fx;
       const turb = wind.flutter(i) * level * 0.6;
       const w = this.omega[i];
-      const acc = w * w * (P.flutter * this.gain[i] * (u + turb) - this.phi[i]) - 2 * P.damping * w * this.vel[i];
+      const acc = w * w * (P.flutter * this.gain[i] * (u + turb) + this.seat[i] - this.phi[i]) - 2 * P.damping * w * this.vel[i];
       this.vel[i] += acc * dt;
       this.phi[i] += this.vel[i] * dt;
       if (this.phi[i] > 1.3) { this.phi[i] = 1.3; this.vel[i] = 0; } else if (this.phi[i] < -1.3) { this.phi[i] = -1.3; this.vel[i] = 0; }
 
       // la hoja no entra en un sólido: gira hasta quedar apoyada en el borde
       const na = this.resolve(i, bx, by, bz, this.phi[i], boxes, circles);
+      this.contact[i] = na !== this.phi[i] ? 1 : 0;
       if (na !== this.phi[i]) {
+        // un choque sin rebote: lo que la llevaba hacia adentro se pierde, y la hoja se asienta
+        // donde la dejó el borde
+        const d = na - this.phi[i];
+        if (this.vel[i] * d < 0) this.vel[i] = 0;
         this.phi[i] = wrapAngle(na);
-        this.vel[i] *= -0.25;
+        // un pelo afuera del borde: así el resorte la deja apoyada sin volver a meterla
+        const at = this.phi[i] + Math.sign(d) * 0.015;
+        this.seat[i] += (Math.max(-1.3, Math.min(1.3, at)) - this.seat[i]) * Math.min(1, 12 * dt);
+      } else if (this.seat[i] !== 0) {
+        // libre: vuelve a su reposo en ~1,5 s
+        this.seat[i] *= 1 - Math.min(1, dt / 1.5);
+        if (Math.abs(this.seat[i]) < 1e-4) this.seat[i] = 0;
       }
       this.settle(i, this.phi[i]);
 
@@ -315,14 +340,37 @@ export class LeafModel {
     const t = this.bt, w = this.bw;
     if (blockedLeaf(bx, by, bz, phi, L, t, w, g.probes, boxes, circles) === 0) return this.unfold(i, phi);
     let least = Infinity, leastA = phi;
+    // primero hacia el lado por donde salió la última vez
+    const s0 = this.side[i] || 1;
     for (let q = 1; q <= 26; q++) {
       const d = q * 0.12;
-      const p1 = blockedLeaf(bx, by, bz, phi + d, L, t, w, g.probes, boxes, circles);
-      if (p1 === 0) return this.unfold(i, phi + d);
-      const p2 = blockedLeaf(bx, by, bz, phi - d, L, t, w, g.probes, boxes, circles);
-      if (p2 === 0) return this.unfold(i, phi - d);
-      if (p1 < least) { least = p1; leastA = phi + d; }
-      if (p2 < least) { least = p2; leastA = phi - d; }
+      for (let k = 0; k < 2; k++) {
+        const sg = k ? -s0 : s0;
+        const p = blockedLeaf(bx, by, bz, phi + sg * d, L, t, w, g.probes, boxes, circles);
+        if (p === 0) {
+          // el borde, entre el último giro que entraba y este que sale: sin pasarse de largo
+          let lo = d - 0.12, hi = d;
+          for (let b = 0; b < 6; b++) {
+            const mid = (lo + hi) / 2;
+            if (blockedLeaf(bx, by, bz, phi + sg * mid, L, t, w, g.probes, boxes, circles) === 0) hi = mid; else lo = mid;
+          }
+          this.side[i] = sg;
+          return this.unfold(i, phi + sg * hi);
+        }
+        if (p < least) { least = p; leastA = phi + sg * d; }
+      }
+    }
+    // acorralada: el giro que menos se mete, afinado alrededor del mejor de a 0,12 (si no, de un
+    // cuadro a otro saltaba de a 0,12 rad entre giros parecidos)
+    if (Math.abs(leastA - phi) > 1e-9) {
+      let lo = leastA - 0.12, hi = leastA + 0.12;
+      for (let b = 0; b < 8; b++) {
+        const m1 = lo + (hi - lo) / 3, m2 = hi - (hi - lo) / 3;
+        if (blockedLeaf(bx, by, bz, m1, L, t, w, g.probes, boxes, circles) <= blockedLeaf(bx, by, bz, m2, L, t, w, g.probes, boxes, circles)) hi = m2; else lo = m1;
+      }
+      const a = (lo + hi) / 2, pa = blockedLeaf(bx, by, bz, a, L, t, w, g.probes, boxes, circles);
+      if (pa === 0) { this.side[i] = a > phi ? 1 : -1; return this.unfold(i, a); }
+      if (pa < least) { least = pa; leastA = a; }
     }
     // acorralada: girar en la página no la saca (una hoja que nace detrás de una tarjeta que
     // flota y se inclina hacia quien mira entra por su cara de atrás a cualquier giro). Volteada
@@ -335,13 +383,15 @@ export class LeafModel {
         if (p < bestM) { bestM = p; bestA = a; if (p === 0) break; }
       }
     }
-    // y que el volteo no la lleve detrás de la pared
-    if (bestM >= least || wallDepth(bz, L, t, w, g.probes, -1) > wallDepth(bz, L, t, w, g.probes, 1) + 0.5) {
+    // y que el volteo no la lleve detrás de la pared. Solo se voltea si volteada queda libre: si
+    // no, una hoja acorralada contra el suelo se volteaba y se desvolteaba cada pocos cuadros
+    // (las dos posturas entraban, y la que menos cambiaba con el viento): se queda como está y
+    // se encoge lo justo
+    if (bestM > 0 || wallDepth(bz, L, t, w, g.probes, -1) > wallDepth(bz, L, t, w, g.probes, 1) + 0.5) {
       this.shrink(i, bx, by, bz, leastA, L, g.probes, boxes, circles, 1);
       return leastA;
     }
-    if (bestM > 0) this.shrink(i, bx, by, bz, bestA, L, g.probes, boxes, circles, -1);
-    else this.unfold(i, 0);
+    this.unfold(i, 0);
     this.tuck[i] = -this.tuck[i];
     const N = this.normal, i3 = i * 3;
     t[2] = -t[2]; w[2] = -w[2]; N[i3] = -N[i3]; N[i3 + 1] = -N[i3 + 1];

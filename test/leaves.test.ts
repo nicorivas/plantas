@@ -9,6 +9,7 @@ import { dressLeaves } from "../src/plant";
 import { mocha } from "../src/render/palette";
 import { Wind } from "../src/physics/wind";
 import { tree } from "../src/species/tree";
+import { bostonFern } from "../src/species/foliage";
 import { GROUND, context, growIn, placePins, solid, tracked } from "./helpers";
 
 const DT = 1 / 60;
@@ -88,3 +89,39 @@ describe("hojas colgadas", () => {
     expect(worst).toBe(0);
   });
 });
+
+describe("hojas que tocan el suelo", () => {
+  // el resorte las llevaba de vuelta a su reposo, dentro del suelo; la colisión las sacaba de un
+  // salto de hasta 0,12 rad y les daba vuelta la velocidad: tiritaban ~12 veces por segundo
+  // (informes/2026-10-11-arboles/). Ahora se apoyan: el choque no rebota y la hoja se asienta
+  it.each([0, 0.4])("se apoyan quietas, sin tiritar (viento %s)", (strength) => {
+    const sp = bostonFern();
+    const { grown, model } = growIn(sp, context(GROUND, 0, 0.5, [GROUND], 5));
+    placePins(grown, model, GROUND);
+    model.rebuild([], []);
+    const leaves = new LeafModel(grown.skeleton.leaves, { ...DEFAULT_LEAF, ...sp.leaf }, rng(1));
+    dressLeaves(leaves, sp.look(mocha), mocha, 9);
+    const wind = new Wind(3, { strength });
+    const n = grown.skeleton.leaves.count;
+    const prev = new Float32Array(n), dprev = new Float32Array(n), touch = new Uint8Array(n);
+    let flips = 0, sum = 0, m = 0;
+    for (let k = 0; k < 360; k++) {
+      wind.advance(DT);
+      model.step(DT, (_i, x, y, o) => wind.at(x, y, o), [GROUND], []);
+      leaves.step(DT, k * DT, model, -Math.PI / 2, wind, null, [GROUND], [], rng(k), null);
+      for (let i = 0; i < n; i++) {
+        const d = leaves.phi[i] - prev[i];
+        if (k > 60) {
+          if (leaves.contact[i]) touch[i] = 1;
+          if (touch[i]) { sum += Math.abs(d); m++; if (d * dprev[i] < 0 && Math.abs(d) > 0.02) flips++; }
+        }
+        dprev[i] = d; prev[i] = leaves.phi[i];
+      }
+    }
+    let t = 0; for (let i = 0; i < n; i++) t += touch[i];
+    expect(t).toBeGreaterThan(50);
+    expect(flips / t / 5).toBeLessThan(0.2);
+    expect(sum / m).toBeLessThan(0.005);
+  });
+});
+

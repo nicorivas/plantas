@@ -60,3 +60,41 @@ antes y ahora. `capturas/roble-de-frente-y-costado.jpg`: tres robles en `lab.htm
 
     PLANO=<carpeta> nice -n 10 npx vitest run test/zz-plano.test.ts
     python3 informes/2026-10-11-arboles/vistas.py <carpeta> oak beech
+
+# Hojas que tiritaban contra el suelo
+
+Nico, el mismo día: «algunas hojas quedan tiritando, generalmente cuando colisionan con el piso,
+vuelve arriba y colisionan de nuevo de forma poco realista».
+
+**Por qué.** El aleteo de una hoja colgada es un resorte que la lleva a su reposo. Si ese reposo
+queda dentro del suelo (o de un div), en cada cuadro el resorte la metía, la colisión la sacaba
+girándola de a 0,12 rad (7°, así que se pasaba de largo) y le daba vuelta la velocidad
+(`vel *= -0,25`): la hoja rebotaba y volvía a entrar. En el helecho de Boston sobre el suelo, 133
+de sus 604 hojas cambiaban de sentido ~12 veces por segundo, con viento o sin él
+(`test/zz-tiritar.test.ts`).
+
+**El arreglo** (`src/physics/leaves.ts`):
+- el borde exacto: entre el último giro que entraba y el primero que sale, por bisección;
+- un choque sin rebote: la velocidad que la llevaba hacia adentro se pierde;
+- la hoja se asienta (`seat`): su resorte pasa a tirar hacia donde quedó apoyada, un pelo afuera
+  del borde, y cuando queda libre vuelve a su reposo en ~1,5 s;
+- primero se prueba el lado por donde salió la última vez, para que no salte de un lado al otro;
+- una hoja acorralada (ningún giro la saca) solo se voltea en z si volteada queda libre: antes se
+  volteaba y desvolteaba cada pocos cuadros; y su giro se afina en continuo, no de a 0,12.
+
+| | cambios de sentido por hoja y segundo | \|Δφ\| medio por cuadro |
+|---|---|---|
+| Helecho de Boston, antes | 12,4 | 0,030 |
+| Helecho de Boston, ahora | 0 | 0,0006 |
+
+En el navegador (180 cuadros, GPU del M2), hojas que cambian de sentido 6 veces o más: `guias.html`
+125 → 2 y `macetas.html` 13 → 0. Penetración 0. Queda una hoja de la peperomia, acorralada contra
+el suelo, que con viento salta ~0,1 rad menos de una vez por segundo.
+
+# Lo que cuestan los dos arreglos
+
+En la demo con scroll, alternando la versión de antes (servida aparte) y la de ahora tres veces,
+con el laptop cargado (carga ~5): mediana 4,9 → 5,4 ms y p90 9,4 → 10,4 ms. Las copas más hondas
+tienen 13 % más hojas en la demo (9.198 → 10.389) y 4 % más nodos. Las dos versiones pasan los 8 ms
+de p90 en esta máquina hoy; en las revisiones de la semana, con el laptop tranquilo, la demo daba
+5,4 a 7,2.
