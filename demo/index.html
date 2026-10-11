@@ -127,19 +127,25 @@
   .vivero-cabeza p { margin: 0; color: var(--tenue); }
   .vivero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 32px; align-items: start; }
   .escaparate { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 72px); display: grid; gap: 14px; }
-  .vitrina { position: relative; height: 540px; background: var(--tarjeta); border: 1px solid var(--linea); overflow: hidden; }
+  /* la vitrina es una vista (Garden.view): de un alto fijo, una ventana con zoom a la planta, que
+     crece a su escala y, si no cabe, se sale de la vista */
+  .vitrina { position: relative; height: clamp(480px, calc(100vh - 250px), 720px); background: var(--tarjeta); border: 1px solid var(--linea); overflow: hidden; }
+  /* la escena de la vista: toda la vitrina, salvo la franja de la regla (la planta no la tapa) */
+  .vitrina-escena { position: absolute; inset: 0; pointer-events: none; }
+  .vitrina.con-regla .vitrina-escena { left: 53px; }
+  .zoom { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .zoom .etiqueta { margin-right: 4px; }
+  .zoom .boton { min-width: 44px; }
+  .zoom .escala { margin-left: auto; font: 11px/1.3 var(--mono); color: var(--tenue); }
   .viga { position: absolute; left: 12%; right: 12%; top: 0; height: 6px; background: var(--linea); }
   .mesa { position: absolute; left: 0; right: 0; bottom: 0; height: 34px; background: var(--hundido); border-top: 1px solid var(--linea); }
   /* a escala: una regla de cm desde la mesa, con una marca cada 10 cm y un número cada 50 (es sólida: las plantas no la tapan) */
   .regla {
-    position: absolute; left: 0; bottom: 34px; width: 46px; border-right: 1px solid var(--linea);
+    position: absolute; left: 0; bottom: 34px; width: 52px; border-right: 1px solid var(--linea);
     background: repeating-linear-gradient(to top, var(--linea) 0 1px, transparent 1px var(--paso-10cm, 20px)) right / 6px 100% no-repeat;
   }
   .regla span { position: absolute; right: 14px; transform: translateY(50%); font: 10px/1 var(--mono); color: var(--tenue); white-space: nowrap; }
   .regla span::after { content: ""; position: absolute; right: -14px; top: 50%; width: 12px; height: 1px; background: var(--tenue); transform: translateX(100%); }
-  /* una planta grande a escala ocupa todo el ancho: el catálogo pasa abajo */
-  .vivero.ancha { grid-template-columns: minmax(0, 1fr); }
-  .vivero.ancha .escaparate { position: static; }
   .ficha { display: grid; gap: 4px; }
   /* bajo la vitrina: el nombre y, al lado, la planta vista de costado (la pared a la izquierda, la mesa abajo) */
   /* la planta desde arriba: en la vitrina, sobre la mesa, en lugar de la vista de frente */
@@ -198,7 +204,7 @@
     .riel-secas { margin-inline: 50% 4%; }
     .vivero { grid-template-columns: minmax(0, 1fr); }
     .escaparate { position: static; }
-    .vitrina { height: 460px; }
+    .vitrina { height: 520px; }
     .costado { width: 124px; height: 124px; }
   }
   @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
@@ -336,10 +342,15 @@
     </div>
     <div class="vivero">
       <section class="escaparate" aria-label="La planta elegida">
+        <div class="zoom" id="zoom" role="group" aria-label="Zoom">
+          <span class="etiqueta">Zoom</span>
+          <span class="escala" id="escala"></span>
+        </div>
         <div class="vitrina" id="vitrina">
           <div class="viga" id="viga" data-solid hidden></div>
           <div class="regla" id="regla" data-solid hidden></div>
           <div class="mesa" id="mesa" data-solid></div>
+          <div class="vitrina-escena" id="vitrina-escena"></div>
           <div class="vista-arriba" id="vista-arriba" hidden><span>desde arriba · la pared arriba, tú abajo</span></div>
         </div>
         <div class="bajo">
@@ -357,6 +368,7 @@
             <button class="boton" id="girar-der" type="button" title="Girar la planta 45° sobre su eje: lo de adelante va a la derecha">Girar ↷</button>
             <button class="boton" id="arriba" type="button" aria-pressed="false" title="Ver la planta desde arriba">Desde arriba</button>
             <button class="boton" id="de-frente" type="button" title="Volver a verla de frente, sin girar">De frente</button>
+            <button class="boton" id="contener" type="button" aria-pressed="false" title="Que la planta choque con los bordes de la vitrina en vez de salirse de la vista">Contener</button>
           </span>
         </div>
         <div class="terminaciones" id="variedades" role="group" aria-label="Variedad" hidden></div>
@@ -708,7 +720,7 @@
   function tamanoDe(p) {
     const R = REAL[p.id];
     if (!R) return null;
-    return R.tamanos.find((t) => t.id === estado.tamano && cabe(t)) ?? R.tamanos.find((t) => t.id === R.def && cabe(t)) ?? R.tamanos.find(cabe) ?? R.tamanos[0];
+    return R.tamanos.find((t) => t.id === estado.tamano) ?? R.tamanos.find((t) => t.id === R.def) ?? R.tamanos[0];
   }
   /** Las opciones de la especie en px para un tamaño real. */
   function opcionesReales(p, t) {
@@ -716,28 +728,33 @@
     for (const [k, v] of Object.entries(t.cm)) o[k] = Math.round(v * PX_CM);
     return o;
   }
-  /** Lo que mide la vitrina de ancho cuando ocupa toda la fila (el ancho del vivero). */
-  const anchoPosible = () => $("vista-vivero").querySelector(".vivero").clientWidth;
-  /** Un tamaño cabe si la planta crecida, a escala, entra a lo ancho (con la regla y un margen). */
-  const cabe = (t) => t.ancho * PX_CM + 70 <= anchoPosible();
-  /** La vitrina se hace a la medida de la planta a escala: más alta si hace falta, y a todo el ancho si es ancha. */
-  function ajustarVitrina(t) {
-    const v = $("vitrina"), viv = $("vista-vivero").querySelector(".vivero"), regla = $("regla");
+  /* ── el zoom de la vitrina ────────────────────────────────────────────────── */
+  // La vitrina es una vista (Garden.view): un alto fijo, y la planta a su escala detrás, que se sale
+  // de la vista si no cabe. El zoom cambia cuántos px de pantalla mide un px de planta: a ×1, un px
+  // es medio centímetro (la escala de las plantas a escala); a ×4 se ve de cerca una suculenta, a ×¼
+  // entra un roble de 6 m.
+  const ZOOM = [
+    { id: "4", k: 4, nombre: "×4" }, { id: "2", k: 2, nombre: "×2" }, { id: "1", k: 1, nombre: "×1" },
+    { id: "0.5", k: 0.5, nombre: "×½" }, { id: "0.25", k: 0.25, nombre: "×¼" },
+  ];
+  const zoomK = () => (ZOOM.find((z) => z.id === estado.zoom) ?? ZOOM[2]).k;
+  /** Cuánto mide un px de pantalla, en la planta, con el zoom de ahora: «5 mm», «2 cm». */
+  const pxEn = () => { const cm = 1 / (PX_CM * zoomK()); return cm >= 1 ? `${String(cm).replace(".", ",")} cm` : `${String(cm * 10).replace(".", ",")} mm`; };
+  /** La regla de la vitrina (solo con las plantas a escala): desde el piso, con el paso del zoom. */
+  function pintarRegla(t) {
+    const regla = $("regla"), v = $("vitrina");
     regla.hidden = !t;
-    if (!t) { v.style.height = ""; viv.classList.remove("ancha"); return; }
-    v.style.height = "";
-    const alto = Math.max(v.clientHeight, Math.ceil(t.alto * PX_CM + 34 + 70));
-    v.style.height = alto + "px";
-    const enDos = Math.round((viv.clientWidth - 32) * 5 / 11);
-    viv.classList.toggle("ancha", t.ancho * PX_CM + 70 > enDos && innerWidth > 900);
-    // la regla: hasta arriba de la vitrina, una marca cada 10 cm y un número cada 50
-    const h = alto - 34 - 8;
+    v.classList.toggle("con-regla", !!t);
+    if (!t) return;
+    const k = zoomK(), h = v.clientHeight - 34 - 8, pxCm = PX_CM * k;
     regla.style.height = h + "px";
-    regla.style.setProperty("--paso-10cm", 10 * PX_CM + "px");
+    // una marca cada 10 cm (o cada 50, si quedarían a menos de 5 px), un número donde quepa
+    regla.style.setProperty("--paso-10cm", (10 * pxCm >= 5 ? 10 : 50) * pxCm + "px");
+    const paso = [5, 10, 20, 50, 100, 200, 500, 1000].find((c) => c * pxCm >= 44) ?? 1000;
     regla.replaceChildren();
-    for (let cm = 50; cm * PX_CM <= h - 6; cm += 50) {
+    for (let cm = paso; cm * pxCm <= h - 6; cm += paso) {
       const sp = document.createElement("span");
-      sp.style.bottom = cm * PX_CM + "px";
+      sp.style.bottom = cm * pxCm + "px";
       sp.textContent = cm % 100 === 0 ? `${cm / 100} m` : cm < 100 ? `${cm} cm` : `${String(cm / 100).replace(".", ",")} m`;
       regla.append(sp);
     }
@@ -783,7 +800,7 @@
     copper: "de cobre", painted: "pintado", dipped: "sumergido", moss: "de musgo", glass: "de vidrio",
   };
 
-  const estado = { planta: "monstera", maceta: "suya", terminacion: "", colgar: false, semilla: 1, familia: "todas", variedad: "", tamano: "" };
+  const estado = { planta: "monstera", maceta: "suya", terminacion: "", colgar: false, semilla: 1, familia: "todas", variedad: "", tamano: "", zoom: "1" };
   try { Object.assign(estado, JSON.parse(localStorage.getItem("vivero") || "{}")); } catch {}
   const guardar = () => { try { localStorage.setItem("vivero", JSON.stringify(estado)); } catch {} };
   const planta = (id) => PLANTAS.find((p) => p.id === id) ?? PLANTAS[0];
@@ -823,8 +840,8 @@
   }
   function sembrar(el, p, macetaId, k, potK, extra = {}, seed = 1) {
     arrancar(el);
-    // las flores, de cerca en la vitrina: más grandes hasta llenar su alto (una flor de 12 px no se lee)
-    if (extra.vitrina && p.escala.includes("scale")) k = Math.min(1.8, Math.max(1, 390 / especie(p, 1, extra.variedad).reach));
+    // en la vitrina, a su tamaño: para verla de cerca está el zoom (antes las flores se agrandaban)
+    if (extra.vitrina && !vitrina && p.escala.includes("scale")) k = Math.min(1.8, Math.max(1, 390 / especie(p, 1, extra.variedad).reach));
     const pot = opcionesMaceta(formaDe(p, macetaId), potK, extra.pot);
     // en la vitrina, de pie en medio de la mesa (no contra el fondo): la planta se abre hacia todos lados
     sembradas.set(el, g.plant(especie(p, k, extra.variedad), { on: el, edge: extra.edge ?? "top", at: 0.5, pot, seed, growTime: extra.growTime ?? 1.6, z: extra.vitrina ? "free" : undefined }));
@@ -888,10 +905,12 @@
     const p = planta(estado.planta);
     const colgada = estado.colgar && !!formaDe(p, estado.maceta);
     $("viga").hidden = !colgada;
-    const el = $(colgada ? "viga" : "mesa");
-    arrancar($(colgada ? "mesa" : "viga"));
+    // en 3D, en el escenario de la vista: sobre su piso o colgada de su gancho; en 2D, sobre la mesa
+    const el = vitrina ? (colgada ? gancho : vitrina) : $(colgada ? "viga" : "mesa");
+    arrancar(vitrina ? (colgada ? vitrina : gancho) : $(colgada ? "mesa" : "viga"));
     const t = tamanoDe(p);
-    ajustarVitrina(t);
+    pintarRegla(t);
+    pintarZoom(t);
     if (t) {
       // a escala: la especie y su maceta salen de las medidas en cm
       arrancar(el);
@@ -906,6 +925,35 @@
     escaparate = el;
     aplicarVista();
   }
+
+  /* ── la vista de la vitrina y su zoom (solo en 3D: en 2D la planta crece sobre la mesa) ── */
+  const vitrina = g.stats().renderer === "3d" ? g.view($("vitrina-escena"), { floor: 34, scale: zoomK() }) : null;
+  // el gancho de las colgadas, arriba de la vista: con el zoom sigue al borde (la planta se corre con él)
+  const gancho = vitrina ? vitrina.hook(0, 200) : null;
+  const caja = $("zoom");
+  for (const z of ZOOM) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "boton"; b.dataset.id = z.id; b.textContent = z.nombre;
+    b.addEventListener("click", () => {
+      if (estado.zoom === z.id) return;
+      estado.zoom = z.id; guardar();
+      vitrina?.setScale(z.k);
+      const t = tamanoDe(planta(estado.planta));
+      pintarRegla(t); pintarZoom(t); pintarEstado();
+    });
+    caja.insertBefore(b, $("escala"));
+  }
+  function pintarZoom(t) {
+    caja.style.display = vitrina ? "" : "none";
+    for (const b of caja.querySelectorAll("[data-id]")) b.setAttribute("aria-pressed", String(b.dataset.id === (ZOOM.find((z) => z.id === estado.zoom) ?? ZOOM[2]).id));
+    // a escala, cuánto mide un px; las demás no son a escala: solo el zoom
+    $("escala").textContent = t ? `1 px = ${pxEn()}` : "";
+  }
+  $("contener").addEventListener("click", () => {
+    if (!vitrina) return;
+    vitrina.contain = !vitrina.contain;
+    $("contener").setAttribute("aria-pressed", String(vitrina.contain));
+  });
 
   /* ── girarla y verla desde arriba (solo en 3D: el dibujo gira, la física no) ── */
   const vista = { giro: 0, destino: 0, arriba: false, raf: 0 };
@@ -954,7 +1002,7 @@
     $("nombre").textContent = `${p.nombre}${t ? " de " + t.nombre : ""} ${donde}${estado.colgar && forma ? ", " + colgado : ""}`;
     const vs = variedadesDe(p);
     const vn = estado.variedad || vs[0];
-    $("latin").textContent = p.latin + (vs.length > 1 ? ` · variedad ${VARIEDADES[vn] ?? vn}` : "") + (t ? " · a escala, 1 px = 0,5 cm" : "");
+    $("latin").textContent = p.latin + (vs.length > 1 ? ` · variedad ${VARIEDADES[vn] ?? vn}` : "") + (t ? ` · a escala, 1 px = ${pxEn()}` : "");
     pintarVariedades(p, vs);
     pintarTamanos(p, t);
     $("nota-maceteros").textContent = `Cada uno con ${p.art} ${p.nombre.toLowerCase()} que elegiste.`;
@@ -962,10 +1010,11 @@
     const oc = t ? opcionesReales(p, t) : estado.variedad ? { ...p.o, variety: estado.variedad } : p.o;
     const args = Object.entries(oc).map(([key, v]) => `${key}: ${JSON.stringify(v)}`).join(", ");
     const pot = opcionesMaceta(forma, 1, estado.colgar ? { hang: 60 } : {});
-    const escala = t ? `// a escala, 1 px = 0,5 cm: ${p.art} ${p.nombre.toLowerCase()} de ${t.nombre}\n` : "";
+    const escala = t ? `// a escala: ${p.art} ${p.nombre.toLowerCase()} de ${t.nombre} (1 px de planta = 0,5 cm)\n` : "";
     const potTxt = pot ? `, pot: { ${Object.entries(pot).filter(([key]) => key !== "width" && key !== "height").map(([key, v]) => `${key}: ${JSON.stringify(v)}`).join(", ")} }` : "";
-    const edge = estado.colgar && pot ? `, edge: "bottom"` : "";
-    $("codigo").textContent = `import { Garden, ${p.f} } from "plantas";\n\nconst g = new Garden();\n${escala}g.plant(${p.f}(${args ? `{ ${args} }` : ""}), { on: "#estante"${edge}${potTxt}, z: "free" });`;
+    const colg = estado.colgar && pot;
+    const vistaTxt = `// una vista: la planta crece a su escala detrás del elemento; lo que no cabe se sale\nconst vista = g.view("#vitrina", { floor: 34, scale: ${zoomK()} });\n`;
+    $("codigo").textContent = `import { Garden, ${p.f} } from "plantas";\n\nconst g = new Garden();\n${vistaTxt}${escala}g.plant(${p.f}(${args ? `{ ${args} }` : ""}), { on: ${colg ? "vista.hook()" : "vista"}${colg ? `, edge: "bottom"` : ""}${potTxt}, z: "free" });`;
   }
   /** Los botones de variedad de la planta elegida (solo las flores tienen). */
   let variedadesDeQuien = null;
@@ -1006,12 +1055,7 @@
         caja.append(b);
       }
     }
-    for (const b of caja.children) {
-      const x = R.tamanos.find((y) => y.id === b.dataset.id);
-      b.disabled = !cabe(x);
-      b.title = b.disabled ? "No cabe a escala en esta pantalla" : "";
-      b.setAttribute("aria-pressed", String(x.id === t.id));
-    }
+    for (const b of caja.children) b.setAttribute("aria-pressed", String(b.dataset.id === t.id));
   }
   function elegirPlanta(id) {
     if (estado.planta === id) return;
@@ -1025,14 +1069,11 @@
     resembrarEscaparate(); resembrarCatalogoPlantas();
   }
   $("otra").addEventListener("click", () => { estado.semilla++; guardar(); resembrarEscaparate(); });
-  // a escala, lo que cabe depende del ancho: al cambiarlo se rehace la vitrina de la planta a escala
-  let anchoAntes = innerWidth, esperaAncho = 0;
+  // la vitrina cambia de alto con la ventana: la regla con ella
+  let esperaAncho = 0;
   addEventListener("resize", () => {
     clearTimeout(esperaAncho);
-    esperaAncho = setTimeout(() => {
-      if (innerWidth === anchoAntes || $("vista-vivero").hidden || !REAL[estado.planta]) return;
-      anchoAntes = innerWidth; pintarEstado(); resembrarEscaparate();
-    }, 300);
+    esperaAncho = setTimeout(() => { if (!$("vista-vivero").hidden) pintarRegla(tamanoDe(planta(estado.planta))); }, 200);
   });
   $("colgar").addEventListener("click", () => { estado.colgar = !estado.colgar; guardar(); pintarEstado(); resembrarEscaparate(); });
   $("girar-izq").addEventListener("click", () => girarA(vista.destino - Math.PI / 4));

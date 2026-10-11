@@ -238,3 +238,53 @@ copa redonda con las ramas saliendo del centro) y el pothos colgado desde arriba
 Penetración 0, sin errores, sin scroll lateral a 390 px. Con `?renderer=2d` los botones y el
 recuadro de costado se esconden.
 `capturas/monstera-girada-y-desde-arriba.jpg` y `capturas/roble-y-pothos-desde-arriba.jpg`.
+
+# La vitrina como vista, con zoom (11-oct, noche)
+
+Nico: «La vista previa debería quedar del mismo tamaño, y ser más alta, en el vivero. Los niveles
+de zoom deberían estar arriba de la vista previa. […] si el árbol no cabe se sale fuera de la vista.
+Esto nos permite mantener la escala sin tener que escalar o hacer más grande el contenedor […]
+debería ser flexible o configurable para, si se quiere, que las plantas interactúen con el
+contenedor».
+
+**En la biblioteca, `Garden.view(elemento, { scale, floor, contain })`** (`src/view.ts`):
+- **El escenario.** El elemento pasa a ser una ventana a un escenario propio, en una región de la
+  página lejos del contenido (x −40.000 y más allá), donde nada del DOM choca. Tiene un piso, ganchos
+  para colgar (`vista.hook()`, sólidos solo si algo cuelga de ellos) y, con `contain`, paredes en los
+  bordes del elemento a la escala del zoom.
+- **Cómo se planta.** Las plantas se plantan con `on: vista` o en un gancho. Crecen y se simulan
+  ahí, a la escala de la página.
+- **Cómo se dibuja.** El renderizador las dibuja de frente en el rectángulo del elemento, con su
+  zoom, y corta lo que no cabe. Dibuja también su sombra sobre una pared del escenario que termina
+  en el piso (el mapa de sombras se rehace para el escenario).
+- **El zoom.** `vista.setScale(k)` lo cambia: las colgadas siguen a su gancho, que se queda arriba
+  de la vista. Con `contain`, mover las paredes hace volver a crecer a la planta.
+- **Las otras vistas.** La de costado y la de arriba funcionan igual con una planta de una vista
+  (desde arriba, al zoom de la vista).
+- **En 2D** las plantas de una vista no se dibujan.
+
+**En el vivero:**
+- **La vitrina:** tiene un alto fijo (de 480 a 720 px según la ventana; 520 en el teléfono) y es
+  una vista con piso a 34 px, sobre la mesa.
+- **El zoom:** ×4, ×2, ×1, ×½ y ×¼, arriba de la vitrina, con lo que mide un px en las plantas a
+  escala (a ×1, 5 mm).
+- **La regla:** sigue el zoom, en una franja que la escena no tapa.
+- **«Contener»:** la planta choca con los bordes de la vitrina, como antes.
+- **Las flores** ya no se agrandan: está el zoom.
+- **Los tamaños reales** ya no se deshabilitan: lo que no cabe se sale.
+
+Revisado en el navegador:
+- **El roble de 6 m:** a ×1 se sale por arriba y por los costados, a ×½ entra entero y a ×¼ queda
+  chico.
+- **Las demás:** el tulipán a ×4; el pothos colgado a ×2 y a ×½; la Monstera desde arriba; el roble
+  de 3 m con «Contener».
+- **En el teléfono:** sin scroll lateral.
+- **Penetración** 0 en todo.
+
+Un error que salió y se corrigió: el gancho de las colgadas era sólido aunque nada colgara, y el
+roble se apartaba de esa viga invisible (crecía inclinado).
+
+CPU del vivero con la Monstera, alternando la versión anterior y esta tres veces (laptop a carga
+~5), en p90: de 4,2–4,3 a 4,3–4,5 ms, con 12 llamadas de dibujo menos en la pasada principal; la
+pasada de la vista no entra en la medida de GPU. `capturas/vitrina-con-zoom.jpg`: el roble de 6 m a
+×1, ×½ y ×¼.

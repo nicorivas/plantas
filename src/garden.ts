@@ -16,8 +16,9 @@ import { DomWorld, type ElementQuery, resolve } from "./dom";
 import { DEFAULT_FALL, type FallParams, FallingLeaves } from "./physics/leaves";
 import { Wind, type WindOptions } from "./physics/wind";
 import { Plant, type Placement, potDepth } from "./plant";
+import { View, type ViewAnchor, type ViewOptions } from "./view";
 import { Renderer, type Style } from "./render/canvas";
-import { Renderer3D, webgl2Available } from "./render3d/renderer3d";
+import { type PlantFrame, Renderer3D, webgl2Available } from "./render3d/renderer3d";
 import type { LeafLook3D } from "./render3d/leaves3d";
 import type { PlantView, PotView } from "./plant";
 import { latte, mocha } from "./render/palette";
@@ -121,6 +122,7 @@ export class Garden {
   /** Lo que el renderizador 3D no debe desarmar: lo de las plantas vivas, se vean o no. */
   private keep = new Set<object>();
   private side: { el: Element; plant: Plant } | null = null;
+  private views: View[] = [];
   private top: { el: Element; plant: Plant } | null = null;
   private opts: GardenOptions;
   private time = 0;
@@ -161,16 +163,44 @@ export class Garden {
     if (opts.autostart ?? true) this.start();
   }
 
-  /** Planta una especie en el borde de un elemento. Crece en el próximo cuadro. */
+  /** Planta una especie en el borde de un elemento (o en una vista). Crece en el próximo cuadro. */
   plant(species: Species, placement: Placement): Plant {
-    const el = typeof placement.on === "string" ? resolve(placement.on)[0] : placement.on;
-    if (!el) throw new Error(`no encuentro dónde plantar: ${String(placement.on)}`);
+    const on = placement.on;
     if (this.reduced) placement = { ...placement, growTime: 0 };
     const p = new Plant(species, placement, hashSeed(this.opts.seed ?? 1, this.plants.length + 1));
-    p.anchor = this.world.track(el);
+    if (on instanceof View || (typeof on === "object" && "view" in on && on.view instanceof View)) {
+      // en el escenario de una vista: su piso o un ancla de ella
+      const v = on instanceof View ? on : on.view;
+      p.stage = v;
+      p.anchor = on instanceof View ? v.ground : (on as ViewAnchor);
+    } else {
+      const el = typeof on === "string" ? resolve(on)[0] : on;
+      if (!el) throw new Error(`no encuentro dónde plantar: ${String(on)}`);
+      p.anchor = this.world.track(el as Element);
+    }
     p.anchor.anchors++;
     this.plants.push(p);
     return p;
+  }
+
+  /**
+   * Una vista: el elemento `el` pasa a ser una ventana con zoom a un escenario propio, donde crecen
+   * las plantas que se plantan en ella (`plant(especie, { on: vista })`), a la escala de la página.
+   * Lo que no cabe se sale de la vista; con `contain`, los bordes del elemento son paredes. Solo en
+   * 3D (ver `view.ts`).
+   */
+  view(el: Element | string, o: ViewOptions = {}): View {
+    const e = typeof el === "string" ? document.querySelector(el) : el;
+    if (!e) throw new Error(`no encuentro la vista: ${String(el)}`);
+    const v = new View(e, o);
+    this.views.push(v);
+    return v;
+  }
+
+  /** Quita una vista (sus plantas quedan sin dibujarse: sácalas con `remove`). */
+  removeView(v: View) {
+    const i = this.views.indexOf(v);
+    if (i >= 0) this.views.splice(i, 1);
   }
 
   remove(p: Plant) {
@@ -347,6 +377,13 @@ export class Garden {
     this.time += dt;
     const W = this.world;
     W.update();
+    // los escenarios de las vistas: su piso, sus ganchos y, con `contain`, sus paredes. Si las paredes
+    // se movieron (otro zoom, otro tamaño), las plantas de esa vista vuelven a crecer
+    for (const v of this.views) {
+      const { solids, changed } = v.update();
+      for (const s of solids) W.solids.push({ ...s, back: 0, glyph: -1 });
+      if (changed) W.layoutVersion++;
+    }
     // los maceteros son sólidos: sostenidos por su elemento, se van con él. Con su fondo (su
     // diámetro alrededor de su eje): delante y detrás de un macetero puede colgar una hoja
     for (const p of this.plants) {
@@ -362,10 +399,12 @@ export class Garden {
       if (p.watchLayout(W, this.time)) p.grow(W, this.time, this.palette, true);
       const A = p.anchor;
       if (!A || !A.alive || !A.visible) continue;
-      // lejos de la ventana no se simula, solo sigue a su ancla
+      // lejos de la ventana no se simula, solo sigue a su ancla (una planta de una vista se
+      // simula si su vista se ve)
       if (A.dx || A.dy) p.follow(W);
       const b = p.bounds, m = 300;
-      if (b.x > W.scrollX + W.viewW + m || b.x + b.w < W.scrollX - m || b.y > W.scrollY + W.viewH + m || b.y + b.h < W.scrollY - m) continue;
+      if (p.stage ? !p.stage.visible || p.stage.rect.y > W.viewH + m || p.stage.rect.y + p.stage.rect.h < -m
+        : b.x > W.scrollX + W.viewW + m || b.x + b.w < W.scrollX - m || b.y > W.scrollY + W.viewH + m || b.y + b.h < W.scrollY - m) continue;
       p.step(dt, this.time, this.wind, W, this.circles, this.reduced ? null : this.falling, this.pointerForce);
     }
     const floor = this.opts.floor ? W.docH : null;
@@ -402,6 +441,7 @@ export class Garden {
     const W = this.world, R = this.r3!;
     R.resize(W.viewW, W.viewH);
     const plants = [], warm: { view: PlantView; ghost: null; pot: PotView | null; d: number }[] = [], keep = this.keep;
+    const stages = new Map<View, PlantFrame[]>();
     keep.clear();
     for (const p of this.plants) {
       const A = p.anchor;
@@ -410,6 +450,12 @@ export class Garden {
       if (p.ghost) keep.add(p.ghost.sk);
       const pv = p.potView();
       if (pv) keep.add(pv.geom);
+      // la de una vista se dibuja en su vista, no en la página
+      if (p.stage) {
+        const st = p.stage;
+        if (st.visible) (stages.get(st) ?? stages.set(st, []).get(st)!).push({ view: p.view, ghost: p.ghost, pot: pv, turn: p.turn, pivot: p.turn ? p.pivot() : null });
+        continue;
+      }
       // el margen es el de la sombra: una copa a 300 px de la pared la corre ~160 px abajo
       const b = p.bounds, m = 200;
       if (b.x > W.scrollX + W.viewW + m || b.x + b.w < W.scrollX - m || b.y > W.scrollY + W.viewH + m || b.y + b.h < W.scrollY - m) {
@@ -426,12 +472,14 @@ export class Garden {
       const r = S.el.getBoundingClientRect();
       if (r.width <= 0 || r.height <= 0) return undefined;
       const p = S.plant;
-      return { rect: { x: r.left, y: r.top, w: r.width, h: r.height }, plant: { view: p.view!, ghost: null, pot: p.potView(), turn: p.turn, pivot: p.pivot() } };
+      // desde arriba, una planta de una vista va al zoom de su vista
+      return { rect: { x: r.left, y: r.top, w: r.width, h: r.height }, plant: { view: p.view!, ghost: null, pot: p.potView(), turn: p.turn, pivot: p.pivot() }, scale: p.stage?.scale };
     };
     R.draw({
       scrollX: W.scrollX, scrollY: W.scrollY, solids: W.solids, plants, falling: this.falling,
       palette: this.palette, time: this.time, style: this.style, keep, warm: warm.sort((a, b) => a.d - b.d),
       side: inset(this.side), top: inset(this.top),
+      stages: [...stages].map(([v, list]) => ({ rect: v.rect, scale: v.scale, floor: v.floor, x: v.x, y: v.y, plants: list })),
     });
   }
 

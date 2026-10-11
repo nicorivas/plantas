@@ -9,6 +9,7 @@ import { leafTone } from "./render/palette";
 import { type PotGeom, type PotOptions, type PotShape, type PotSpec, buildPot, potBox, resolvePot } from "./pot";
 import type { LeafSpec } from "./leaves/spec";
 import type { DomWorld, Tracked } from "./dom";
+import type { View, ViewAnchor } from "./view";
 import { BendModel } from "./physics/bend";
 import { type FallingLeaves, LeafModel } from "./physics/leaves";
 import type { Wind } from "./physics/wind";
@@ -28,8 +29,11 @@ export function openingAt(t: number, progress: number, growTime: number): number
 }
 
 export interface Placement {
-  /** El elemento donde nace: un selector o el elemento mismo. */
-  on: Element | string;
+  /**
+   * Dónde nace: un elemento (o su selector), el piso de una vista (`Garden.view`, la vista misma) o
+   * un ancla de ella (`view.hook()`, para colgar).
+   */
+  on: Element | string | View | ViewAnchor;
   /** En qué borde del elemento. Por omisión, arriba. */
   edge?: SideName;
   /** En qué punto de ese borde, de 0 a 1. Por omisión, al medio. */
@@ -134,6 +138,8 @@ export class Plant {
    * un plato giratorio. Positivo, lo que miraba a quien mira se va a la derecha. La física no gira.
    */
   turn = 0;
+  /** La vista en cuyo escenario vive (`Garden.view`), o null si crece sobre la página. */
+  stage: View | null = null;
   private side: Side;
   private up: [number, number];
   private pins: Int32Array = new Int32Array(0);
@@ -256,7 +262,7 @@ export class Plant {
       side: this.side, at, span: this.placement.span ?? [0, 1],
       anchor: { x: A.x, y: A.y, w: A.w, h: A.h, back: A0.back ?? 0 },
       solids,
-      bounds: { x: 0, y: 0, w: world.docW, h: world.docH },
+      bounds: this.stage ? this.stage.bounds : { x: 0, y: 0, w: world.docW, h: world.docH },
       pot: this.pot ? { r: A.w / 2 } : undefined,
     };
     let ctx = ctx0;

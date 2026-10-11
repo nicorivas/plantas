@@ -529,6 +529,7 @@ new Garden({
 | `stats()` | Plantas, nodos, hojas, hojas cayendo y apoyadas, y milisegundos por cuadro |
 | `penetration()` | Cuánto se mete cada cosa en los sólidos (en 3D, en el prisma de cada uno), ahora. Debería dar cero |
 | `sideView(elemento, planta)` | Dibuja `planta` vista de costado dentro de `elemento` (la pared a la izquierda, quien mira a la derecha), escalada para caber: de frente no se ve su fondo. Solo en 3D; `null` la quita |
+| `view(elemento, opciones)` | Una vista: el elemento pasa a ser una ventana con zoom a un escenario propio, donde crecen las plantas que se plantan en ella (`plant(especie, { on: vista })`, o colgadas de `vista.hook()`) a la escala de la página. Lo que no cabe se sale de la vista y no se ve: la escala se mantiene sin achicar la planta ni agrandar el elemento. Opciones: `scale` (el zoom: px de pantalla por px de planta; `vista.setScale(k)` lo cambia), `floor` (a cuántos px del borde de abajo queda el piso), `contain` (los bordes del elemento son paredes y la planta choca con ellos, como con un div). Solo en 3D (`src/view.ts`) |
 | `topView(elemento, planta)` | Dibuja `planta` vista desde arriba dentro de `elemento`, en lugar de su vista de frente (la pared arriba, quien mira abajo), a la escala de la página si cabe. Solo en 3D; `null` vuelve a la de frente |
 | `turn(planta, ángulo)` | Gira la planta sobre su eje vertical (el de su macetero o el de su base), en radianes; positivo, lo de adelante va a la derecha. Como un plato giratorio: gira el dibujo 3D, con su luz y su sombra; la física y el macetero no |
 | `destroy()` | Quita el lienzo y los oyentes |
@@ -801,10 +802,10 @@ reales (`REAL` en `demo/index.html`) van en la vitrina a una sola escala, **1 px
 un vivero de verdad: el roble de 1, 3 o 6 m (copa de 0,5, 1,7 y 4,4 m; la hoja, siempre de 10 cm) y
 la Monstera de 40 cm, 85 cm o 1,45 m (lámina de 20, 35 y 55 cm, juvenil casi sin cortes; maceta de
 15, 25 y 35 cm). Cada tamaño se escribe en cm y de ahí salen los px de la especie y de la maceta.
-La vitrina crece hacia arriba si la planta no cabe y ocupa todo el ancho si es ancha (el roble de 6 m:
-1.320 px de alto, con el catálogo abajo); una regla a la izquierda marca cada 10 cm. El tamaño que
-no cabe a lo ancho en la pantalla se deshabilita (a 390 px, el roble llega a 1 m y la Monstera a
-85 cm). Las demás plantas siguen con su tamaño de antes, sin regla, y los catálogos no cambian. El
+Al principio la vitrina crecía hacia arriba si la planta no cabía y ocupaba todo el ancho si era
+ancha, y el tamaño que no cabía en la pantalla se deshabilitaba; desde la noche del 11-oct es una
+vista de alto fijo con zoom (abajo). Una regla a la izquierda marca cada 10 cm. Las demás plantas
+siguen con su tamaño de antes, sin regla, y los catálogos no cambian. El
 roble de 6 m pesa: el vivero con él, con scroll y el laptop cargado, da 4,4 / 9,4 ms de CPU (mediana
 / p90) con 15.300 hojas.
 
@@ -816,6 +817,17 @@ en `informes/2026-10-11-arboles/diagnostico.md`. Los botones «↶ Girar» y «G
 planta 45° sobre su eje (`turn`, animado en 0,6 s; con la luz y la sombra de la escena, como en un
 plato giratorio), «Desde arriba» la muestra en la vitrina vista desde arriba (`topView`, sin la
 regla) y «De frente» vuelve. En 2D no aparecen.
+
+**La vitrina es una vista (desde el 11-oct, noche).** Pedido de Nico: que la vista previa quede
+del mismo tamaño y más alta, con niveles de zoom arriba, y que si el árbol no cabe se salga de la
+vista, para mantener la escala sin agrandar el contenedor. La vitrina tiene un alto fijo (entre 480
+y 720 px según la ventana; 520 en el teléfono) y es una vista (`g.view`): la planta crece a su escala
+en un escenario propio y se ve con zoom ×4, ×2, ×1, ×½ o ×¼ (a ×1, 1 px es medio centímetro en las
+plantas a escala). La regla sigue el zoom. Las flores ya no se agrandan en la vitrina: para verlas de
+cerca está el zoom. «Contener» hace que la planta choque con los bordes de la vitrina, como antes.
+Las colgadas cuelgan de un gancho arriba de la vista, que sigue al borde con el zoom. Los tamaños
+reales ya no se deshabilitan en el teléfono: lo que no cabe se sale. En 2D la planta crece sobre la
+mesa, como antes, sin zoom. Los catálogos no cambian.
 
 Hasta donde dicen los informes, la página publicada es anterior al 3D y a las flores: no se volvió a publicar. Para volver a publicarla: `npm
 run sitio`, y publicar `dist-sitio/sitio.html` en el mismo enlace con `dist-sitio/plantas.js`,
@@ -851,7 +863,8 @@ volver a publicarla: `npm run tienda`, y publicar `dist-tienda/tienda.html` en e
 
 | Archivo | Qué es |
 |---|---|
-| `src/garden.ts` | El jardín: lienzo, bucle, puntero, viento, API pública (`plant`, `remove`, `regrow`, `shake`, `shed`, `gust`, `clearFalling`, `stats`, `penetration`, `sideView`, `topView`, `turn`) |
+| `src/garden.ts` | El jardín: lienzo, bucle, puntero, viento, API pública (`plant`, `remove`, `regrow`, `shake`, `shed`, `gust`, `clearFalling`, `stats`, `penetration`, `view`, `sideView`, `topView`, `turn`) |
+| `src/view.ts` | Las vistas: un elemento como ventana con zoom a un escenario propio (piso, ganchos para colgar y, con `contain`, paredes), lejos del contenido de la página |
 | `src/plant.ts` | Una planta viva: ancla, crecimiento, firma del layout, paso de física |
 | `src/dom.ts` | El DOM como cajas: elementos sólidos, letras por caja de tinta, scroll |
 | `src/skeleton.ts` | El esqueleto que producen las especies, y la regla de Leonardo |

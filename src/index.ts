@@ -2,6 +2,7 @@
 
 export { Garden, type GardenOptions, type GardenStats, type Penetration } from "./garden";
 export { Plant, type Placement, type PlantView, type PotView, DEFAULT_Z } from "./plant";
+export { View, type ViewOptions, type ViewAnchor } from "./view";
 export { type Skeleton, type LeafSet, type Crown, crownShell } from "./skeleton";
 export { DEPTH_ATTR, THICKNESS_ATTR, type Tracked, type Solid } from "./dom";
 export { type Box } from "./core/geom";

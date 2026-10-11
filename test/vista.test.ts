@@ -1,0 +1,78 @@
+/* Las vistas (src/view.ts): un elemento como ventana con zoom a un escenario propio. */
+import { describe, expect, it } from "vitest";
+import { penetration3 } from "../src/core/geom";
+import type { DomWorld, Solid } from "../src/dom";
+import { Plant } from "../src/plant";
+import { mocha } from "../src/render/palette";
+import { oak } from "../src/species/trees";
+import { View } from "../src/view";
+
+/** Un elemento de mentira: solo su caja en la ventana. */
+const el = (left: number, top: number, width: number, height: number) =>
+  ({ isConnected: true, getBoundingClientRect: () => ({ left, top, width, height }) }) as unknown as Element;
+const world = (solids: Solid[]) => ({ solids, docW: 1400, docH: 1200, layoutVersion: 0 }) as unknown as DomWorld;
+
+describe("vistas", () => {
+  it("el centro del elemento mira al centro del escenario y el piso queda a `floor` del borde de abajo, con el zoom", () => {
+    const v = new View(el(100, 50, 400, 600), { floor: 34, scale: 2 });
+    v.update();
+    expect(v.toScreen(v.x, v.y)).toEqual([300, 50 + 600 - 34]);
+    // 100 px de planta a la derecha y arriba del piso, a ×2, son 200 de pantalla
+    expect(v.toScreen(v.x + 100, v.y - 100)).toEqual([500, 616 - 200]);
+    const [x, y] = v.toStage(500, 416);
+    expect(x).toBeCloseTo(v.x + 100, 6);
+    expect(y).toBeCloseTo(v.y - 100, 6);
+    // el escenario está lejos del contenido de la página
+    expect(v.x).toBeLessThan(-10000);
+  });
+
+  it("el gancho sigue al borde de arriba con el zoom y es sólido solo si algo cuelga de él", () => {
+    const v = new View(el(0, 0, 400, 600), { floor: 34, scale: 1 });
+    const h = v.hook(0, 200);
+    let { solids } = v.update();
+    expect(solids.some((s) => s.ref === h)).toBe(false);
+    expect(h.y).toBeCloseTo(v.y - (600 - 34), 6);
+    h.anchors++;
+    v.setScale(0.5);
+    ({ solids } = v.update());
+    expect(solids.some((s) => s.ref === h)).toBe(true);
+    // a ×½ el borde de arriba está el doble de lejos del piso, y el gancho se corrió con él
+    expect(h.y).toBeCloseTo(v.y - (600 - 34) * 2, 6);
+    expect(h.dy).toBeCloseTo(-(600 - 34), 6);
+  });
+
+  it("con `contain`, los bordes del elemento son paredes; cambiar el zoom las mueve y lo avisa", () => {
+    const v = new View(el(0, 0, 400, 600), { floor: 34, scale: 1, contain: true });
+    const a = v.update();
+    expect(a.changed).toBe(true);
+    expect(a.solids.length).toBe(4); // el piso y tres paredes
+    expect(v.update().changed).toBe(false);
+    v.setScale(2);
+    expect(v.update().changed).toBe(true);
+    v.contain = false;
+    const b = v.update();
+    expect(b.changed).toBe(true);
+    expect(b.solids.length).toBe(1);
+  });
+
+  it("una planta en la vista crece en su escenario, sobre su piso, sin entrar en nada", () => {
+    const v = new View(el(0, 0, 500, 640), { floor: 34, scale: 1 });
+    const { solids: s0 } = v.update();
+    const p = new Plant(oak({ height: 600, width: 440 }), { on: v, z: "free" }, 3);
+    p.stage = v;
+    p.anchor = v.ground;
+    v.ground.anchors++;
+    const solids = s0.map((s) => ({ ...s, back: 0, glyph: -1 })) as Solid[];
+    p.grow(world(solids), 0, mocha, true);
+    const b = p.view!.bend;
+    expect(b.n).toBeGreaterThan(200);
+    let top = Infinity;
+    for (let i = 0; i < b.n; i++) {
+      expect(Math.abs(b.x[i] - v.x)).toBeLessThan(600);
+      top = Math.min(top, b.y[i]);
+      if (!b.pinned[i]) for (const s of solids) expect(penetration3(b.x[i], b.y[i], b.z[i], s, 0)).toBe(0);
+    }
+    // a escala: 600 px de alto sobre el piso (el escenario no la recorta a la página)
+    expect(v.y - top).toBeGreaterThan(500);
+  });
+});

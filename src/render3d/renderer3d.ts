@@ -50,6 +50,22 @@ export interface PlantFrame {
 export interface Inset {
   rect: { x: number; y: number; w: number; h: number };
   plant: PlantFrame;
+  /** Desde arriba: la escala (px de pantalla por px), en vez de la de la página o la que quepa. */
+  scale?: number;
+}
+
+/**
+ * Una vista (`view.ts`): sus plantas viven en un escenario lejos de la página y se dibujan de
+ * frente en `rect`, con zoom `scale`, el centro del escenario (`x`) al centro del rectángulo y su
+ * piso (`y`) a `floor` px del borde de abajo. Lo que no cabe se corta.
+ */
+export interface StageFrame {
+  rect: { x: number; y: number; w: number; h: number };
+  scale: number;
+  floor: number;
+  x: number;
+  y: number;
+  plants: readonly PlantFrame[];
 }
 
 export interface Frame {
@@ -84,6 +100,7 @@ export interface Frame {
    * de su vista de frente, a la escala de la página si cabe.
    */
   top?: Inset;
+  stages?: readonly StageFrame[];
 }
 
 const M1 = new Matrix4(), M2 = new Matrix4();
@@ -312,11 +329,72 @@ export class Renderer3D {
     g?.end();
     this.info0 = { calls: R.info.render.calls, triangles: R.info.render.triangles, gpuMs: g?.last ?? -1, fallback: fallback.length };
     for (const o of topHidden) o.visible = true;
+    for (const st of f.stages ?? []) this.drawStage(st, f, f.top?.plant.view.sk);
     if (f.side) this.drawInset(f.side, "side");
     if (f.top) this.drawInset(f.top, "top");
     this.drawFallback(fallback, f);
     this.collect(f.keep);
     if (f.warm?.length && performance.now() - t0 < WARM_UNDER) this.warmOne(f.warm, f.palette);
+  }
+
+  /**
+   * Una vista: sus plantas (y sus maceteros), de frente, con su zoom, en su rectángulo, con la
+   * pared del escenario detrás para recibir su sombra (el mapa de sombras se rehace para el
+   * escenario: el de la página no lo cubre). `skip`: la que se está viendo desde arriba.
+   */
+  private drawStage(st: StageFrame, f: Frame, skip?: Skeleton) {
+    const R = this.renderer, { rect } = st, W = this.w, H = this.h, k = st.scale;
+    if (rect.w < 8 || rect.h < 8 || rect.x + rect.w <= 0 || rect.y + rect.h <= 0 || rect.x >= W || rect.y >= H) return;
+    const keep = new Set<Object3D>();
+    const frame = { time: f.time, palette: f.palette, solids: f.solids };
+    let zMax = 60;
+    for (const pf of st.plants) {
+      if (pf.view.sk === skip) continue;
+      for (const v of pf.ghost ? [pf.ghost, pf.view] : [pf.view]) {
+        if (v.alpha <= 0) continue;
+        const e = this.plantEntry(v);
+        if (!e) continue;
+        e.idle = 0;
+        for (const p of e.parts) { p.object.visible = true; p.update(v, frame); setTurn(p.object, pf.turn ?? 0, pf.pivot); keep.add(p.object); }
+        zMax = Math.max(zMax, v.zRange[1]);
+      }
+      if (pf.pot) { this.potPart(pf.pot, f.palette); const pe = this.pots.get(pf.pot.geom); if (pe) keep.add(pe.part.object); }
+    }
+    if (!keep.size) return;
+    // la ventana del escenario, en px de página: lo que se ve en el rectángulo con este zoom
+    const ww = rect.w / k, hh = rect.h / k;
+    const sx = st.x - ww / 2, sy = st.y + st.floor / k - hh;
+    const cam = this.sideCam;
+    cam.left = -ww / 2; cam.right = ww / 2; cam.top = hh / 2; cam.bottom = -hh / 2;
+    cam.near = 1; cam.far = 4000;
+    cam.position.set(st.x, -(sy + hh / 2), 2000);
+    cam.up.set(0, 1, 0);
+    cam.lookAt(st.x, -(sy + hh / 2), 0);
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+    // la pared del escenario, para la sombra, hasta el piso (debajo está el borde de la mesa), y el
+    // sol ceñido a él
+    const wall = this.wall, wTop = sy - 200;
+    wall.position.set(st.x, (wTop + st.y) / 2, 0);
+    wall.scale.set(ww + 400, st.y - wTop, 1);
+    keep.add(wall);
+    const hidden: Object3D[] = [];
+    for (const o of this.root.children) if (o.visible && !keep.has(o)) { o.visible = false; hidden.push(o); }
+    const saved = { w: this.w, h: this.h };
+    this.w = ww; this.h = hh;
+    this.shadowCamera(sx, sy, zMax);
+    this.w = saved.w; this.h = saved.h;
+    R.setScissorTest(true);
+    R.setViewport(rect.x, H - rect.y - rect.h, rect.w, rect.h);
+    R.setScissor(rect.x, H - rect.y - rect.h, rect.w, rect.h);
+    R.render(this.scene, cam);
+    R.setScissorTest(false);
+    R.setViewport(0, 0, W, H);
+    for (const o of hidden) o.visible = true;
+    // fuera de su vista no se ven (el cuadro siguiente las vuelve a esconder igual)
+    for (const o of keep) if (o !== wall) o.visible = false;
+    wall.position.set(f.scrollX + W / 2, f.scrollY + H / 2, 0);
+    wall.scale.set(W + 400, H + 400, 1);
   }
 
   /**
@@ -367,9 +445,9 @@ export class Renderer3D {
       cam.up.set(0, 1, 0);
       cam.lookAt(from + 1, cy, cz);
     } else {
-      // el eje al centro; a la escala de la página, salvo que no quepa
+      // el eje al centro; a la escala de su vista o a la de la página, salvo que no quepa
       const ax = Math.max(P[0] - x0, x1 - P[0]) + pad, az = Math.max(P[1] - z0, z1 - P[1]) + pad;
-      const k = Math.min(1, rect.w / (2 * ax), rect.h / (2 * az));
+      const k = s.scale ?? Math.min(1, rect.w / (2 * ax), rect.h / (2 * az));
       hw = rect.w / (2 * k); hh = rect.h / (2 * k);
       const top = -(y0 - pad) + 20;
       cam.near = 1; cam.far = y1 - y0 + 2 * pad + 40;
