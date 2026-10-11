@@ -22,6 +22,7 @@ import type { BuildContext3D, Frame3D, Part3D } from "./registry";
 import { buildBlades } from "./grass3d";
 import { type TubeData, buildTubes } from "./tubes";
 import { clusterMesh } from "./clusters";
+import { FlowerMesh } from "./flowers3d";
 
 /**
  * Un cuadro subdividido para las hojas: `sx` × `sy` tramos, en [0, 1]², repetido en `layers`
@@ -53,6 +54,8 @@ export class PlantMesh implements Part3D {
   readonly fallen: Mesh | null = null;
   /** Los racimos de hojas de un árbol (`clusters.ts`): siguen la pose en el sombreador. */
   readonly clusters: Mesh | null = null;
+  /** Las flores (`flowers3d.ts`): sus piezas y tarjetas, que siguen la pose en el sombreador. */
+  readonly flowers: FlowerMesh | null = null;
   readonly fallenCap: number = 0;
   readonly cells: AtlasCell[] = [];
   readonly look: LeafLook3D | null = null;
@@ -97,7 +100,20 @@ export class PlantMesh implements Part3D {
       }
     }
     const S = sk.leaves, F = sk.flowers;
-    if (S.count + F.count > 0) {
+    // las flores van aparte (flowers3d.ts), con la pose de la planta: la textura existe aunque no
+    // haya ramas que dibujar
+    if (F.count > 0) {
+      if (!this.pose) {
+        const rows = poseRows(sk.count);
+        this.poseData = new Float32Array(POSE_W * rows * 4);
+        this.pose = new DataTexture(this.poseData, POSE_W, rows, RGBAFormat, FloatType);
+        this.pose.magFilter = NearestFilter; this.pose.minFilter = NearestFilter;
+        this.bu.uPose.value = this.pose;
+      }
+      this.flowers = new FlowerMesh(v, this.bu.uPose, ctx.dpr, ctx.anisotropy);
+      this.group.add(this.flowers.object);
+    }
+    if (S.count > 0) {
       const variants = pickVariants(S);
       const geoms: LeafGeom[] = [], colors: string[] = [], lengths: number[] = [];
       for (let k = 0; k < variants.rep.length; k++) {
@@ -108,11 +124,8 @@ export class PlantMesh implements Part3D {
       let meanL = 0;
       for (let i = 0; i < S.count; i++) { lengths[variants.of[i]] = Math.max(lengths[variants.of[i]], S.length[i]); meanL += S.length[i]; }
       meanL /= Math.max(1, S.count);
-      let petals = 5;
-      if (F.count) { const c = new Map<number, number>(); for (let i = 0; i < F.count; i++) c.set(F.petals[i], (c.get(F.petals[i]) ?? 0) + 1); petals = [...c].sort((a, b) => b[1] - a[1])[0][0]; }
       const A = paintAtlas({
         geoms, colors, lengths, spec: v.look.leaf, palette: v.palette, stem: v.look.stems[v.look.stems.length - 1], dpr: ctx.dpr,
-        flowers: F.count ? { colors: v.look.flowers, pollen: v.look.pollen, petals } : undefined,
       });
       this.cells = A.cells;
       const tex = new DataTexture(A.data, A.width, A.height, RGBAFormat, UnsignedByteType);
@@ -128,7 +141,7 @@ export class PlantMesh implements Part3D {
       for (let i = 0; i < S.count; i++) maxL = Math.max(maxL, S.length[i]);
       const layers = leafLayers(look, maxL, ctx.dpr);
       applyLeafLook(this.lu, look, layers);
-      const I = buildLeafInstances(v, { variants, cells: A.cells, look, toSun: ctx.toSun, seed: hashSeed(sk.count, 0x3d) });
+      const I = buildLeafInstances(v, { variants, cells: A.cells, look, toSun: ctx.toSun, seed: hashSeed(sk.count, 0x3d), flowers: false });
       this.inst = I;
       for (let i = 0; i < S.count; i++) if (v.leaves.geoms[i]) ctx.own(v.leaves.geoms[i], this, variants.of[i]);
       const big = meanL > 40;
@@ -189,6 +202,7 @@ export class PlantMesh implements Part3D {
       packPose(v.bend, this.poseData);
       this.pose.needsUpdate = true;
     }
+    this.flowers?.update(v, f);
     if (this.inst && this.leaves) {
       updateLeafInstances(this.inst, v, time);
       const g = this.leaves.geometry;
@@ -261,6 +275,7 @@ export class PlantMesh implements Part3D {
       (m.material as { dispose(): void }).dispose();
       (m.customDepthMaterial as { dispose(): void } | undefined)?.dispose();
     }
+    this.flowers?.dispose();
     this.pose?.dispose();
     this.atlas?.dispose();
     this.group.removeFromParent();

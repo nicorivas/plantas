@@ -24,6 +24,8 @@ import type { Box } from "../core/geom";
 import type { Palette } from "../species/types";
 import { buildBark } from "./bark";
 import { drawBodies } from "./body";
+import { drawBlooms2D } from "../flowers/cards2d";
+import { LEGACY } from "../skeleton";
 
 export type Style = "flat" | "ink";
 
@@ -419,6 +421,9 @@ export class Renderer {
     const F = v.sk.flowers;
     if (!F.count) return;
     const c = this.ctx;
+    // las flores con genoma: su tarjeta (flowers/cards2d.ts); en tinta, como las de siempre
+    const genomes = style !== "ink" && !!v.look.blooms?.length;
+    if (genomes) drawBlooms2D(c, v, (k) => this.here(k));
     const { look, bend, sk } = v;
     const g = v.progress;
     const n = look.flowers.length;
@@ -426,6 +431,7 @@ export class Renderer {
     for (let k = 0; k < n; k++) petals.push(new Path2D());
     const pollen = new Path2D();
     for (let i = 0; i < F.count; i++) {
+      if (genomes && F.genome[i] !== LEGACY) continue;
       const s = Math.min(1, Math.max(0, (g - F.birth[i]) / 0.15));
       if (s <= 0 || !this.here(F.node[i])) continue;
       const k = F.node[i];

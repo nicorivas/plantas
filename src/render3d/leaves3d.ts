@@ -151,12 +151,17 @@ export interface BuildLeafOptions {
   look: LeafLook3D;
   toSun: readonly number[];
   seed: number;
+  /**
+   * Si las flores van como una instancia más de las hojas (una corola en taza, lo de antes del
+   * motor de flores). El dibujo de la librería las arma aparte (`flowers3d.ts`): false.
+   */
+  flowers?: boolean;
 }
 
 /** Arma los datos fijos de las hojas y las flores de una planta. */
 export function buildLeafInstances(v: PlantView, o: BuildLeafOptions): LeafInstances {
   const S = v.sk.leaves, F = v.sk.flowers, M = v.leaves;
-  const nl = S.count, nf = F.count, n = nl + nf;
+  const nl = S.count, nf = o.flowers === false ? 0 : F.count, n = nl + nf;
   const I: LeafInstances = {
     count: n, leaves: nl, flowers: nf,
     base: new Float32Array(n * 4), tip: new Float32Array(n * 3), norm: new Float32Array(n * 3),

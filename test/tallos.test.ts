@@ -129,7 +129,10 @@ describe("especies nuevas", () => {
     const pot = { x: 600, y: 760, w: 62, h: 80 };
     const tones = (sp: Species) => new Set(growIn(sp, context(pot, 0, 0.5, [GROUND, pot], 5)).grown.skeleton.tone);
     expect(tones(strelitzia()).has(3)).toBe(true); // sépalos naranjos
-    expect(tones(peaceLily()).has(2)).toBe(true); // espata
+    // la espata y el espádice, desde el motor de flores: una flor con genoma por vara
+    const pl = growIn(peaceLily(), context(pot, 0, 0.5, [GROUND, pot], 5)).grown.skeleton.flowers;
+    expect(pl.count).toBeGreaterThan(0);
+    expect(pl.genome[0]).toBeLessThan(2);
     expect(tones(rubberPlant()).has(2)).toBe(true); // estípula
     const o = growIn(orchid({ spikes: 1 }), context(pot, 0, 0.5, [GROUND, pot], 5)).grown.skeleton;
     expect(o.flowers.count).toBeGreaterThan(5);

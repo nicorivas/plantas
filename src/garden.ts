@@ -11,6 +11,7 @@
 import { type Circle, penetration3 } from "./core/geom";
 import { hashSeed } from "./core/rng";
 import { clusterProbes } from "./species/twigs";
+import { flowerProbes } from "./flowers/probes";
 import { DomWorld, type ElementQuery, resolve } from "./dom";
 import { DEFAULT_FALL, type FallParams, FallingLeaves } from "./physics/leaves";
 import { Wind, type WindOptions } from "./physics/wind";
@@ -102,6 +103,8 @@ export interface Penetration {
   leaves: number;
   /** La mayor penetración del centro de una hoja suelta. */
   falling: number;
+  /** La mayor penetración de una pieza de una flor (sépalo, pétalo, estambre: la base, el medio y la punta, al centro y en los bordes). */
+  flowers: number;
 }
 
 const DT = 1 / 60;
@@ -259,7 +262,7 @@ export class Garden {
   /** Mide cuánto se mete cada cosa en los sólidos, ahora. Debería dar cero. */
   penetration(): Penetration {
     const S = this.world.solids;
-    const out: Penetration = { branches: 0, leaves: 0, falling: 0 };
+    const out: Penetration = { branches: 0, leaves: 0, falling: 0, flowers: 0 };
     for (const p of this.plants) {
       const v = p.view, A = p.anchor;
       // una planta cuyo elemento no se ve no está en el mundo: ni se simula ni se dibuja
@@ -280,6 +283,7 @@ export class Garden {
       };
       for (let i = 0; i < L.count; i++) if (v.leaves.attached[i]) v.leaves.probes(i, bend, probe);
       clusterProbes(v, probe, S);
+      flowerProbes(v, (x, y, z) => { for (const s of S) out.flowers = Math.max(out.flowers, penetration3(x, y, z, s, 0)); }, S);
     }
     const f = this.falling;
     // la lámina de las que caen, no solo su centro: de canto, la punta asomaba por delante de una tarjeta

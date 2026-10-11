@@ -22,6 +22,15 @@ import { type StemPlane, bladePose, clearPose, clearTurn, elastica, fitAzimuth, 
 import { DIVERGENCE } from "./phyllotaxis";
 import { type FernOptions, fern } from "./conifer";
 import { type RosetteOptions, growRosette, rosetteDepth } from "./rosette";
+import { orchidFlower, spatheFlower } from "../flowers/catalog";
+import type { FlowerSpec } from "../flowers/spec";
+import { unitReach } from "../flowers/inflorescence";
+
+/** Cuánto ocupa una espata de tamaño 1. */
+const SPATHE_REACH = unitReach(spatheFlower("#ffffff", "#ffffff"));
+
+/** Cuánto ocupa una flor de orquídea de tamaño 1 (no depende del color). */
+const ORCHID_REACH = unitReach(orchidFlower("#ffffff", "#ffffff"));
 import { type ColorOverride, type GrowContext, type Grown, type Palette, type Pin, type Species, edgePoint } from "./types";
 
 /** Lo que aceptan todas las especies de este archivo. */
@@ -599,6 +608,7 @@ type RosettePreset = Partial<Omit<RosetteOptions, "leaf">> & { leaf?: LeafSpec |
 function rosettePlus(
   kind: string, ro: RosetteOptions, stems: (p: Palette) => string[], extra: (ctx: GrowContext, b: SkeletonBuilder, shoots: ReturnType<typeof growRosette>) => void,
   flowers?: (p: Palette) => string[], pollen?: (p: Palette) => string, reach = 0,
+  blooms?: (p: Palette, look: ReturnType<ReturnType<typeof looks>>) => FlowerSpec[],
 ): Species {
   const spec = resolveLeaf(ro.leaf, "elliptic");
   return {
@@ -607,7 +617,7 @@ function rosettePlus(
     depth: rosetteDepth(ro),
     bend: { ...DEFAULT_BEND, bend: 0.3, sway: 3.2, swayTrunk: 1.5, damping: 0.3, stiffness: 1.4, ...ro.bend },
     leaf: { ...DEFAULT_LEAF, flutter: 0.25, frequency: 6, ...ro.leafMotion },
-    look: looks(ro, spec, stems, flowers, pollen),
+    look: (p: Palette) => { const L = looks(ro, spec, stems, flowers, pollen)(p); return blooms ? { ...L, blooms: blooms(p, L) } : L; },
     grow(ctx: GrowContext): Grown {
       const b = new SkeletonBuilder(ctx.z), pins: Pin[] = [];
       const shoots = growRosette(ro, ctx, b, pins);
@@ -723,24 +733,19 @@ export function peaceLily(o: RosettePreset & { flowers?: number } = {}): Species
       });
       if (scape.length < 8) continue;
       const T = scape[scape.length - 1], d = dirOf(b, T, up);
-      // la espata: angosta en la base, ancha a un tercio y en punta, un poco abierta de la vara
-      const W = range(r, 6.5, 8.5);
-      const tilt = range(r, 0.2, 0.45);
-      const sp = stalk(b, ctx, T, {
-        phi: new Array(9).fill(0), sgn, len: range(r, 30, 40), up: d + sgn * tilt,
-        radius: (u) => 0.4 + W * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.8)), 1.2), tone: old ? 3 : 2,
-        birth: [Math.min(1, birth0 + 0.3), Math.min(1, birth0 + 0.38)],
-      });
-      if (sp.length < 3) continue;
-      // el espádice: un cilindro crema delante de la espata, más derecho que ella; se arma
-      // con flores sin pétalos para que se dibuje encima
-      const sx = stalk(b, ctx, sp[1], {
-        phi: new Array(5).fill(0), sgn, len: range(r, 11, 15), up: d + sgn * tilt * 0.4,
-        radius: () => 0.2, tone: old ? 3 : 2, birth: [Math.min(1, birth0 + 0.36), Math.min(1, birth0 + 0.4)],
-      });
-      sx.forEach((n, q) => b.flower(n, 2.7 - 0.25 * q, 0, old ? 1 : 0, Math.min(1, birth0 + 0.42)));
+      // la espata y el espádice, con el motor de flores (flowers/catalog.ts, `spatheFlower`): la
+      // espata erguida como una vela, abierta hacia quien mira, y el espádice crema delante. La vieja,
+      // verdosa (el genoma 1)
+      const tilt = sgn * range(r, 0.15, 0.35);
+      const ax: Vec3 = norm([Math.cos(d + tilt), Math.sin(d + tilt), 0.12]);
+      const size = range(r, 30, 40);
+      b.bloom(T, old ? 1 : 0, size, Math.min(1, birth0 + 0.25), Math.min(1, birth0 + 0.35), SPATHE_REACH * size + 0.5, ax, 1);
     }
-  }, (p) => [mix(p.cream, p.pollen, 0.35), mix(p.cream, p.stem, 0.55)]);
+  }, (p) => [mix(p.cream, p.pollen, 0.35), mix(p.cream, p.stem, 0.55)], undefined, 0, (p, L) => {
+    // la espata blanca (en latte, algo verde: el blanco se perdía en el fondo) y la vieja, verdosa
+    const white = mix(p.cream, p.stem, p.name === "latte" ? 0.3 : 0.12), green = mix(p.cream, p.stem, 0.5);
+    return [spatheFlower(white, L.flowers[0]), spatheFlower(green, L.flowers[1] ?? L.flowers[0])];
+  });
 }
 
 /* ─── Orquídea ───────────────────────────────────────────────────────────────── */
@@ -779,10 +784,15 @@ export function orchid(o: OrchidOptions = {}): Species {
     bend: { ...DEFAULT_BEND, bend: 0.22, sway: 3, swayTrunk: 1.6, damping: 0.3, stiffness: 1.5, ...o.bend },
     leaf: { ...DEFAULT_LEAF, flutter: 0.06, frequency: 4, ...o.leafMotion },
     // 0 la base verde, 1 la vara verde morada, 2 la raíz gris plata, 3 su punta verde
-    look: looks(o, spec, (p) => [p.stem, mix(p.stem, p.purple, 0.35), mix(p.cream, p.bark, 0.45), leafTone(p, "paleYoung")],
-      // blanca con un rubor (en latte, más rubor: el blanco se perdía en el fondo), rosada, magenta
-      (p) => [mix(leafTone(p, "white"), p.flowers[0], p.name === "latte" ? 0.4 : 0.12), mix(p.flowers[0], p.cream, 0.3), mix(p.flowers[1], p.flowers[0], 0.35)],
-      (p) => mix(p.pollen, p.flowers[5] ?? p.pollen, 0.25)),
+    look: (p: Palette) => {
+      const L = looks(o, spec, (q) => [q.stem, mix(q.stem, q.purple, 0.35), mix(q.cream, q.bark, 0.45), leafTone(q, "paleYoung")],
+        // blanca con un rubor (en latte, más rubor: el blanco se perdía en el fondo), rosada, magenta
+        (q) => [mix(leafTone(q, "white"), q.flowers[0], q.name === "latte" ? 0.4 : 0.12), mix(q.flowers[0], q.cream, 0.3), mix(q.flowers[1], q.flowers[0], 0.35)],
+        (q) => mix(q.pollen, q.flowers[5] ?? q.pollen, 0.25))(p);
+      // la flor con el motor (flowers/catalog.ts): tres sépalos, dos pétalos y el labelo, de otro color
+      const lip = mix(L.flowers[2] ?? L.pollen, L.pollen, 0.35);
+      return { ...L, blooms: L.flowers.slice(0, 3).map((c, k) => orchidFlower(c, k === 0 ? mix(lip, L.flowers[0], 0.3) : lip)) };
+    },
     grow(ctx: GrowContext): Grown {
       const r = ctx.rng, b = new SkeletonBuilder(ctx.z), pins: Pin[] = [];
       const up = Math.atan2(ctx.uy, ctx.ux);
@@ -829,9 +839,15 @@ export function orchid(o: OrchidOptions = {}): Species {
         const open = Math.max(1, Math.round((o.flowers ?? 6) * (k ? 0.7 : 1)));
         for (let q = first; q < spike.length; q++) {
           const f = (q - first) / Math.max(1, spike.length - first - 1);
+          // abren de la base a la punta; las últimas quedan en botón (abren después de 1,12, cuando la
+          // planta ya terminó de crecer)
           const buds = spike.length - q <= 3 || q - first >= open;
-          const size = buds ? 3.6 - 1.2 * f : 9.5 * (1 - 0.3 * f) * range(r, 0.92, 1.05);
-          b.flower(spike[q], size, buds ? 0 : 5, tone, Math.min(1, birth0 + 0.4 + 0.2 * f));
+          const size = 9.5 * (1 - 0.3 * f) * range(r, 0.92, 1.05);
+          const at = Math.min(1, birth0 + 0.4 + 0.2 * f);
+          const opens = buds ? 1.18 + 0.06 * (q - first) : at;
+          // de frente a quien mira, algo hacia arriba y hacia afuera de la vara
+          const ax: Vec3 = norm([sgn * 0.25 + gauss(r, 0.1), -0.2 + gauss(r, 0.08), 1]);
+          b.bloom(spike[q], tone, size, at - 0.15, opens, ORCHID_REACH * size + 0.5, ax, 5);
         }
       }
       // raíces aéreas: salen sobre la corteza, gruesas, y se apoyan en el borde
