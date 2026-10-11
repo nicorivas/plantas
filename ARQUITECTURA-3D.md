@@ -523,6 +523,32 @@ export const tulip = (o = {}) => flowering({ flower: TULIP, stems: [1, 3], heigh
 | 2D | Las flores con genoma se estampan con su tarjeta (`cards2d.ts`), con el mismo tiempo; las de siempre y la tinta, como antes |
 | Contra el DOM | La cabeza es una esfera de radio `reach` alrededor de su nodo que la física deja libre; `penetration().flowers` mide las piezas de las flores cercanas a un sólido (en botón colgante, su nodo). Las piezas no salen de esa esfera (la prueban `flores.test.ts` y `flores3d.test.ts`) |
 
+### Las silvestres, las chilenas y los prados (f3-silvestres)
+
+`flowers/wild.ts` (genomas y variedades) y `species/wild.ts` (las especies): amapola, margarita,
+diente de león, campanula, aciano, trébol, copihue, alstroemeria, añañuca, capachito, chagual,
+azulillo, y `wildMeadow({ mix: "wild" | "chilean" | [...] })`. Cada una acepta `variety` y `scale` y
+trae `.varieties` (`wildSpecies`, la misma forma que `gardenSpecies` de f2). Se ven en
+`demo/silvestres.html` (`?especie=`, `&vista=cerca|macizo|etapas|prado`). Lo que agregó la pista:
+
+- **Varias cabezas en una mata** (`flowering({ alternates: [{ flower, share, height, open }] })`):
+  cada vara lleva, con probabilidad `share`, otro genoma (otro índice de `look.blooms`) en una vara
+  `height` veces más alta. El diente de león pone así sus relojes entre las flores.
+- **Una cabezuela como un objeto**: cuando las flores miden 2–4 px (el trébol), la cabezuela es un
+  genoma cuyas piezas son las florecitas, nacidas en la superficie de una bola (radio y altura de
+  cada vuelta) y con su propio destino: solo la vuelta de abajo se marchita.
+- **Una esfera de piezas** (el reloj del diente de león): vueltas de piezas finas a ángulos de 0,1 a
+  2,85 rad del eje, con `fate: "drop"`: al final se van. **Una bolsa** (el capachito): una pieza
+  soldada (`fuse: 1`) con ángulo π/2 y `curl: −π` es una bola cerrada.
+- **La marchitez colorea solo lo que tiene destino** (`petalmat.ts`): lo que queda (`never`: el
+  disco, la cápsula, los sépalos, las florecitas de arriba del trébol) no se pone pardo, igual que
+  en el 2D.
+- `InflorescenceSpec.branchTip`: la punta de cada rama de una panícula sin flores (el chagual).
+- `vine({ flower, flowerSize })`: una enredadera que florece con un genoma; cada flor cuelga de un
+  pedicelo que sale del borde hacia afuera, abajo y hacia quien mira (el copihue). Sin genoma, la
+  flor de siempre.
+- `meadow.ts` exporta `eachAlongEdge`, `bandOf` y `stalk` para los prados.
+
 ### Lo que falta (para las pistas de especies y la integración)
 
 - Las tarjetas se iluminan con una normal de domo, no con una normal horneada (flores-render.md §7).
