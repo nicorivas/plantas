@@ -103,11 +103,11 @@ export const ROSE: FlowerSpec = {
   name: "rosa", face: "stalk", open: 0.14, last: 0.55, wilt: 0.15, fate: "drop",
   whorls: [
     sepals(5, { length: 0.55, radius: 0.12, angle: [0.12, 2.0, 0.2], petal: { aspect: 0.28, widest: 0.25, claw: 0.7, tip: 1, cup: 0.3, curl: 0.5, thickness: 0.02, translucency: 0.3 } }),
-    { organ: "petal", count: 8, spiral: true, length: 1, radius: 0.16, angle: [0.1, 1.2, 0.5], budLength: 0.7, budCurl: 0.4, color: ROSE_RED,
+    { organ: "petal", count: 8, spiral: true, length: 1, radius: 0.16, angle: [0.1, 1.2, 0.5], budLength: 0.85, budCurl: 0.4, color: ROSE_RED,
       petal: rosePetal({ cup: 0.9, reflex: 1.1, curl: 0.2 }) },
-    { organ: "petal", count: 10, spiral: true, length: 0.85, radius: 0.1, height: 0.03, angle: [0.08, 0.72, 0.4], budLength: 0.75, budCurl: 0.3, color: ROSE_RED,
+    { organ: "petal", count: 10, spiral: true, length: 0.85, radius: 0.1, height: 0.03, angle: [0.08, 0.72, 0.4], budLength: 0.88, budCurl: 0.3, color: ROSE_RED,
       petal: rosePetal({ cup: 1.3, reflex: 0.7 }) },
-    { organ: "petal", count: 12, spiral: true, length: 0.62, radius: 0.05, height: 0.08, angle: [0.05, 0.3, 0.4], budLength: 0.85, budCurl: 0.2, color: ROSE_RED,
+    { organ: "petal", count: 12, spiral: true, length: 0.62, radius: 0.05, height: 0.08, angle: [0.05, 0.3, 0.4], budLength: 0.92, budCurl: 0.2, color: ROSE_RED,
       petal: rosePetal({ cup: 1.6, aspect: 1.1, reflex: 0.2, pigment: 0.6 }) },
   ],
 };
