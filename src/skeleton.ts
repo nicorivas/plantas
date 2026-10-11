@@ -83,6 +83,36 @@ export interface Skeleton {
   body?: BodyData;
   /** La copa, si la especie la tiene (árbol, arbusto): en reposo, en coordenadas de página. */
   crown?: Crown;
+  /** Racimos de hojas que viajan rígidos con su nodo (`species/twigs.ts`); solo los dibuja el 3D. */
+  clusters?: ClusterSet;
+}
+
+/**
+ * Racimos: una ramita con varias hojas que se mueve entera con la pose de su nodo, sin física
+ * por hoja (SpeedTree). Cada racimo cabe en una esfera de radio `radius` alrededor de su nodo, y
+ * ese radio es la holgura de colisión del nodo en el doblado: ninguna de sus hojas entra en un
+ * sólido aunque la rama se mueva. Lo de cada hoja está en reposo, en coordenadas de página.
+ */
+export interface ClusterSet {
+  /** Racimos. */
+  count: number;
+  node: Int32Array;
+  radius: Float32Array;
+  birth: Float32Array;
+  /** Hojas de todos los racimos. */
+  leaves: number;
+  /** El racimo de cada hoja. */
+  of: Int32Array;
+  /** Unión de la hoja desde su nodo (de a tres), en reposo. */
+  off: Float32Array;
+  /** Punta y normal del haz (de a tres), unitarias y perpendiculares, en reposo. */
+  tip: Float32Array;
+  normal: Float32Array;
+  length: Float32Array;
+  /** ±1: el espejo de la hoja (el lado del ancho). */
+  flip: Int8Array;
+  /** La hoja del esqueleto que le presta su forma (variante del atlas) y su color. */
+  ref: Int32Array;
 }
 
 export interface BuildOptions {

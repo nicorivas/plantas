@@ -7,55 +7,91 @@
   <link rel="stylesheet" href="./style.css" />
   <style>
     body { margin: 0; min-height: 100vh; overflow-x: hidden; }
-    .lados { display: grid; grid-template-columns: 1fr 1fr; height: 100vh; min-height: 640px; }
-    .lado { position: relative; border-right: 1px solid var(--linea); }
-    .lado:last-child { border-right: 0; }
-    .rotulo { position: absolute; top: 16px; left: 16px; right: 16px; font: 13px/1.5 ui-monospace, monospace; color: var(--tenue); }
+    .lados { display: grid; grid-template-columns: repeat(var(--cols, 2), 1fr); grid-auto-rows: var(--alto, 100vh); }
+    .lado { position: relative; border-right: 1px solid var(--linea); border-bottom: 1px solid var(--linea); min-height: 320px; }
+    .rotulo { position: absolute; top: 12px; left: 14px; right: 14px; font: 12px/1.5 ui-monospace, monospace; color: var(--tenue); }
     .rotulo b { color: var(--texto); font-weight: 600; }
-    .suelo { position: absolute; left: 0; right: 0; bottom: 0; height: 48px; background: var(--tarjeta); border-top: 1px solid var(--linea); }
+    .suelo { position: absolute; left: 0; right: 0; bottom: 0; height: 40px; background: var(--tarjeta); border-top: 1px solid var(--linea); }
+    .medida { position: fixed; left: 12px; bottom: 8px; font: 11px ui-monospace, monospace; color: var(--tenue); z-index: 5; }
+    @media (max-width: 760px) { .lados { grid-template-columns: 1fr 1fr; } }
   </style>
 </head>
 <body>
   <!--
-    El mismo árbol (misma especie, misma semilla, mismo lugar en su mitad) dibujado por los dos
-    renderizadores: a la izquierda el 2D (la proyección del esqueleto 3D), a la derecha el 3D.
-      comparar.html?especie=oak&tema=latte&opts={"height":420}&viento=0.3
+    El mismo árbol (misma especie, misma semilla, mismo lugar en su celda) dibujado por los dos
+    renderizadores, lado a lado: el 2D (la proyección del esqueleto 3D) y el 3D. Un jardín por
+    renderizador, no uno por celda: cuatro lienzos WebGL de pantalla completa costaban cuatro veces
+    la GPU.
+      comparar.html                                                          roble, arce, abedul y piñonero
+      comparar.html?especie=oak&tema=latte&opts={"height":420}&viento=0.3   un árbol, grande
+      comparar.html?especies=beech,cypress,araucaria,willow
+      comparar.html?especie=oak&lados=3d,3d&opts2={"clusters":false}       dos variantes en 3D
+    Nombres además de las especies de la librería: maple (el arce de la portada), shrub (el
+    arbusto) y fir (la conífera).
   -->
-  <div class="lados">
-    <section class="lado" id="izq">
-      <div class="rotulo"><b>2D</b> · Canvas2D, la proyección del esqueleto <span class="medida"></span></div>
-      <div class="suelo" data-solid></div>
-    </section>
-    <section class="lado" id="der">
-      <div class="rotulo"><b>3D</b> · WebGL2 con three.js: luz, sombras, ramas en volumen <span class="medida"></span></div>
-      <div class="suelo" data-solid></div>
-    </section>
-  </div>
+  <div class="lados" id="lados"></div>
   <script type="module">
     import * as P from "./plantas.js";
     const q = new URLSearchParams(location.search);
     const tema = q.get("tema") ?? (matchMedia("(prefers-color-scheme: light)").matches ? "latte" : "mocha");
     document.documentElement.className = tema;
-    const especie = q.get("especie") ?? "oak";
-    const alto = Math.min(460, innerHeight * 0.62);
-    const opts = { height: alto, ...JSON.parse(q.get("opts") ?? "{}") };
+    // los que no son una función de la librería con su nombre
+    const EXTRA = {
+      maple: (o) => P.tree({ height: 500, width: 600, leaf: "maple", leafSize: 13, autumn: true, ...o }),
+      shrub: (o) => P.bush({ height: 110, ...o }),
+      fir: (o) => P.conifer({ height: 300, ...o }),
+    };
+    // alto y ancho de cada preset, para que quepa en su celda con sus proporciones
+    const TAM = {
+      oak: [360, 400], maple: [500, 600], birch: [400, 210], stonePine: [380, 470], beech: [380, 300], cypress: [420, 80],
+      araucaria: [440, 330], quillay: [300, 300], peumo: [340, 300], planeTree: [420, 400], olive: [240, 290], willow: [380, 400],
+      shrub: [110, 200], fir: [300, 150], tree: [320, 272],
+    };
+    const especies = (q.get("especies") ?? q.get("especie") ?? "oak,maple,birch,stonePine").split(",");
+    const una = especies.length === 1;
+    const lados = (q.get("lados") ?? "2d,3d").split(",");
     const viento = +(q.get("viento") ?? 0.3);
-    const jardines = {};
-    for (const [lado, renderer] of [["izq", "2d"], ["der", "3d"]]) {
-      // cada jardín ve solo los sólidos de su mitad: los dos árboles crecen en el mismo entorno
-      const g = new P.Garden({ renderer, palette: tema, seed: 5, wind: { strength: viento }, solids: `#${lado} [data-solid]`, letters: `#${lado} [data-letters]` });
-      g.plant(P[especie](opts), { on: `#${lado} .suelo`, at: 0.5, seed: +(q.get("seed") ?? 11), growTime: +(q.get("crecer") ?? 0) });
-      jardines[lado] = g;
+    const opts = JSON.parse(q.get("opts") ?? "{}"), opts2 = q.get("opts2") ? JSON.parse(q.get("opts2")) : null;
+    const cols = una ? 2 : 4;
+    const filas = Math.ceil((especies.length * lados.length) / cols);
+    const cont = document.getElementById("lados");
+    const ch = una ? innerHeight : Math.max(320, innerHeight / Math.min(filas, 2)), cw = innerWidth / cols;
+    cont.style.setProperty("--cols", cols);
+    cont.style.setProperty("--alto", `${ch}px`);
+    const jardines = {}, celdas = [];
+    for (const r of new Set(lados)) {
+      // cada jardín ve solo los sólidos de sus celdas: todos los árboles crecen en el mismo entorno
+      jardines[r] = new P.Garden({ renderer: r, palette: tema, seed: 5, wind: { strength: viento }, solids: `.r${r} [data-solid]`, letters: `.r${r} [data-letters]` });
     }
-    window.jardines = jardines;
-    window.garden = jardines.der;
+    especies.forEach((e, n) => {
+      lados.forEach((renderer, k) => {
+        const id = `l${n}${k}`;
+        const s = document.createElement("section");
+        s.className = `lado r${renderer}`; s.id = id;
+        s.innerHTML = `<div class="rotulo"><b>${renderer.toUpperCase()}</b> · ${e}</div><div class="suelo" data-solid></div>`;
+        cont.appendChild(s);
+        const [h, w] = TAM[e] ?? [360, 360];
+        // un árbol solo: al alto de antes (460 px como mucho), con el ancho de su especie
+        const f = Math.min(una ? Math.min(460, 0.62 * ch) / h : 1, (0.82 * (ch - 40)) / h, (0.95 * cw) / w);
+        const o = { height: Math.round(h * f), width: Math.round(w * f), ...(k === 1 && opts2 ? opts2 : opts) };
+        const sp = (EXTRA[e] ?? P[e])(o);
+        jardines[renderer].plant(sp, { on: `#${id} .suelo`, at: 0.5, seed: +(q.get("seed") ?? 11), growTime: +(q.get("crecer") ?? 0) });
+        celdas.push(id);
+      });
+    });
+    const todos = Object.values(jardines);
+    // como antes: izq es el 2D y der el 3D
+    window.jardines = { izq: jardines["2d"] ?? todos[0], der: jardines["3d"] ?? todos[todos.length - 1], todos };
+    window.garden = window.jardines.der;
+    const medida = document.createElement("div");
+    medida.className = "medida";
+    document.body.appendChild(medida);
     setInterval(() => {
-      for (const lado of ["izq", "der"]) {
-        const s = jardines[lado].stats(), p = jardines[lado].penetration();
-        document.querySelector(`#${lado} .medida`).textContent =
-          `· ${s.nodes} nodos, ${s.leaves} hojas · CPU ${s.frameMs.toFixed(1)} ms` + (s.gpuMs >= 0 ? ` · GPU ${s.gpuMs.toFixed(1)} ms` : "") +
-          ` · penetración ${Math.max(p.branches, p.leaves, p.falling).toFixed(2)} px`;
-      }
+      medida.textContent = todos.map((g) => {
+        const s = g.stats(), p = g.penetration();
+        return `${s.renderer}: ${s.nodes} nodos, ${s.leaves} hojas · CPU ${s.frameMs.toFixed(1)} ms` + (s.gpuMs >= 0 ? ` · GPU ${s.gpuMs.toFixed(1)} ms` : "") +
+          ` · pen. ${Math.max(p.branches, p.leaves, p.falling).toFixed(2)} px`;
+      }).join("   ");
     }, 500);
   </script>
 </body>

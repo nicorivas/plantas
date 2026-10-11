@@ -10,6 +10,7 @@
 
 import { type Circle, penetration3 } from "./core/geom";
 import { hashSeed } from "./core/rng";
+import { clusterProbes } from "./species/twigs";
 import { DomWorld, type ElementQuery, resolve } from "./dom";
 import { DEFAULT_FALL, type FallParams, FallingLeaves } from "./physics/leaves";
 import { Wind, type WindOptions } from "./physics/wind";
@@ -84,6 +85,8 @@ export interface GardenStats {
   drawCalls?: number;
   /** En 3D: plantas dibujadas en 2D porque el 3D aún no sabe dibujarlas. */
   fallback?: number;
+  /** Hojas de los racimos de los árboles (solo las dibuja el 3D; no están en `leaves`). */
+  clusterLeaves: number;
 }
 
 /** Cuánto se mete cada cosa en los sólidos, medido en 3D: en el prisma de cada uno. */
@@ -238,11 +241,11 @@ export class Garden {
   }
 
   stats(): GardenStats {
-    let nodes = 0, leaves = 0, resting = 0;
-    for (const p of this.plants) if (p.view) { nodes += p.view.sk.count; leaves += p.view.leaves.set.count; }
+    let nodes = 0, leaves = 0, resting = 0, clusterLeaves = 0;
+    for (const p of this.plants) if (p.view) { nodes += p.view.sk.count; leaves += p.view.leaves.set.count; clusterLeaves += p.view.sk.clusters?.leaves ?? 0; }
     for (let i = 0; i < this.falling.count; i++) if (this.falling.isResting(i)) resting++;
     return {
-      plants: this.plants.length, nodes, leaves, falling: this.falling.count - resting, resting,
+      plants: this.plants.length, nodes, leaves, clusterLeaves, falling: this.falling.count - resting, resting,
       solids: this.world.solids.length, frameMs: this.frameMs, renderer: this.r3 ? "3d" : "2d",
       ...(this.r3 ? (({ gpuMs, calls, fallback }) => ({ gpuMs, drawCalls: calls, fallback }))(this.r3.info()) : {}),
     };
@@ -271,6 +274,7 @@ export class Garden {
         for (const s of S) out.leaves = Math.max(out.leaves, penetration3(x, y, z, s, 0));
       };
       for (let i = 0; i < L.count; i++) if (v.leaves.attached[i]) v.leaves.probes(i, bend, probe);
+      clusterProbes(v, probe, S);
     }
     const f = this.falling;
     for (let i = 0; i < f.count; i++) {
