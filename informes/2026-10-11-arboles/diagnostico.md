@@ -98,3 +98,24 @@ con el laptop cargado (carga ~5): mediana 4,9 → 5,4 ms y p90 9,4 → 10,4 ms. 
 tienen 13 % más hojas en la demo (9.198 → 10.389) y 4 % más nodos. Las dos versiones pasan los 8 ms
 de p90 en esta máquina hoy; en las revisiones de la semana, con el laptop tranquilo, la demo daba
 5,4 a 7,2.
+
+# El vivero a escala (primer par: roble y Monstera)
+
+Nico: «Mejora el vivero para que la escala de las plantas sea consistente y real. Se debería poder
+elegir el tamaño de las plantas y los árboles. Esto lo puedes implementar para un par primero antes
+de escalarlo.» Eligió una escala fija (1 px = 0,5 cm, la vitrina crece si no cabe) y empezar por el
+roble y la Monstera.
+
+Antes, cada planta tenía un tamaño en px elegido para verse bien: la Monstera 200 px, el roble 330,
+el tulipán agrandado hasta llenar la vitrina (casi el alto del roble), y las hojas de los árboles
+unas 5 veces más grandes que las reales respecto de su copa.
+
+Ahora el roble (1, 3 y 6 m) y la Monstera (40 cm, 85 cm y 1,45 m) traen sus medidas en cm
+(`REAL` en `demo/index.html`) y se pasan a px con `PX_CM = 2`. La Monstera crecida mide ~1,12 veces
+su `height` y abre sus hojas más de lo que dice `spread`: los números están calibrados midiendo la
+planta crecida. Penetración 0 en los seis tamaños, a 1440 y a 390 px; sin scroll lateral.
+
+Lo que falta para pasarlo a todas: las medidas reales de cada especie (alto, hoja, maceta) y una
+decisión sobre las flores (a escala, un tulipán de 40 cm mide 80 px y su flor ~10 px: en la
+vitrina se ven chicas, que es lo real) y sobre los catálogos (las celdas no pueden mostrar un
+roble a la misma escala que un tulipán).

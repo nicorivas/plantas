@@ -130,6 +130,16 @@
   .vitrina { position: relative; height: 540px; background: var(--tarjeta); border: 1px solid var(--linea); overflow: hidden; }
   .viga { position: absolute; left: 12%; right: 12%; top: 0; height: 6px; background: var(--linea); }
   .mesa { position: absolute; left: 0; right: 0; bottom: 0; height: 34px; background: var(--hundido); border-top: 1px solid var(--linea); }
+  /* a escala: una regla de cm desde la mesa, con una marca cada 10 cm y un número cada 50 (es sólida: las plantas no la tapan) */
+  .regla {
+    position: absolute; left: 0; bottom: 34px; width: 46px; border-right: 1px solid var(--linea);
+    background: repeating-linear-gradient(to top, var(--linea) 0 1px, transparent 1px var(--paso-10cm, 20px)) right / 6px 100% no-repeat;
+  }
+  .regla span { position: absolute; right: 14px; transform: translateY(50%); font: 10px/1 var(--mono); color: var(--tenue); white-space: nowrap; }
+  .regla span::after { content: ""; position: absolute; right: -14px; top: 50%; width: 12px; height: 1px; background: var(--tenue); transform: translateX(100%); }
+  /* una planta grande a escala ocupa todo el ancho: el catálogo pasa abajo */
+  .vivero.ancha { grid-template-columns: minmax(0, 1fr); }
+  .vivero.ancha .escaparate { position: static; }
   .ficha { display: grid; gap: 4px; }
   .ficha h2 { margin: 0; font: 400 24px/1.2 var(--display); text-wrap: balance; }
   .latin { font: italic 13px/1.4 var(--mono); color: var(--tenue); }
@@ -314,6 +324,7 @@
       <section class="escaparate" aria-label="La planta elegida">
         <div class="vitrina" id="vitrina">
           <div class="viga" id="viga" data-solid hidden></div>
+          <div class="regla" id="regla" data-solid hidden></div>
           <div class="mesa" id="mesa" data-solid></div>
         </div>
         <div class="ficha">
@@ -325,6 +336,7 @@
           <button class="boton" id="colgar" type="button" aria-pressed="false">Colgar</button>
         </div>
         <div class="terminaciones" id="variedades" role="group" aria-label="Variedad" hidden></div>
+        <div class="terminaciones" id="tamanos" role="group" aria-label="Tamaño" hidden></div>
         <div class="codigo">
           <span class="etiqueta">Para tu página, con la librería plantas</span>
           <div class="fila">
@@ -646,6 +658,66 @@
     ligtu: "ligtu", fuchsia: "fucsia", spotted: "topa-topa", painted: "pintada", chilensis: "chilensis", alpestris: "alpestris",
   };
   const variedadesDe = (p) => P[p.f].varieties ?? [];
+
+  /* ── a escala ──────────────────────────────────────────────────────────────── */
+  // En la vitrina, las plantas que traen tamaños reales van todas a una escala: 1 px = 0,5 cm, como
+  // en un vivero de verdad, donde un tulipán se ve chico junto a un roble joven. Cada tamaño trae
+  // sus medidas en cm (`cm`, que se pasan a px), lo que no es una medida (`o`), su maceta en cm
+  // (ancho y alto) y cuánto ocupa la planta crecida (alto y ancho, en cm), para hacerle lugar.
+  // Por ahora, el roble y la Monstera; las demás siguen con su tamaño de siempre y sin regla.
+  // Medidas: hoja del roble de 7 a 14 cm; Monstera de interior con láminas de 20 a 55 cm según la
+  // edad, juvenil casi sin cortes; un roble joven crece 30 a 60 cm por año.
+  const PX_CM = 2;
+  const REAL = {
+    roble: { def: "3m", tamanos: [
+      { id: "1m", nombre: "1 m", cm: { height: 100, width: 50, leafSize: 10 }, o: { scaffolds: 4 }, alto: 105, ancho: 55 },
+      { id: "3m", nombre: "3 m", cm: { height: 300, width: 170, leafSize: 10 }, o: { scaffolds: 6 }, alto: 305, ancho: 210 },
+      { id: "6m", nombre: "6 m", cm: { height: 600, width: 440, leafSize: 10 }, o: {}, alto: 610, ancho: 540 },
+    ] },
+    monstera: { def: "85cm", tamanos: [
+      { id: "40cm", nombre: "40 cm", cm: { height: 40, size: 20 }, o: { count: 6, maturity: 0.3, spread: 0.45 }, maceta: [15, 11.5], alto: 41, ancho: 64 },
+      { id: "85cm", nombre: "85 cm", cm: { height: 80, size: 35 }, o: { count: 9, maturity: 0.7, spread: 0.45 }, maceta: [25, 19], alto: 85, ancho: 135 },
+      { id: "145cm", nombre: "1,45 m", cm: { height: 142, size: 55 }, o: { count: 12, maturity: 0.95, spread: 0.45 }, maceta: [35, 27], alto: 146, ancho: 245 },
+    ] },
+  };
+  /** El tamaño elegido de una planta a escala, o null si la planta no tiene tamaños reales. */
+  function tamanoDe(p) {
+    const R = REAL[p.id];
+    if (!R) return null;
+    return R.tamanos.find((t) => t.id === estado.tamano && cabe(t)) ?? R.tamanos.find((t) => t.id === R.def && cabe(t)) ?? R.tamanos.find(cabe) ?? R.tamanos[0];
+  }
+  /** Las opciones de la especie en px para un tamaño real. */
+  function opcionesReales(p, t) {
+    const o = { ...p.o, ...t.o };
+    for (const [k, v] of Object.entries(t.cm)) o[k] = Math.round(v * PX_CM);
+    return o;
+  }
+  /** Lo que mide la vitrina de ancho cuando ocupa toda la fila (el ancho del vivero). */
+  const anchoPosible = () => $("vista-vivero").querySelector(".vivero").clientWidth;
+  /** Un tamaño cabe si la planta crecida, a escala, entra a lo ancho (con la regla y un margen). */
+  const cabe = (t) => t.ancho * PX_CM + 70 <= anchoPosible();
+  /** La vitrina se hace a la medida de la planta a escala: más alta si hace falta, y a todo el ancho si es ancha. */
+  function ajustarVitrina(t) {
+    const v = $("vitrina"), viv = $("vista-vivero").querySelector(".vivero"), regla = $("regla");
+    regla.hidden = !t;
+    if (!t) { v.style.height = ""; viv.classList.remove("ancha"); return; }
+    v.style.height = "";
+    const alto = Math.max(v.clientHeight, Math.ceil(t.alto * PX_CM + 34 + 70));
+    v.style.height = alto + "px";
+    const enDos = Math.round((viv.clientWidth - 32) * 5 / 11);
+    viv.classList.toggle("ancha", t.ancho * PX_CM + 70 > enDos && innerWidth > 900);
+    // la regla: hasta arriba de la vitrina, una marca cada 10 cm y un número cada 50
+    const h = alto - 34 - 8;
+    regla.style.height = h + "px";
+    regla.style.setProperty("--paso-10cm", 10 * PX_CM + "px");
+    regla.replaceChildren();
+    for (let cm = 50; cm * PX_CM <= h - 6; cm += 50) {
+      const sp = document.createElement("span");
+      sp.style.bottom = cm * PX_CM + "px";
+      sp.textContent = cm % 100 === 0 ? `${cm / 100} m` : cm < 100 ? `${cm} cm` : `${String(cm / 100).replace(".", ",")} m`;
+      regla.append(sp);
+    }
+  }
   const FAMILIAS = [
     { id: "todas", nombre: "Todas" }, { id: "interior", nombre: "Interior" }, { id: "color", nombre: "Hoja de color" },
     { id: "suculentas", nombre: "Suculentas" }, { id: "cactus", nombre: "Cactus" }, { id: "arboles", nombre: "Árboles" }, { id: "flores", nombre: "Flores" },
@@ -687,7 +759,7 @@
     copper: "de cobre", painted: "pintado", dipped: "sumergido", moss: "de musgo", glass: "de vidrio",
   };
 
-  const estado = { planta: "monstera", maceta: "suya", terminacion: "", colgar: false, semilla: 1, familia: "todas", variedad: "" };
+  const estado = { planta: "monstera", maceta: "suya", terminacion: "", colgar: false, semilla: 1, familia: "todas", variedad: "", tamano: "" };
   try { Object.assign(estado, JSON.parse(localStorage.getItem("vivero") || "{}")); } catch {}
   const guardar = () => { try { localStorage.setItem("vivero", JSON.stringify(estado)); } catch {} };
   const planta = (id) => PLANTAS.find((p) => p.id === id) ?? PLANTAS[0];
@@ -793,6 +865,16 @@
     $("viga").hidden = !colgada;
     const el = $(colgada ? "viga" : "mesa");
     arrancar($(colgada ? "mesa" : "viga"));
+    const t = tamanoDe(p);
+    ajustarVitrina(t);
+    if (t) {
+      // a escala: la especie y su maceta salen de las medidas en cm
+      arrancar(el);
+      const forma = formaDe(p, estado.maceta);
+      const pot = forma && t.maceta ? opcionesMaceta(forma, 1, { width: Math.round(t.maceta[0] * PX_CM), height: Math.round(t.maceta[1] * PX_CM) }) : opcionesMaceta(forma, 1.25);
+      sembradas.set(el, g.plant(P[p.f](opcionesReales(p, t)), { on: el, edge: "top", at: 0.5, pot, seed: estado.semilla, growTime: 2.5 }));
+      return;
+    }
     sembrar(el, p, estado.maceta, 1, 1.25, colgada ? { edge: "bottom", pot: { hang: 60 }, growTime: 2.5, variedad: estado.variedad, vitrina: true } : { growTime: 2.5, variedad: estado.variedad, vitrina: true }, estado.semilla);
   }
   function resembrarTodo() {
@@ -811,19 +893,22 @@
     const term = fin ? " " + NOMBRE_TERMINACION[fin] : "";
     const donde = forma ? `en ${maceta(forma[0]).nombre.toLowerCase()}${term}` : "sin macetero";
     const colgado = { la: "colgada", el: "colgado", las: "colgadas", los: "colgados" }[p.art];
-    $("nombre").textContent = `${p.nombre} ${donde}${estado.colgar && forma ? ", " + colgado : ""}`;
+    const t = tamanoDe(p);
+    $("nombre").textContent = `${p.nombre}${t ? " de " + t.nombre : ""} ${donde}${estado.colgar && forma ? ", " + colgado : ""}`;
     const vs = variedadesDe(p);
     const vn = estado.variedad || vs[0];
-    $("latin").textContent = p.latin + (vs.length > 1 ? ` · variedad ${VARIEDADES[vn] ?? vn}` : "");
+    $("latin").textContent = p.latin + (vs.length > 1 ? ` · variedad ${VARIEDADES[vn] ?? vn}` : "") + (t ? " · a escala, 1 px = 0,5 cm" : "");
     pintarVariedades(p, vs);
+    pintarTamanos(p, t);
     $("nota-maceteros").textContent = `Cada uno con ${p.art} ${p.nombre.toLowerCase()} que elegiste.`;
     $("nota-plantas").textContent = m.id === "ninguna" ? "Cada una sin macetero." : m.id === "suya" ? "Cada una en el macetero que le queda." : `Cada una en ${m.nombre.toLowerCase()}.`;
-    const oc = estado.variedad ? { ...p.o, variety: estado.variedad } : p.o;
+    const oc = t ? opcionesReales(p, t) : estado.variedad ? { ...p.o, variety: estado.variedad } : p.o;
     const args = Object.entries(oc).map(([key, v]) => `${key}: ${JSON.stringify(v)}`).join(", ");
     const pot = opcionesMaceta(forma, 1, estado.colgar ? { hang: 60 } : {});
+    const escala = t ? `// a escala, 1 px = 0,5 cm: ${p.art} ${p.nombre.toLowerCase()} de ${t.nombre}\n` : "";
     const potTxt = pot ? `, pot: { ${Object.entries(pot).filter(([key]) => key !== "width" && key !== "height").map(([key, v]) => `${key}: ${JSON.stringify(v)}`).join(", ")} }` : "";
     const edge = estado.colgar && pot ? `, edge: "bottom"` : "";
-    $("codigo").textContent = `import { Garden, ${p.f} } from "plantas";\n\nconst g = new Garden();\ng.plant(${p.f}(${args ? `{ ${args} }` : ""}), { on: "#estante"${edge}${potTxt} });`;
+    $("codigo").textContent = `import { Garden, ${p.f} } from "plantas";\n\nconst g = new Garden();\n${escala}g.plant(${p.f}(${args ? `{ ${args} }` : ""}), { on: "#estante"${edge}${potTxt} });`;
   }
   /** Los botones de variedad de la planta elegida (solo las flores tienen). */
   let variedadesDeQuien = null;
@@ -846,10 +931,35 @@
     }
     for (const b of caja.children) b.setAttribute("aria-pressed", String(b.dataset.id === (estado.variedad || vs[0])));
   }
+  /** Los botones de tamaño de la planta elegida (las que van a escala). Los que no caben a lo ancho, deshabilitados. */
+  function pintarTamanos(p, t) {
+    const caja = $("tamanos"), R = REAL[p.id];
+    caja.hidden = !R;
+    if (!R) return;
+    if (caja.dataset.de !== p.id) {
+      caja.dataset.de = p.id;
+      caja.replaceChildren();
+      for (const x of R.tamanos) {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "boton"; b.dataset.id = x.id; b.textContent = x.nombre;
+        b.addEventListener("click", () => {
+          if (tamanoDe(p).id === x.id) return;
+          estado.tamano = x.id; guardar(); pintarEstado(); resembrarEscaparate();
+        });
+        caja.append(b);
+      }
+    }
+    for (const b of caja.children) {
+      const x = R.tamanos.find((y) => y.id === b.dataset.id);
+      b.disabled = !cabe(x);
+      b.title = b.disabled ? "No cabe a escala en esta pantalla" : "";
+      b.setAttribute("aria-pressed", String(x.id === t.id));
+    }
+  }
   function elegirPlanta(id) {
     if (estado.planta === id) return;
     // las que cuelgan en la realidad se muestran colgadas; las demás, apoyadas
-    estado.planta = id; estado.semilla = 1; estado.variedad = ""; estado.colgar = !!planta(id).colgante; guardar(); pintarEstado();
+    estado.planta = id; estado.semilla = 1; estado.variedad = ""; estado.tamano = ""; estado.colgar = !!planta(id).colgante; guardar(); pintarEstado();
     resembrarEscaparate(); resembrarCatalogoMacetas();
   }
   function elegirMaceta(id) {
@@ -858,6 +968,15 @@
     resembrarEscaparate(); resembrarCatalogoPlantas();
   }
   $("otra").addEventListener("click", () => { estado.semilla++; guardar(); resembrarEscaparate(); });
+  // a escala, lo que cabe depende del ancho: al cambiarlo se rehace la vitrina de la planta a escala
+  let anchoAntes = innerWidth, esperaAncho = 0;
+  addEventListener("resize", () => {
+    clearTimeout(esperaAncho);
+    esperaAncho = setTimeout(() => {
+      if (innerWidth === anchoAntes || $("vista-vivero").hidden || !REAL[estado.planta]) return;
+      anchoAntes = innerWidth; pintarEstado(); resembrarEscaparate();
+    }, 300);
+  });
   $("colgar").addEventListener("click", () => { estado.colgar = !estado.colgar; guardar(); pintarEstado(); resembrarEscaparate(); });
   $("copiar").addEventListener("click", async (e) => {
     const texto = $("codigo").textContent;

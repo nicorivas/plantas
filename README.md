@@ -789,6 +789,19 @@ una aparecen sus **variedades de color**, y en la vitrina se agranda hasta llena
 no se lee). El enlace «Las flores del vivero» de la demo abre el vivero en esa familia. Muestra la línea de código para llevar esa planta a una página y recuerda
 la elección en ese navegador. Las dos vistas siguen el tema claro u oscuro de quien mira.
 
+**A escala (desde el 11-oct, por ahora el roble y la Monstera).** Pedido de Nico: que la escala
+del vivero sea consistente y real, y que se pueda elegir el tamaño. Las plantas que traen tamaños
+reales (`REAL` en `demo/index.html`) van en la vitrina a una sola escala, **1 px = 0,5 cm**, como en
+un vivero de verdad: el roble de 1, 3 o 6 m (copa de 0,5, 1,7 y 4,4 m; la hoja, siempre de 10 cm) y
+la Monstera de 40 cm, 85 cm o 1,45 m (lámina de 20, 35 y 55 cm, juvenil casi sin cortes; maceta de
+15, 25 y 35 cm). Cada tamaño se escribe en cm y de ahí salen los px de la especie y de la maceta.
+La vitrina crece hacia arriba si la planta no cabe y ocupa todo el ancho si es ancha (el roble de 6 m:
+1.320 px de alto, con el catálogo abajo); una regla a la izquierda marca cada 10 cm. El tamaño que
+no cabe a lo ancho en la pantalla se deshabilita (a 390 px, el roble llega a 1 m y la Monstera a
+85 cm). Las demás plantas siguen con su tamaño de antes, sin regla, y los catálogos no cambian. El
+roble de 6 m pesa: el vivero con él, con scroll y el laptop cargado, da 4,4 / 9,4 ms de CPU (mediana
+/ p90) con 15.300 hojas.
+
 Hasta donde dicen los informes, la página publicada es anterior al 3D y a las flores: no se volvió a publicar. Para volver a publicarla: `npm
 run sitio`, y publicar `dist-sitio/sitio.html` en el mismo enlace con `dist-sitio/plantas.js`,
 `gigante.html`, `flota.html`, `comparar.html` y `style.css` como archivos adjuntos (el script copia
