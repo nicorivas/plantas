@@ -10,6 +10,10 @@
  * Con `contain`, los bordes del elemento (a la escala del zoom) son paredes del escenario: la
  * planta los esquiva y choca con ellos, como con un div.
  *
+ * La vista se puede mover (`pan`, en px del escenario): con `drag`, arrastrando dentro del
+ * elemento, hasta donde haga falta para ver las plantas enteras y sin bajar del piso; doble clic la
+ * vuelve a centrar. Los ganchos y las paredes no se mueven con ella: son del escenario.
+ *
  * Solo en 3D: con el dibujo 2D, las plantas de una vista no se dibujan.
  */
 
@@ -23,6 +27,10 @@ export interface ViewOptions {
   floor?: number;
   /** Si los bordes del elemento son paredes con las que las plantas chocan. Por omisión, no: lo que no cabe se sale de la vista. */
   contain?: boolean;
+  /** Si se mueve arrastrando dentro del elemento (y se centra con doble clic). Por omisión, no. */
+  drag?: boolean;
+  /** Se llama cada vez que la vista se mueve o cambia de zoom (para mover lo que la página dibuja encima). */
+  onChange?: (v: View) => void;
 }
 
 /** Un ancla del escenario: el piso, un gancho o una pared. Se porta como un elemento seguido. */
@@ -50,23 +58,106 @@ export class View {
   /** Lo que mide el elemento ahora (px de pantalla) y dónde está en la ventana. */
   rect = { x: 0, y: 0, w: 0, h: 0 };
   visible = false;
+  /** Cuánto se movió la vista, en px del escenario (positivo: mira más a la derecha y más abajo). */
+  pan = { x: 0, y: 0 };
+  /** Lo que ocupan sus plantas (lo actualiza el jardín): hasta dónde se puede mover la vista. */
+  extent: Box | null = null;
+  drag: boolean;
+  onChange: ((v: View) => void) | null;
   private hooks: { a: ViewAnchor; top: number; w: number }[] = [];
   private walls: Box[] = [];
   private key = "";
+  private off: (() => void) | null = null;
 
   constructor(el: Element, o: ViewOptions = {}) {
     this.el = el;
     this.scale = Math.max(0.01, o.scale ?? 1);
     this.floor = o.floor ?? 0;
     this.contain = o.contain ?? false;
+    this.drag = o.drag ?? false;
+    this.onChange = o.onChange ?? null;
     this.x = STAGE_X0 + STAGE_DX * views++;
     this.y = STAGE_Y;
     this.ground = this.anchor({ x: this.x - FLOOR_W / 2, y: this.y, w: FLOOR_W, h: 400 });
+    this.listen();
   }
 
-  /** Cambia el zoom. Lo que cuelga de un gancho lo sigue; con `contain`, las paredes se mueven. */
+  /** Cambia el zoom (alrededor del centro de la vista). Lo que cuelga de un gancho lo sigue; con `contain`, las paredes se mueven. */
   setScale(k: number) {
     this.scale = Math.max(0.01, k);
+    this.clampPan();
+    this.onChange?.(this);
+  }
+
+  /** Mueve la vista `dx`, `dy` px de pantalla, como si se arrastrara lo que se ve (dentro de lo que ocupan sus plantas). */
+  panBy(dx: number, dy: number) {
+    this.pan.x -= dx / this.scale;
+    this.pan.y -= dy / this.scale;
+    this.clampPan();
+    this.onChange?.(this);
+  }
+
+  /** Vuelve a centrarla: el centro del escenario al centro del elemento y el piso en su lugar. */
+  resetPan() {
+    this.pan.x = 0; this.pan.y = 0;
+    this.onChange?.(this);
+  }
+
+  /** Deja de escuchar el puntero. */
+  destroy() {
+    this.off?.();
+    this.off = null;
+  }
+
+  /**
+   * Lo que se puede mover: lo justo para ver entera cada planta (con un margen), y nunca más abajo
+   * del piso; si ya se ve entera, nada.
+   */
+  private clampPan() {
+    const e = this.extent, k = this.scale, r = this.rect;
+    if (!e || r.w <= 0) { this.pan.x = 0; this.pan.y = Math.min(0, this.pan.y); return; }
+    const m = 24 / k, hw = r.w / (2 * k);
+    const x0 = Math.min(0, e.x - m - (this.x - hw)), x1 = Math.max(0, e.x + e.w + m - (this.x + hw));
+    // arriba: la copa entera a la vista; abajo, no más que el piso en su lugar
+    const y0 = Math.min(0, e.y - m - (this.y - (r.h - this.floor) / k));
+    this.pan.x = Math.max(x0, Math.min(x1, this.pan.x));
+    this.pan.y = Math.max(y0, Math.min(0, this.pan.y));
+  }
+
+  private listen() {
+    const el = this.el as HTMLElement;
+    if (typeof el.addEventListener !== "function") return;
+    let id = -1, lx = 0, ly = 0;
+    const down = (e: PointerEvent) => {
+      if (!this.drag || e.button !== 0) return;
+      id = e.pointerId; lx = e.clientX; ly = e.clientY;
+      el.setPointerCapture?.(id);
+      el.classList.add("arrastrando");
+      e.preventDefault();
+    };
+    const move = (e: PointerEvent) => {
+      if (e.pointerId !== id) return;
+      this.panBy(e.clientX - lx, e.clientY - ly);
+      lx = e.clientX; ly = e.clientY;
+    };
+    const up = (e: PointerEvent) => {
+      if (e.pointerId !== id) return;
+      id = -1;
+      el.classList.remove("arrastrando");
+    };
+    const dbl = () => { if (this.drag) this.resetPan(); };
+    el.addEventListener("pointerdown", down);
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+    el.addEventListener("dblclick", dbl);
+    this.off = () => {
+      el.removeEventListener("pointerdown", down);
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", up);
+      el.removeEventListener("dblclick", dbl);
+    };
   }
 
   /**
@@ -81,16 +172,16 @@ export class View {
     return a;
   }
 
-  /** De px del escenario a px de la ventana. */
+  /** De px del escenario a px de la ventana (con la vista movida `pan`). */
   toScreen(x: number, y: number): [number, number] {
     const r = this.rect, k = this.scale;
-    return [r.x + r.w / 2 + (x - this.x) * k, r.y + r.h - this.floor + (y - this.y) * k];
+    return [r.x + r.w / 2 + (x - this.x - this.pan.x) * k, r.y + r.h - this.floor + (y - this.y - this.pan.y) * k];
   }
 
   /** De px de la ventana a px del escenario. */
   toStage(sx: number, sy: number): [number, number] {
     const r = this.rect, k = this.scale;
-    return [this.x + (sx - r.x - r.w / 2) / k, this.y + (sy - (r.y + r.h - this.floor)) / k];
+    return [this.x + this.pan.x + (sx - r.x - r.w / 2) / k, this.y + this.pan.y + (sy - (r.y + r.h - this.floor)) / k];
   }
 
   /** Hasta dónde puede crecer una planta del escenario (lo que para las de la página es la página). */

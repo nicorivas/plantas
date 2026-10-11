@@ -288,3 +288,31 @@ CPU del vivero con la Monstera, alternando la versión anterior y esta tres vece
 ~5), en p90: de 4,2–4,3 a 4,3–4,5 ms, con 12 llamadas de dibujo menos en la pasada principal; la
 pasada de la vista no entra en la medida de GPU. `capturas/vitrina-con-zoom.jpg`: el roble de 6 m a
 ×1, ×½ y ×¼.
+
+## Mover la vista arrastrando
+
+Nico: «implementa click + drag para mover la vista».
+
+- **En la biblioteca:**
+  - `ViewOptions.drag`: se arrastra dentro del elemento con el puntero (mouse o dedo,
+    `touch-action: none`) y doble clic la centra.
+  - `ViewOptions.onChange` avisa cuando la vista se mueve o cambia de zoom.
+  - `vista.pan`, `panBy` y `resetPan` la mueven desde el código.
+  - `vista.toScreen` y `vista.toStage` cuentan el movimiento.
+  - **Hasta dónde se mueve:** lo justo para ver entera cada planta con 24 px de margen (el jardín
+    pone en `vista.extent` lo que ocupan sus plantas), y nunca más abajo del piso.
+  - Los ganchos y las paredes de `contain` son del escenario: no se mueven con la vista.
+- **En el vivero:**
+  - La mesa, la viga y las marcas de la regla se mueven con la escena; la regla mantiene el cero en
+    el piso.
+  - Al elegir otra planta la vista vuelve al centro, y desde arriba no se arrastra.
+  - La mesa y la viga dejaron de ser sólidos del DOM, porque el piso y el gancho son los del
+    escenario.
+
+Probado con el roble de 6 m a ×1:
+- **Hacia abajo 400 px:** la vista sube 2 m y la regla va de 2 a 5 m.
+- **De costado:** se detiene en el borde de la copa.
+- **Hacia el piso:** no baja de él.
+- **Doble clic:** la centra.
+
+Penetración 0. Prueba nueva en `test/vista.test.ts`.

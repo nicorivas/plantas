@@ -132,6 +132,9 @@
   .vitrina { position: relative; height: clamp(480px, calc(100vh - 250px), 720px); background: var(--tarjeta); border: 1px solid var(--linea); overflow: hidden; }
   /* la escena de la vista: toda la vitrina, salvo la franja de la regla (la planta no la tapa) */
   .vitrina-escena { position: absolute; inset: 0; pointer-events: none; }
+  /* con la vista (en 3D) se arrastra para moverla; doble clic la centra */
+  .vitrina-escena.movible { pointer-events: auto; cursor: grab; touch-action: none; }
+  .vitrina-escena.movible.arrastrando { cursor: grabbing; }
   .vitrina.con-regla .vitrina-escena { left: 53px; }
   .zoom { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .zoom .etiqueta { margin-right: 4px; }
@@ -139,11 +142,13 @@
   .zoom .escala { margin-left: auto; font: 11px/1.3 var(--mono); color: var(--tenue); }
   .viga { position: absolute; left: 12%; right: 12%; top: 0; height: 6px; background: var(--linea); }
   .mesa { position: absolute; left: 0; right: 0; bottom: 0; height: 34px; background: var(--hundido); border-top: 1px solid var(--linea); }
-  /* a escala: una regla de cm desde la mesa, con una marca cada 10 cm y un número cada 50 (es sólida: las plantas no la tapan) */
+  /* a escala: una regla de cm desde el piso, con una marca cada 10 cm y un número donde quepa. Las
+     marcas parten del piso (`--suelo`, px desde abajo) y se corren con él cuando se mueve la vista */
   .regla {
-    position: absolute; left: 0; bottom: 34px; width: 52px; border-right: 1px solid var(--linea);
-    background: repeating-linear-gradient(to top, var(--linea) 0 1px, transparent 1px var(--paso-10cm, 20px)) right / 6px 100% no-repeat;
+    position: absolute; left: 0; top: 0; bottom: 0; width: 52px; border-right: 1px solid var(--linea); overflow: hidden;
+    background: linear-gradient(to top, var(--linea) 0 1px, transparent 1px) right 0 bottom var(--suelo, 34px) / 6px var(--paso-10cm, 20px) repeat-y;
   }
+  .regla .marcas { position: absolute; inset: 0; }
   .regla span { position: absolute; right: 14px; transform: translateY(50%); font: 10px/1 var(--mono); color: var(--tenue); white-space: nowrap; }
   .regla span::after { content: ""; position: absolute; right: -14px; top: 50%; width: 12px; height: 1px; background: var(--tenue); transform: translateX(100%); }
   .ficha { display: grid; gap: 4px; }
@@ -746,18 +751,35 @@
     regla.hidden = !t;
     v.classList.toggle("con-regla", !!t);
     if (!t) return;
-    const k = zoomK(), h = v.clientHeight - 34 - 8, pxCm = PX_CM * k;
-    regla.style.height = h + "px";
+    const k = zoomK(), pxCm = PX_CM * k;
+    // hasta lo alto de la vitrina o de la planta, lo que sea más (la vista se mueve hacia arriba)
+    const h = Math.max(v.clientHeight - 34 - 8, t.alto * pxCm + 80);
     // una marca cada 10 cm (o cada 50, si quedarían a menos de 5 px), un número donde quepa
     regla.style.setProperty("--paso-10cm", (10 * pxCm >= 5 ? 10 : 50) * pxCm + "px");
     const paso = [5, 10, 20, 50, 100, 200, 500, 1000].find((c) => c * pxCm >= 44) ?? 1000;
-    regla.replaceChildren();
+    const marcas = document.createElement("div");
+    marcas.className = "marcas";
     for (let cm = paso; cm * pxCm <= h - 6; cm += paso) {
       const sp = document.createElement("span");
-      sp.style.bottom = cm * pxCm + "px";
+      sp.style.bottom = 34 + cm * pxCm + "px";
       sp.textContent = cm % 100 === 0 ? `${cm / 100} m` : cm < 100 ? `${cm} cm` : `${String(cm / 100).replace(".", ",")} m`;
-      regla.append(sp);
+      marcas.append(sp);
     }
+    regla.replaceChildren(marcas);
+    pintarEscena();
+  }
+  /**
+   * Lo que la página dibuja en la vitrina se mueve con la vista: la mesa (el piso), la viga de las
+   * colgadas y las marcas de la regla.
+   */
+  function pintarEscena() {
+    const v = vitrina;
+    const k = v ? v.scale : 1, dx = v ? -v.pan.x * k : 0, dy = v ? -v.pan.y * k : 0;
+    $("mesa").style.transform = dy ? `translateY(${dy}px)` : "";
+    $("viga").style.transform = dx || dy ? `translate(${dx}px, ${dy}px)` : "";
+    $("regla").style.setProperty("--suelo", 34 - dy + "px");
+    const marcas = $("regla").querySelector(".marcas");
+    if (marcas) marcas.style.transform = dy ? `translateY(${dy}px)` : "";
   }
   const FAMILIAS = [
     { id: "todas", nombre: "Todas" }, { id: "interior", nombre: "Interior" }, { id: "color", nombre: "Hoja de color" },
@@ -909,6 +931,8 @@
     const el = vitrina ? (colgada ? gancho : vitrina) : $(colgada ? "viga" : "mesa");
     arrancar(vitrina ? (colgada ? vitrina : gancho) : $(colgada ? "mesa" : "viga"));
     const t = tamanoDe(p);
+    // otra planta: la vista vuelve al centro
+    vitrina?.resetPan();
     pintarRegla(t);
     pintarZoom(t);
     if (t) {
@@ -927,7 +951,13 @@
   }
 
   /* ── la vista de la vitrina y su zoom (solo en 3D: en 2D la planta crece sobre la mesa) ── */
-  const vitrina = g.stats().renderer === "3d" ? g.view($("vitrina-escena"), { floor: 34, scale: zoomK() }) : null;
+  const vitrina = g.stats().renderer === "3d" ? g.view($("vitrina-escena"), { floor: 34, scale: zoomK(), drag: true, onChange: () => pintarEscena() }) : null;
+  if (vitrina) {
+    $("vitrina-escena").classList.add("movible");
+    $("vitrina-escena").title = "Arrastra para mover la vista; doble clic la centra";
+    // la mesa y la viga ya no son el piso ni el gancho (lo son los del escenario): no hace falta que choquen
+    $("mesa").removeAttribute("data-solid"); $("viga").removeAttribute("data-solid");
+  }
   // el gancho de las colgadas, arriba de la vista: con el zoom sigue al borde (la planta se corre con él)
   const gancho = vitrina ? vitrina.hook(0, 200) : null;
   const caja = $("zoom");
@@ -947,7 +977,7 @@
     caja.style.display = vitrina ? "" : "none";
     for (const b of caja.querySelectorAll("[data-id]")) b.setAttribute("aria-pressed", String(b.dataset.id === (ZOOM.find((z) => z.id === estado.zoom) ?? ZOOM[2]).id));
     // a escala, cuánto mide un px; las demás no son a escala: solo el zoom
-    $("escala").textContent = t ? `1 px = ${pxEn()}` : "";
+    $("escala").textContent = (t ? `1 px = ${pxEn()} · ` : "") + (vitrina ? "arrastra para moverla" : "");
   }
   $("contener").addEventListener("click", () => {
     if (!vitrina) return;
@@ -964,6 +994,8 @@
     if (p) g.turn(p, en3D ? vista.giro : 0);
     const arriba = en3D && vista.arriba && !!p;
     $("vista-arriba").hidden = !arriba;
+    // desde arriba no se arrastra (la vista de frente queda donde estaba)
+    if (vitrina) { vitrina.drag = !arriba; $("vitrina-escena").classList.toggle("movible", !arriba); }
     $("vitrina").classList.toggle("desde-arriba", arriba);
     g.topView(arriba ? $("vista-arriba") : null, arriba ? p : null);
     $("arriba").setAttribute("aria-pressed", String(vista.arriba));

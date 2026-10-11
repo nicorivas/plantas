@@ -76,3 +76,32 @@ describe("vistas", () => {
     expect(v.y - top).toBeGreaterThan(500);
   });
 });
+
+describe("mover la vista", () => {
+  it("se mueve como lo que se arrastra, hasta ver entera la planta y sin bajar del piso; el zoom la mantiene", () => {
+    const v = new View(el(0, 0, 400, 600), { floor: 34, scale: 2 });
+    v.update();
+    // una planta de 300 px de ancho y 500 de alto sobre el piso, centrada
+    v.extent = { x: v.x - 150, y: v.y - 500, w: 300, h: 500 };
+    // arrastrar 100 px hacia abajo: la vista mira 50 px más arriba (a ×2)
+    v.panBy(0, 100);
+    expect(v.pan.y).toBeCloseTo(-50, 6);
+    // hacia arriba más allá del piso: no
+    v.panBy(0, -1000);
+    expect(v.pan.y).toBe(0);
+    // hacia abajo, hasta ver la copa con su margen y no más
+    v.panBy(0, 5000);
+    const top = v.y + v.pan.y - (600 - 34) / 2;
+    expect(top).toBeCloseTo(v.extent.y - 12, 6);
+    // de costado, hasta su borde con el margen
+    v.panBy(-5000, 0);
+    expect(v.x + v.pan.x + 200 / 2).toBeCloseTo(v.extent.x + v.extent.w + 12, 6);
+    // de pantalla a escenario y de vuelta, con la vista movida
+    const [sx, sy] = v.toScreen(v.x, v.y - 100);
+    const [x, y] = v.toStage(sx, sy);
+    expect(x).toBeCloseTo(v.x, 6);
+    expect(y).toBeCloseTo(v.y - 100, 6);
+    v.resetPan();
+    expect(v.pan).toEqual({ x: 0, y: 0 });
+  });
+});

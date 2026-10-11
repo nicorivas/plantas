@@ -380,6 +380,14 @@ export class Garden {
     // los escenarios de las vistas: su piso, sus ganchos y, con `contain`, sus paredes. Si las paredes
     // se movieron (otro zoom, otro tamaño), las plantas de esa vista vuelven a crecer
     for (const v of this.views) {
+      // lo que ocupan sus plantas: hasta dónde se puede mover la vista
+      let e: { x: number; y: number; w: number; h: number } | null = null;
+      for (const p of this.plants) {
+        if (p.stage !== v || !p.view) continue;
+        const b = p.bounds;
+        e = e ? { x: Math.min(e.x, b.x), y: Math.min(e.y, b.y), w: Math.max(e.x + e.w, b.x + b.w) - Math.min(e.x, b.x), h: Math.max(e.y + e.h, b.y + b.h) - Math.min(e.y, b.y) } : { ...b };
+      }
+      v.extent = e;
       const { solids, changed } = v.update();
       for (const s of solids) W.solids.push({ ...s, back: 0, glyph: -1 });
       if (changed) W.layoutVersion++;
@@ -479,7 +487,7 @@ export class Garden {
       scrollX: W.scrollX, scrollY: W.scrollY, solids: W.solids, plants, falling: this.falling,
       palette: this.palette, time: this.time, style: this.style, keep, warm: warm.sort((a, b) => a.d - b.d),
       side: inset(this.side), top: inset(this.top),
-      stages: [...stages].map(([v, list]) => ({ rect: v.rect, scale: v.scale, floor: v.floor, x: v.x, y: v.y, plants: list })),
+      stages: [...stages].map(([v, list]) => ({ rect: v.rect, scale: v.scale, floor: v.floor, x: v.x, y: v.y, panX: v.pan.x, panY: v.pan.y, plants: list })),
     });
   }
 

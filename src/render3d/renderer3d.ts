@@ -65,6 +65,9 @@ export interface StageFrame {
   floor: number;
   x: number;
   y: number;
+  /** Cuánto se movió la vista, en px del escenario (la pared sigue terminando en el piso, `y`). */
+  panX?: number;
+  panY?: number;
   plants: readonly PlantFrame[];
 }
 
@@ -362,20 +365,20 @@ export class Renderer3D {
     }
     if (!keep.size) return;
     // la ventana del escenario, en px de página: lo que se ve en el rectángulo con este zoom
-    const ww = rect.w / k, hh = rect.h / k;
-    const sx = st.x - ww / 2, sy = st.y + st.floor / k - hh;
+    const ww = rect.w / k, hh = rect.h / k, cx = st.x + (st.panX ?? 0);
+    const sx = cx - ww / 2, sy = st.y + (st.panY ?? 0) + st.floor / k - hh;
     const cam = this.sideCam;
     cam.left = -ww / 2; cam.right = ww / 2; cam.top = hh / 2; cam.bottom = -hh / 2;
     cam.near = 1; cam.far = 4000;
-    cam.position.set(st.x, -(sy + hh / 2), 2000);
+    cam.position.set(cx, -(sy + hh / 2), 2000);
     cam.up.set(0, 1, 0);
-    cam.lookAt(st.x, -(sy + hh / 2), 0);
+    cam.lookAt(cx, -(sy + hh / 2), 0);
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
     // la pared del escenario, para la sombra, hasta el piso (debajo está el borde de la mesa), y el
     // sol ceñido a él
     const wall = this.wall, wTop = sy - 200;
-    wall.position.set(st.x, (wTop + st.y) / 2, 0);
+    wall.position.set(cx, (wTop + st.y) / 2, 0);
     wall.scale.set(ww + 400, st.y - wTop, 1);
     keep.add(wall);
     const hidden: Object3D[] = [];

@@ -529,7 +529,7 @@ new Garden({
 | `stats()` | Plantas, nodos, hojas, hojas cayendo y apoyadas, y milisegundos por cuadro |
 | `penetration()` | Cuánto se mete cada cosa en los sólidos (en 3D, en el prisma de cada uno), ahora. Debería dar cero |
 | `sideView(elemento, planta)` | Dibuja `planta` vista de costado dentro de `elemento` (la pared a la izquierda, quien mira a la derecha), escalada para caber: de frente no se ve su fondo. Solo en 3D; `null` la quita |
-| `view(elemento, opciones)` | Una vista: el elemento pasa a ser una ventana con zoom a un escenario propio, donde crecen las plantas que se plantan en ella (`plant(especie, { on: vista })`, o colgadas de `vista.hook()`) a la escala de la página. Lo que no cabe se sale de la vista y no se ve: la escala se mantiene sin achicar la planta ni agrandar el elemento. Opciones: `scale` (el zoom: px de pantalla por px de planta; `vista.setScale(k)` lo cambia), `floor` (a cuántos px del borde de abajo queda el piso), `contain` (los bordes del elemento son paredes y la planta choca con ellos, como con un div). Solo en 3D (`src/view.ts`) |
+| `view(elemento, opciones)` | Una vista: el elemento pasa a ser una ventana con zoom a un escenario propio, donde crecen las plantas que se plantan en ella (`plant(especie, { on: vista })`, o colgadas de `vista.hook()`) a la escala de la página. Lo que no cabe se sale de la vista y no se ve: la escala se mantiene sin achicar la planta ni agrandar el elemento. Opciones: `scale` (el zoom: px de pantalla por px de planta; `vista.setScale(k)` lo cambia), `floor` (a cuántos px del borde de abajo queda el piso), `contain` (los bordes del elemento son paredes y la planta choca con ellos, como con un div), `drag` (se mueve arrastrando dentro del elemento, hasta ver entera la planta y sin bajar del piso; doble clic la centra; `vista.panBy(dx, dy)` y `vista.resetPan()` desde el código) y `onChange` (se llama cuando se mueve o cambia de zoom, para mover lo que la página dibuja encima; `vista.toScreen(x, y)` da dónde queda un punto del escenario). Solo en 3D (`src/view.ts`) |
 | `topView(elemento, planta)` | Dibuja `planta` vista desde arriba dentro de `elemento`, en lugar de su vista de frente (la pared arriba, quien mira abajo), a la escala de la página si cabe. Solo en 3D; `null` vuelve a la de frente |
 | `turn(planta, ángulo)` | Gira la planta sobre su eje vertical (el de su macetero o el de su base), en radianes; positivo, lo de adelante va a la derecha. Como un plato giratorio: gira el dibujo 3D, con su luz y su sombra; la física y el macetero no |
 | `destroy()` | Quita el lienzo y los oyentes |
@@ -826,8 +826,11 @@ en un escenario propio y se ve con zoom ×4, ×2, ×1, ×½ o ×¼ (a ×1, 1 px 
 plantas a escala). La regla sigue el zoom. Las flores ya no se agrandan en la vitrina: para verlas de
 cerca está el zoom. «Contener» hace que la planta choque con los bordes de la vitrina, como antes.
 Las colgadas cuelgan de un gancho arriba de la vista, que sigue al borde con el zoom. Los tamaños
-reales ya no se deshabilitan en el teléfono: lo que no cabe se sale. En 2D la planta crece sobre la
-mesa, como antes, sin zoom. Los catálogos no cambian.
+reales ya no se deshabilitan en el teléfono: lo que no cabe se sale. Arrastrando dentro de la
+vitrina se mueve la vista (hasta ver la planta entera, sin bajar del piso; doble clic la centra), y
+la mesa, la viga y las marcas de la regla se mueven con ella; al elegir otra planta vuelve al centro,
+y desde arriba no se arrastra. En 2D la planta crece sobre la mesa, como antes, sin zoom. Los
+catálogos no cambian.
 
 Hasta donde dicen los informes, la página publicada es anterior al 3D y a las flores: no se volvió a publicar. Para volver a publicarla: `npm
 run sitio`, y publicar `dist-sitio/sitio.html` en el mismo enlace con `dist-sitio/plantas.js`,
