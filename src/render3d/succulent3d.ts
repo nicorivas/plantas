@@ -20,6 +20,7 @@ import {
   type IUniform, type Material, type WebGLProgramParametersWithUniforms, Color,
 } from "three";
 import { type Fleshy, fleshTone } from "../leaves/fleshy";
+import { type Box, penetration3 } from "../core/geom";
 import type { LeafSpec } from "../leaves/spec";
 import type { PlantView } from "../plant";
 import type { Skeleton } from "../skeleton";
@@ -130,7 +131,7 @@ export interface FleshyInstances {
   norm: Float32Array;
   /** Color (lineal) y semilla de la hoja. */
   tint: Float32Array;
-  /** (curva del nervio, ancho, vejez, nada). */
+  /** (curva del nervio, ancho, vejez, cuánto grosor y curva caben: 1 todo, 0 la lámina probada). */
   shape: Float32Array;
 }
 
@@ -150,9 +151,91 @@ export function buildFleshyInstances(sk: Skeleton, colors: readonly string[], to
     I.shape[i * 4] = Math.abs(tx) > 0.05 && !Number.isNaN(tx) ? curl * Math.sign(tx) : Math.abs(curl);
     // el ancho del genoma: el 3D dibuja el grosor de verdad, así que no usa el ancho que la especie
     // agranda para el 2D (de canto); una hoja sin pose sí lo usa
-    I.shape[i * 4 + 1] = Number.isNaN(tx) ? S.width[i] : 1; I.shape[i * 4 + 2] = S.age[i];
+    I.shape[i * 4 + 1] = Number.isNaN(tx) ? S.width[i] : 1; I.shape[i * 4 + 2] = S.age[i]; I.shape[i * 4 + 3] = 1;
   }
   return I;
+}
+
+/**
+ * La sección de la hoja unitaria por anillo, para ceñirla a los sólidos en la CPU: u, medio ancho,
+ * lo que sube la cara de arriba y lo que baja la quilla (negativo).
+ */
+export interface FleshySection { u: Float32Array; hw: Float32Array; top: Float32Array; keel: Float32Array }
+
+export function fleshySection(M: FleshyLeafMesh, rings = 14, around = 12): FleshySection {
+  const n = rings + 1, S: FleshySection = { u: new Float32Array(n), hw: new Float32Array(n), top: new Float32Array(n), keel: new Float32Array(n) };
+  for (let j = 0; j < n; j++) {
+    let hw = 0, top = 0, keel = 0;
+    for (let q = 0; q < around; q++) {
+      const o = (j * around + q) * 3;
+      hw = Math.max(hw, Math.abs(M.position[o + 1])); top = Math.max(top, M.position[o + 2]); keel = Math.min(keel, M.position[o + 2]);
+    }
+    S.u[j] = M.position[j * around * 3]; S.hw[j] = hw; S.top[j] = top; S.keel[j] = keel;
+  }
+  return S;
+}
+
+/**
+ * Ciñe cada hoja a los sólidos: la física prueba la hoja como una lámina recta (sus sondas van en
+ * el plano de la punta y el ancho), pero el 3D le dibuja grosor y la curva del nervio, que la
+ * sacan de ese plano. Una hoja de agave casi horizontal sobre una repisa caía 11 px dentro de
+ * ella (ARQUITECTURA-3D.md §1: el dibujo no agranda lo que la física probó). Donde el grosor o la
+ * curva entrarían en un sólido, se achatan (`shape.w`, de 1 a lo justo) hacia el plano probado;
+ * lo demás no cambia. Los maceteros (glyph −2) no cuentan: los dibuja el mismo lienzo.
+ */
+export function fitFleshy(I: FleshyInstances, sec: FleshySection, solids: readonly (Box & { glyph?: number })[] | undefined) {
+  const n = I.count;
+  for (let i = 0; i < n; i++) I.shape[i * 4 + 3] = 1;
+  if (!solids || !solids.length || !n) return;
+  // los sólidos cerca de la planta (casi siempre uno o dos)
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < n; i++) {
+    const L = I.base[i * 4 + 3];
+    if (L <= 0) continue;
+    x0 = Math.min(x0, I.base[i * 4] - L); x1 = Math.max(x1, I.base[i * 4] + L);
+    y0 = Math.min(y0, I.base[i * 4 + 1] - L); y1 = Math.max(y1, I.base[i * 4 + 1] + L);
+  }
+  const near = solids.filter((b) => b.glyph !== -2 && b.x < x1 && b.x + b.w > x0 && b.y < y1 && b.y + b.h > y0);
+  if (!near.length) return;
+  const J = sec.u.length;
+  for (let i = 0; i < n; i++) {
+    const i4 = i * 4, i3 = i * 3, L = I.base[i4 + 3];
+    if (L <= 0) continue;
+    const bx = I.base[i4], by = I.base[i4 + 1], bz = I.base[i4 + 2];
+    let cand = false;
+    for (const b of near) if (b.x < bx + L && b.x + b.w > bx - L && b.y < by + L && b.y + b.h > by - L) { cand = true; break; }
+    if (!cand) continue;
+    // el marco del sombreador (fleshyPose)
+    let tx = I.tip[i3], ty = I.tip[i3 + 1], tz = I.tip[i3 + 2];
+    const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
+    let nx = I.norm[i3], ny = I.norm[i3 + 1], nz = I.norm[i3 + 2];
+    const dn = nx * tx + ny * ty + nz * tz; nx -= dn * tx; ny -= dn * ty; nz -= dn * tz;
+    const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+    const wx = ny * tz - nz * ty, wy = nz * tx - nx * tz, wz = nx * ty - ny * tx;
+    const ws = I.shape[i4 + 1], c = I.shape[i4];
+    const deepest = (k: number) => {
+      let worst = 0;
+      for (let j = 1; j < J; j++) {
+        const u = sec.u[j], bend = -c * u * u * 0.5;
+        const ax = bx + tx * u * L, ay = by + ty * u * L, az = bz + tz * u * L;
+        const hw = sec.hw[j] * ws * L;
+        // los dos bordes (en el plano probado) y la cara de arriba y la quilla, con la curva
+        for (const [s, o] of [[hw, bend], [-hw, bend], [0, sec.top[j] * ws + bend], [0, sec.keel[j] * ws + bend]] as const) {
+          const off = o * k * L;
+          const x = ax + wx * s + nx * off, y = ay + wy * s + ny * off, z = az + wz * s + nz * off;
+          for (const b of near) worst = Math.max(worst, penetration3(x, y, z, b, 0));
+        }
+      }
+      return worst;
+    };
+    const full = deepest(1);
+    if (full <= 0) continue;
+    // lo más que se puede dejar sin entrar más que la hoja plana (que es lo que la física probó)
+    const flat = deepest(0) + 0.05;
+    let lo = 0, hi = 1;
+    for (let it = 0; it < 6; it++) { const m = (lo + hi) / 2; if (deepest(m) <= flat) lo = m; else hi = m; }
+    I.shape[i4 + 3] = lo;
+  }
 }
 
 /** Lo de cada cuadro: dónde está la base (y cuánto creció) y hacia dónde apunta, de la física. */
@@ -201,12 +284,14 @@ void fleshyPose(out vec3 pos, out vec3 nrm) {
   vec3 t = normalize(aTip), n = normalize(aNorm - dot(aNorm, t) * t), w = cross(n, t);
   float L = aBase.w, ws = aShape.y;
   // la curva del nervio: con aShape.x > 0 la punta cae (se aleja de la cara de arriba)
-  float u = position.x, bend = -aShape.x * u * u * 0.5;
-  vec3 p = vec3(u, position.y * ws, position.z * ws + bend);
+  // k: cuánto grosor y curva caben sin entrar en un sólido (fitFleshy); 1 casi siempre
+  float k = aShape.w, c = aShape.x * k;
+  float u = position.x, bend = -c * u * u * 0.5;
+  vec3 p = vec3(u, position.y * ws, position.z * ws * k + bend);
   pos = aBase.xyz + (t * p.x + w * p.y + n * p.z) * L;
   // la normal: la escala del ancho y el corte de la curva (z += b(u)) por la inversa transpuesta
-  vec3 nl = normalize(vec3(normal.x, normal.y / max(ws, 0.3), normal.z / max(ws, 0.3)));
-  nl = normalize(vec3(nl.x + aShape.x * u * nl.z, nl.y, nl.z));
+  vec3 nl = normalize(vec3(normal.x, normal.y / max(ws, 0.3), normal.z / max(ws * k, 0.3)));
+  nl = normalize(vec3(nl.x + c * u * nl.z, nl.y, nl.z));
   nrm = t * nl.x + w * nl.y + n * nl.z;
 }
 `;
@@ -297,6 +382,7 @@ export class FleshyPart implements Part3D {
   private geo: InstancedBufferGeometry;
   private U: FleshyUniforms;
   private mats: Material[] = [];
+  private sec: FleshySection;
 
   constructor(v: PlantView, ctx: BuildContext3D) {
     this.object.name = "suculenta";
@@ -316,6 +402,7 @@ export class FleshyPart implements Part3D {
       uSpotC: { value: tone(fleshTone(p, T.spot ?? (F.bands ? "spot" : "spot"))) },
     };
     const M = fleshyLeafMesh(spec);
+    this.sec = fleshySection(M);
     this.I = buildFleshyInstances(v.sk, v.leaves.colors as string[], linearRGB);
     const g = (this.geo = new InstancedBufferGeometry());
     g.setAttribute("position", new BufferAttribute(M.position, 3));
@@ -328,7 +415,7 @@ export class FleshyPart implements Part3D {
       g.setAttribute(name, a);
     };
     at("aBase", this.I.base, 4, true); at("aTip", this.I.tip, 3, true); at("aNorm", this.I.norm, 3, true);
-    at("aTint", this.I.tint, 4, false); at("aShape", this.I.shape, 4, false);
+    at("aTint", this.I.tint, 4, false); at("aShape", this.I.shape, 4, true);
     g.instanceCount = this.I.count;
     const { material, depth } = fleshyMaterials(this.U);
     this.mats.push(material, depth);
@@ -341,7 +428,8 @@ export class FleshyPart implements Part3D {
   update(v: PlantView, f: Frame3D) {
     this.inner?.update(withoutLeaves(v), f);
     updateFleshyInstances(this.I, v, f.time);
-    for (const n of ["aBase", "aTip", "aNorm"]) (this.geo.getAttribute(n) as InstancedBufferAttribute).needsUpdate = true;
+    fitFleshy(this.I, this.sec, f.solids);
+    for (const n of ["aBase", "aTip", "aNorm", "aShape"]) (this.geo.getAttribute(n) as InstancedBufferAttribute).needsUpdate = true;
     this.U.uAlpha.value = v.alpha;
   }
 

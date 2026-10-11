@@ -12,6 +12,7 @@
  */
 
 import type { Object3D, Texture } from "three";
+import type { Box } from "../core/geom";
 import type { LeafGeom } from "../leaves/build";
 import type { PlantView, PotView } from "../plant";
 import type { Palette } from "../species/types";
@@ -35,6 +36,8 @@ export interface BuildContext3D {
 export interface Frame3D {
   time: number;
   palette: Palette;
+  /** Los sólidos de este cuadro: un dibujo que agranda la hoja más allá de sus sondas (grosor, curva) se ciñe a ellos. */
+  solids?: readonly Box[];
 }
 
 export interface Part3D {

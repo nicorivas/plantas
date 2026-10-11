@@ -8,7 +8,8 @@ import { Plant } from "../src/plant";
 import { mocha } from "../src/render/palette";
 import { registerBuiltins } from "../src/render3d/builtin";
 import { plantDrawersFor } from "../src/render3d/registry";
-import { buildFleshyInstances, fleshyLeafMesh, isFleshy, profileAt } from "../src/render3d/succulent3d";
+import { buildFleshyInstances, fitFleshy, fleshyLeafMesh, fleshySection, isFleshy, profileAt, type FleshyInstances, type FleshySection } from "../src/render3d/succulent3d";
+import { penetration3 } from "../src/core/geom";
 import type { Species } from "../src/species/types";
 import { agave, aloe, burrosTail, cooperi, echeveria, haworthia, jade, lithops, pearls } from "../src/species/succulent";
 import type { DomWorld, Solid } from "../src/dom";
@@ -102,5 +103,37 @@ describe("las suculentas en 3D", () => {
     registerBuiltins();
     expect(isFleshy(v)).toBe(true);
     expect(plantDrawersFor(v).map((d) => d.name)).toEqual(["suculentas"]);
+  });
+
+  it("el grosor y la curva que dibuja el 3D no entran en un sólido (fitFleshy)", () => {
+    // una hoja de agave casi horizontal, 1 px sobre una repisa, con la punta que cae (curva 0,4)
+    const M = fleshyLeafMesh(LEAVES.agave), sec = fleshySection(M);
+    const leaf = (): FleshyInstances => ({
+      count: 1, base: Float32Array.from([500, 699, 20, 60]), tip: Float32Array.from([1, 0, 0]), norm: Float32Array.from([0, -1, 0]),
+      tint: new Float32Array(4), shape: Float32Array.from([0.4, 1, 0.5, 1]),
+    });
+    // lo más hondo que entra lo que dibuja el sombreador (fleshyPose), con el k que quedó
+    const deepest = (I: FleshyInstances, S: FleshySection, box: { x: number; y: number; w: number; h: number }) => {
+      const L = I.base[3], c = I.shape[0], k = I.shape[3];
+      let d = 0;
+      for (let j = 0; j < S.u.length; j++) {
+        const u = S.u[j], down = -(S.keel[j] - c * u * u * 0.5) * k * L;
+        d = Math.max(d, penetration3(500 + u * L, 699 + down, 20, box, 0));
+      }
+      return d;
+    };
+    const shelf = { x: 300, y: 700, w: 400, h: 40 };
+    const free = leaf();
+    fitFleshy(free, sec, []);
+    expect(free.shape[3]).toBe(1);
+    expect(deepest(free, sec, shelf)).toBeGreaterThan(5);
+    const I = leaf();
+    fitFleshy(I, sec, [shelf]);
+    expect(I.shape[3]).toBeLessThan(1);
+    expect(deepest(I, sec, shelf)).toBeLessThan(0.2);
+    // un macetero (glyph −2) no cuenta: lo dibuja el mismo lienzo
+    const P = leaf();
+    fitFleshy(P, sec, [{ ...shelf, glyph: -2 }]);
+    expect(P.shape[3]).toBe(1);
   });
 });
