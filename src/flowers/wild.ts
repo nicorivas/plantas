@@ -372,7 +372,7 @@ export const ANANUCAS: Record<string, FlowerSpec> = {
 
 /* ─── topa-topa, capachito ──────────────────────────────────────────────────── */
 
-const CALCEOLARIA_YELLOW = two((c) => mix(c.yellow, GOLD, 0.75), () => "#c7911f");
+const CALCEOLARIA_YELLOW = two(() => GOLD, () => "#e8a211");
 
 /**
  * Topa-topa o capachito (Calceolaria): bilabiada. Un cáliz de 4 sépalos; el labio de arriba, una
@@ -380,17 +380,18 @@ const CALCEOLARIA_YELLOW = two((c) => mix(c.yellow, GOLD, 0.75), () => "#c7911f"
  * hacia el eje: el zapatito); 2 estambres escondidos. Amarilla, a veces con puntos rojos.
  */
 function calceolaria(name: string, color: Hue, spots?: Hue): FlowerSpec {
-  const dots: PetalPattern = spots ? { spots, spotCount: 22, spotFrom: 0.1, spotTo: 0.85 } : { veins: 3, veinDark: 0.06 };
+  const dots: PetalPattern = spots ? { spots, spotCount: 34, spotFrom: 0.15, spotTo: 0.95 } : { veins: 3, veinDark: 0.06 };
   return {
     name, face: "out", open: 0.1, last: 0.6, wilt: 0.15, fate: "wither",
     whorls: [
       sepals(4, { length: 0.3, turn: Math.PI / 4, angle: [0.2, 0.9, 0.2] }),
       // la capucha, arriba (lo dorsal)
-      { organ: "petal", count: 1, color, length: 0.42, radius: 0.06, height: 0.02, angle: [0.15, 0.55, 0.3], turn: -Math.PI / 4, budLength: 0.7, budCurl: 0.3,
-        petal: { aspect: 1.05, widest: 0.6, claw: 0.6, tip: 0, cup: 2.2, curl: -0.9, thickness: 0.02, finish: "satin", translucency: 0.6, pigment: 0.6, pattern: dots } },
-      // la bolsa, abajo
-      { organ: "petal", count: 1, color, length: 1, radius: 0.06, height: 0, angle: [0.2, 1.05, 0.35], turn: Math.PI, budLength: 0.55, budCurl: 0.3,
-        petal: { aspect: 1.15, widest: 0.62, claw: 0.5, tip: 0, cup: 2.6, curl: -1.7, thickness: 0.02, finish: "satin", translucency: 0.6, pigment: 0.6, pattern: dots } },
+      { organ: "petal", count: 1, color, length: 0.55, radius: 0.12, height: 0.05, angle: [0.15, 0.6, 0.3], turn: -Math.PI / 4, budLength: 0.7, budCurl: 0.3,
+        petal: { aspect: 1.15, widest: 0.6, claw: 0.6, tip: 0, cup: 1.4, curl: 0.35, thickness: 0.02, finish: "satin", translucency: 0.6, pigment: 0.6, pattern: dots } },
+      // la bolsa: inflada, casi una bola (una pieza que da la vuelta entera y se cierra sobre sí
+      // misma), delante de la capucha; en botón es una bolita
+      { organ: "petal", count: 1, color, length: 0.33 * Math.PI, radius: 0, height: 0.12, angle: [Math.PI / 2, Math.PI / 2, 0.2], fuse: 1, budLength: 0.55, budCurl: 0,
+        petal: { aspect: 1, widest: 0.5, claw: 1, tip: 0, cup: 0, curl: -Math.PI, thickness: 0.03, finish: "satin", translucency: 0.6, pigment: 0.7, pattern: dots } },
     ],
   };
 }
@@ -398,8 +399,8 @@ function calceolaria(name: string, color: Hue, spots?: Hue): FlowerSpec {
 /** Los capachitos: amarillo (C. integrifolia), con puntos rojos (C. williamsii, la topa-topa) y naranja. */
 export const CALCEOLARIAS: Record<string, FlowerSpec> = {
   yellow: calceolaria("capachito amarillo", CALCEOLARIA_YELLOW),
-  spotted: calceolaria("topa-topa con puntos", CALCEOLARIA_YELLOW, pair("#b67b75", "#b94037")),
-  orange: calceolaria("capachito naranja", two((c) => mix(c.peach, "#e8590c", 0.45), (c) => mix(c.peach, c.yellow, 0.3)), two((c) => mix(c.red, CRIMSON, 0.3), (c) => mix(c.red, c.text, 0.3))),
+  spotted: calceolaria("topa-topa con puntos", CALCEOLARIA_YELLOW, pair("#a8504a", "#a8302a")),
+  orange: calceolaria("capachito naranja", two((c) => mix(c.peach, "#e8590c", 0.62), (c) => mix(c.peach, c.yellow, 0.3)), two((c) => mix(c.red, CRIMSON, 0.3), (c) => mix(c.red, c.text, 0.3))),
 };
 
 /* ─── chagual ───────────────────────────────────────────────────────────────── */

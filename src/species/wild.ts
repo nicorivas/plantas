@@ -193,8 +193,8 @@ export const ananuca = wildSpecies({
 export const calceolaria = wildSpecies({
   flower: CALCEOLARIAS,
   base: {
-    stems: [3, 5], height: 46, size: 6.5, lean: 0.14, sag: 0.3, lift: 0.75, thickness: 1.2, leaf: LEAF.calceolaria, basal: 6, leafSize: 20, stemLeaves: 3, stemLeafSize: 0.8,
-    inflorescence: { kind: "corymb", count: [7, 11], length: 20, pedicel: [11, 5], angle: [0.8, 0.4], order: "up", span: 0.35 },
+    stems: [3, 5], height: 46, size: 6, lean: 0.14, sag: 0.3, lift: 0.75, thickness: 1.2, leaf: LEAF.calceolaria, basal: 6, leafSize: 20, stemLeaves: 3, stemLeafSize: 0.8,
+    inflorescence: { kind: "corymb", count: [8, 12], length: 16, pedicel: [7, 4], angle: [0.8, 0.45], order: "up", span: 0.35 },
   },
 });
 
@@ -206,7 +206,7 @@ export const calceolaria = wildSpecies({
 export const chagual = wildSpecies({
   flower: PUYAS,
   base: {
-    stems: 1, height: 250, size: 11, lean: 0.04, sag: 0.08, lift: 0.95, thickness: 5, leaf: LEAF.puya, basal: 34, leafSize: 80, basalLean: [0.45, 1.45], stemLeaves: 8, stemLeafSize: 0.14,
+    stems: 1, height: 250, size: 11, lean: 0.04, sag: 0.08, lift: 0.95, thickness: 5, leaf: LEAF.puya, basal: 42, leafSize: 105, basalLean: [0.45, 1.45], stemLeaves: 8, stemLeafSize: 0.14,
     inflorescence: { kind: "panicle", branches: 18, count: 90, length: 130, pedicel: [34, 10], angle: [1.25, 0.7], order: "up", span: 0.45, rise: 0.7, branchTip: 0.45 },
     open: 0.55, bend: { bend: 0.15, sway: 2 },
   },

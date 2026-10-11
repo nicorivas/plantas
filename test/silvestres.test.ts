@@ -139,12 +139,13 @@ describe("lo que hace a cada especie", () => {
     expect(f.face).toBe("down");
   });
 
-  it("capachito: dos labios, el de abajo una bolsa (taza honda que vuelve hacia el eje)", () => {
+  it("capachito: dos labios, el de abajo una bolsa inflada", () => {
     const C = F.CALCEOLARIAS.yellow.whorls.filter((w) => w.organ === "petal");
     expect(C.length).toBe(2);
-    const pouch = C.find((w) => w.length === 1)!;
-    expect(pouch.petal.cup!).toBeGreaterThan(2);
-    expect(pouch.petal.curl!).toBeLessThan(-1);
+    // la bolsa: una pieza soldada que da la vuelta y se cierra (una bola), más grande que la capucha
+    const pouch = C.find((w) => w.fuse === 1)!;
+    expect(pouch.petal.curl!).toBeLessThan(-3);
+    expect(pouch.length).toBeGreaterThan(1.5 * C.find((w) => w !== pouch)!.length);
   });
 
   it("chagual: cada rama de la panícula termina en una punta sin flores", () => {
