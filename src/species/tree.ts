@@ -1,8 +1,11 @@
 /* Árboles y arbustos: los que crecen por colonización del espacio, en 3D.
  *
- * El pie nace cerca de la pared y la copa se aparta de ella (referencias/arquitectura-3d.md
- * §4: la pared es un vecino, y una copa crece lejos de sus vecinos); el tronco se inclina
- * hacia afuera mientras sube. La copa es un volumen de profundidad `depth` veces su ancho, y
+ * El pie nace bajo el centro de la copa, apartado de la pared lo que mide el fondo de la copa,
+ * y el tronco sube derecho: así las ramas madre salen alrededor de él en todas direcciones.
+ * Con el pie cerca de la pared y la copa adelante, la copa era un abanico que crecía solo hacia
+ * quien mira (informes/2026-10-11-arboles/diagnostico.md). Si un macetero fija el pie más
+ * atrás, el tronco se inclina hacia afuera mientras sube y la pared recorta la copa de atrás,
+ * como en un árbol contra un muro. La copa es un volumen de profundidad `depth` veces su ancho, y
  * las hojas salen alrededor de cada ramita (filotaxis) mirando hacia la luz de arriba y de
  * adelante, cada una con la inclinación de su especie.
  */
@@ -93,9 +96,9 @@ export interface TreeOptions {
   /** Cómo se mueven las hojas. */
   leafMotion?: Partial<LeafParams>;
   /**
-   * Profundidad de la copa, en fracción de su ancho (kz, de 0,5 a 0,7): la pared la aplasta.
-   * Con un tope de 180 px de medio fondo (`MAX_HALF_DEPTH`): en un gigante, el fondo
-   * proporcional pasaba de 700 px, y la sombra de la copa caería lejos sobre la página.
+   * Profundidad de la copa, en fracción de su ancho (kz, 0,9 por omisión: casi redonda vista
+   * desde arriba). Con un tope de 240 px de medio fondo (`MAX_HALF_DEPTH`): en un gigante, el
+   * fondo proporcional pasaba de 700 px, y la sombra de la copa caería lejos sobre la página.
    */
   depth?: number;
   /**
@@ -127,7 +130,7 @@ const CROWNS: Record<CrownShape, Omit<Architecture, "shape"> & { w: number }> = 
 
 const DEG = Math.PI / 180;
 /** El medio fondo de una copa no pasa de esto, en px. */
-export const MAX_HALF_DEPTH = 180;
+export const MAX_HALF_DEPTH = 240;
 /** Cuántos atractores más pide la copa por su fondo (× kz), y a cuántos pasos se consumen en 3D. */
 export let DEPTH_ATTRACTORS = 0;
 export let KILL_3D = 3.0;
@@ -151,14 +154,14 @@ export function tree(o: TreeOptions = {}): Species {
   };
   const barkSpec = resolveBark(o.bark, "oak");
   const slender = o.slender ?? 30;
-  // la copa en profundidad: kz de su ancho, con el pie cerca de la pared (0,3·kz·R)
-  const kz = Math.max(0.2, Math.min(1, o.depth ?? 0.6));
+  // la copa en profundidad: kz de su ancho, con el pie bajo su centro
+  const kz = Math.max(0.2, Math.min(1, o.depth ?? 0.9));
   const ra0 = W / 2;
   const rTrunk0 = (H / slender / 2) * (o.trunk ?? 1);
   return {
     kind: "tree",
     reach: Math.max(H, W) + 60,
-    depth: Math.max(rTrunk0 + 3, 0.3 * Math.min(kz * ra0, MAX_HALF_DEPTH)),
+    depth: Math.max(rTrunk0 + 3, Math.min(kz * ra0, MAX_HALF_DEPTH) + step),
     bend: { ...DEFAULT_BEND, bend: 0.26, sway: 5.5, swayTrunk: 1.6, damping: 0.25, ...o.bend },
     leaf: { ...DEFAULT_LEAF, shed: o.shed ?? 0, regrow: o.regrow ?? 0, ...o.leafMotion },
     look: (p: Palette) => {
@@ -182,9 +185,9 @@ export function tree(o: TreeOptions = {}): Species {
       // primero el tronco, hacia la luz; la copa va donde él llegue, no encima de la base
       const wall = ctx.anchor?.back ?? 0;
       const rz = Math.min(kz * ra, MAX_HALF_DEPTH);
-      // el centro de la copa, apartado de la pared lo que mide su fondo; si la base ya está
-      // más adelante (un macetero, una tarjeta que flota), encima de ella
-      const cz = Math.max(ctx.z, wall + rz + step);
+      // el centro de la copa, encima del pie. Si el pie está más cerca de la pared que medio
+      // fondo de la copa (un macetero), la copa se aparta hasta ahí y la pared recorta el resto
+      const cz = Math.max(ctx.z, wall + rz * 0.5 + step);
       const b = new SkeletonBuilder(ctx.z);
       b.node(ctx.x, ctx.y, -1, 0);
       const crownBase = arch.crownBase * H;
@@ -287,11 +290,12 @@ export function bush(o: BushOptions = {}): Species {
   const H = o.height ?? 100;
   const W = o.width ?? H * 1.8;
   const step = o.step ?? 6;
-  const kz = Math.max(0.2, Math.min(1, o.depth ?? 0.65));
+  const kz = Math.max(0.2, Math.min(1, o.depth ?? 0.85));
   return {
     kind: "bush",
     reach: Math.max(H, W) + 40,
-    depth: 0.5 * kz * (W / 2),
+    // los tallos nacen bajo el centro de la mata, como el pie de un árbol (ver `tree`)
+    depth: kz * (W / 2) * 0.85 + step,
     bend: { ...DEFAULT_BEND, bend: 0.32, sway: 6, swayTrunk: 2.5, ...o.bend },
     leaf: { ...DEFAULT_LEAF, shed: o.shed ?? 0, regrow: o.regrow ?? 0, ...o.leafMotion },
     look: (p: Palette) => ({
@@ -318,7 +322,7 @@ export function bush(o: BushOptions = {}): Species {
         pins.push({ node: b.node(x, y, -1, 0, 0, 0, z), side: ctx.side, t, off: 0 });
       }
       const cx = ctx.x + ctx.ux * H * 0.42, cy = ctx.y + ctx.uy * H * 0.42;
-      const cz = Math.max(ctx.z, wall + rc * 0.85 + step);
+      const cz = Math.max(ctx.z, wall + rc * 0.5 + step);
       const count = Math.round((((o.density ?? 1) * Math.PI * ra * rb) / (step * step * 0.8)) * (1 + DEPTH_ATTRACTORS * kz));
       // medio elipsoide: un arbusto no crece bajo tierra, ni detrás de la pared
       const [ax, ay, az] = sowEllipse(r, cx, cy, ctx.ux, ctx.uy, ra, rb, count, ctx.solids, step, ctx.bounds, undefined, (u) => u > -0.62, cz, rc, wall + step);

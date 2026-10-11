@@ -164,15 +164,27 @@ describe("el doblado en 3D", () => {
 });
 
 describe("el árbol en volumen", () => {
-  it("tiene profundidad, delante de la pared, con el pie más cerca de ella que la copa", () => {
+  it("tiene profundidad, delante de la pared, con el pie bajo la copa y ramas hacia todos lados", () => {
     for (const sp of [tree(), oak(), birch()]) {
       const { grown } = growIn(sp, context(GROUND, 0, 0.5, [GROUND], 7));
       const sk = grown.skeleton;
       let z0 = Infinity, z1 = -Infinity;
       for (let i = 0; i < sk.count; i++) { z0 = Math.min(z0, sk.z[i]); z1 = Math.max(z1, sk.z[i]); }
       expect(z0).toBeGreaterThanOrEqual(0);
-      expect(z1 - z0).toBeGreaterThan(0.5 * sk.crown!.rz);
-      expect(sk.crown!.z).toBeGreaterThan(sk.z[0]);
+      expect(z1 - z0).toBeGreaterThan(1.2 * sk.crown!.rz);
+      // el pie bajo el centro de la copa: con el pie junto a la pared y la copa adelante, la copa
+      // era un abanico que crecía solo hacia quien mira (informes/2026-10-11-arboles/)
+      expect(Math.abs(sk.crown!.z - sk.z[0])).toBeLessThan(0.1 * sk.crown!.rz);
+      // las ramas avanzan hacia la pared casi tanto como hacia quien mira, y la copa tiene fondo
+      let fwd = 0, back = 0, sx = 0, sz = 0, m = 0;
+      let T0 = 1; while (T0 < sk.count && sk.parent[T0] === T0 - 1) T0++;
+      for (let i = T0; i < sk.count; i++) {
+        const dz = sk.z[i] - sk.z[sk.parent[i]];
+        if (dz > 0) fwd += dz; else back -= dz;
+        sx += (sk.x[i] - sk.crown!.x) ** 2; sz += (sk.z[i] - sk.crown!.z) ** 2; m++;
+      }
+      expect(back / fwd).toBeGreaterThan(0.6);
+      expect(Math.sqrt(sz / m) / Math.sqrt(sx / m)).toBeGreaterThan(0.75);
       // de frente, las ramas no son todas del mismo largo: unas vienen hacia quien mira. Las
       // ramitas que cuelgan (el abedul) caen a plomo y se ven enteras: no cuentan
       const proj: number[] = [];

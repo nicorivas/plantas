@@ -9,4 +9,6 @@ está en el `README.md` del proyecto, que manda si algo no coincide.
   interior, cactus, suculentas).
 - `2026-10-08-3d/`: el paso a 3D con three.js (en curso): el encargo y lo que escriben los
   agentes de cada tanda.
-- `2026-10-flores/`: la tanda de flores (encargo y workflow; corre después del paso a 3D).
+- `2026-10-flores/`: la tanda de flores (encargo, workflow y lo que escribió cada agente).
+- `2026-10-11-arboles/`: el diagnóstico de los árboles que crecían solo hacia quien mira, y su
+  arreglo (el pie bajo la copa).
