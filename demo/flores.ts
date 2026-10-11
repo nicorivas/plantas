@@ -24,7 +24,9 @@ const STAGES = [{ name: "botón", open: 1.3 }, { name: "abriendo", open: 1.065 }
 const cols = etapas ? STAGES.length : n;
 const banco = document.getElementById("banco")!;
 banco.style.setProperty("--n", String(cols));
-banco.style.setProperty("--alto", `${Math.round(Math.max(260, 110 * escala + 90))}px`);
+// cada fila, del alto de la planta más alta (vara e inflorescencia) con algo de aire
+const alto = Math.max(...especies.map((sp) => { const d = defaults(sp); return (d.height + (d.inf?.length ?? 0)) * escala + d.size * escala * 2 + 60; }));
+banco.style.setProperty("--alto", `${Math.round(Math.max(200, alto))}px`);
 document.getElementById("titulo")!.textContent = `${especies.join(" · ")} · escala ${escala}`;
 const all = P as unknown as Record<string, (o: unknown) => Species>;
 const g = new P.Garden({ wind: { strength: +(q.get("viento") ?? 0) }, seed: 1, palette: tema, ...(renderer ? { renderer } : {}) });
