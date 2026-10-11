@@ -9,6 +9,7 @@
  */
 
 import { rng } from "../core/rng";
+import { GENOME_LOOK3D } from "../leaves/look3d";
 import type { LeafSpec } from "../leaves/spec";
 import type { PlantView } from "../plant";
 import { type Crown, crownShell } from "../skeleton";
@@ -49,10 +50,10 @@ export function leafLook3D(spec: LeafSpec, crowned: boolean, meanLength: number)
     sheen: 0,
     wax: spec.under === "pale" ? 0.12 : 0,
   };
-  // lo que el genoma dice de sí en el espacio (leaves/spec.ts, `look3D`) manda sobre lo deducido;
-  // la redondez no: depende de si la planta es una copa
-  const own = spec.look3D;
-  return own ? { ...base, ...own, round: own.round ?? base.round } : base;
+  // lo que se sabe del genoma (leaves/look3d.ts) y lo que el genoma dice de sí (`look3D`) mandan
+  // sobre lo deducido; la redondez no: depende de si la planta es una copa
+  const own = { ...GENOME_LOOK3D[spec.name], ...spec.look3D };
+  return { ...base, ...own, round: own.round ?? base.round };
 }
 
 export interface LeafInstances {

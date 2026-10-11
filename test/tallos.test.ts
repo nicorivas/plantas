@@ -120,7 +120,7 @@ describe("especies nuevas", () => {
         if (p >= 0) expect(segmentHitsAny(sk.x[p], sk.y[p], sk.x[i], sk.y[i], solids, 0), name).toBe(false);
       }
       // la misma semilla, la misma planta
-      const again = make().grow(context(pot, 0, 0.5, solids, 5)).skeleton;
+      const again = growIn(make(), context(pot, 0, 0.5, solids, 5)).grown.skeleton;
       expect(Array.from(again.x), name).toEqual(Array.from(sk.x));
     }
   });

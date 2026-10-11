@@ -295,8 +295,10 @@ function patchLeaf(shader: WebGLProgramParametersWithUniforms, U: LeafUniforms, 
         // gomero y la Monstera brillan hoja por hoja); en el envés, poco
         vec3 hv = normalize(uSun + geometryViewDir);
         float nh = saturate(dot(gLeafN, hv));
-        float spec = uGloss * mix(0.25, 1.0, gHaz) * pow(nh, mix(10.0, 48.0, uGloss)) * (0.6 + 1.4 * uGloss);
-        reflectedLight.directSpecular += light * spec * 0.12 * step(0.0, nl);
+        float spec = uGloss * mix(0.25, 1.0, gHaz) * pow(nh, mix(24.0, 90.0, uGloss)) * (0.6 + 1.4 * uGloss);
+        // va a lo difuso: el material de Lambert no suma directSpecular a la salida. Blanco, no
+        // del color de la hoja: es la luz que la cutícula refleja
+        reflectedLight.directDiffuse += light * spec * 0.08 * step(0.0, nl);
         // el terciopelo: los pelos devuelven la luz de costado, un borde claro donde la hoja se
         // ve de canto
         float nv = saturate(dot(gLeafN, geometryViewDir));

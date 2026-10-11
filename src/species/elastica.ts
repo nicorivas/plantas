@@ -196,3 +196,63 @@ export function bladePose(p: StemPlane, phi: number, toward: Vec3, face: number,
   if (twist) n = rotateAxis(n, t, twist);
   return [norm(t), norm(n)];
 }
+
+/**
+ * El plano de azimut `psi` alrededor de un eje `U` cualquiera (unitario): una fronda que sale
+ * de la punta de un tallo inclinado, una vara que sale de otra. `psi` se mide como en
+ * `stemPlane`: 0 hacia la derecha de la planta (arriba = (ux, uy)), π/2 hacia quien mira.
+ */
+export function tiltedPlane(U: Vec3, psi: number, ux: number, uy: number): StemPlane {
+  const c = Math.cos(psi), s = Math.sin(psi);
+  const h: Vec3 = [-uy * c, ux * c, s];
+  const k = dot(h, U);
+  const H: Vec3 = [h[0] - k * U[0], h[1] - k * U[1], h[2] - k * U[2]];
+  // un eje que apunta justo hacia `psi` no tiene costado ahí: se toma el de 90° más allá
+  return len(H) > 1e-4 ? { U, H: norm(H) } : tiltedPlane(U, psi + Math.PI / 2, ux, uy);
+}
+
+/**
+ * La orientación de un folíolo (o una pinna) que sale de un raquis de dirección `d` (unitaria),
+ * en un raquis que se arquea en el plano `p`. Sale hacia el lado `side` (±1, a uno y otro lado
+ * del plano), a `a` del raquis, y se levanta `rise` sobre el plano de la fronda (negativo: cuelga,
+ * como en la kentia; positivo: en V, como en la areca). La lámina del folíolo contiene al raquis
+ * a lo ancho: su haz mira al lado de arriba del raquis. Devuelve [punta, haz], unitarios.
+ */
+export function pinnaPose(d: Vec3, p: StemPlane, side: number, a: number, rise: number): [Vec3, Vec3] {
+  // el costado de la fronda: perpendicular a su plano
+  const L = norm(cross(p.U, p.H));
+  // el lado de arriba del raquis, en su plano (hacia el cielo de la planta)
+  let up: Vec3 = [p.U[0] - dot(p.U, d) * d[0], p.U[1] - dot(p.U, d) * d[1], p.U[2] - dot(p.U, d) * d[2]];
+  up = len(up) > 1e-4 ? norm(up) : norm(cross(d, L));
+  const ca = Math.cos(a), sa = Math.sin(a), cr = Math.cos(rise), sr = Math.sin(rise);
+  const t = norm([
+    ca * d[0] + sa * (side * cr * L[0] + sr * up[0]),
+    ca * d[1] + sa * (side * cr * L[1] + sr * up[1]),
+    ca * d[2] + sa * (side * cr * L[2] + sr * up[2]),
+  ]);
+  let n = cross(t, d);
+  if (len(n) < 1e-4) return [t, up];
+  n = norm(n);
+  // el haz, del lado de arriba (y algo hacia quien mira, que desempata las de canto)
+  if (n[0] * up[0] + n[1] * up[1] + n[2] * up[2] + 0.2 * n[2] < 0) n = [-n[0], -n[1], -n[2]];
+  // la punta y el haz perpendiculares: se quita a n lo que tenga de t
+  const k = dot(n, t);
+  return [t, norm([n[0] - k * t[0], n[1] - k * t[1], n[2] - k * t[2]])];
+}
+
+/**
+ * Que la punta de una hoja de largo `L` que nace a la profundidad `z` no pase detrás de `zMin`
+ * (la pared): si se iría atrás, la punta se endereza hacia adelante lo justo, y el haz se vuelve
+ * a poner perpendicular. Devuelve [punta, haz].
+ */
+export function keepFront(t: Vec3, n: Vec3, z: number, L: number, zMin = 2): [Vec3, Vec3] {
+  const need = (zMin - z) / Math.max(1e-6, L);
+  if (t[2] >= need) return [t, n];
+  const lim = Math.min(0.95, need);
+  const h = Math.hypot(t[0], t[1]);
+  const s = h > 1e-6 ? Math.sqrt(1 - lim * lim) / h : 0;
+  const t2: Vec3 = h > 1e-6 ? [t[0] * s, t[1] * s, lim] : [0, 0, 1];
+  const k = dot(n, t2);
+  const m: Vec3 = [n[0] - k * t2[0], n[1] - k * t2[1], n[2] - k * t2[2]];
+  return [t2, len(m) > 1e-4 ? norm(m) : n];
+}
