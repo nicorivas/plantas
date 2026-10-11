@@ -105,7 +105,7 @@ Tres cosas, entonces: **cómo crecen** (realistas), **cómo se ven** (realistas)
    el dibujo con translucidez y textura, los niveles de detalle, y la migración de lo que ya
    tiene flor (prado, orquídea, espatifilo, cerezo; los cactus si no se rompen). Escribe la
    sección de flores de `ARQUITECTURA-3D.md`: cómo se declara una especie de flor.
-3. **Las especies** (dos pistas en paralelo, cada una con su revisor, sobre el motor ya fusionado
+3. **Las especies** (dos pistas, una tras otra para cuidar la memoria, cada una con su revisor, sobre el motor ya fusionado
    en `main`): `f2-jardin` (las de jardín y de florista) y `f3-silvestres` (silvestres,
    chilenas y prados mezclados). Avisan cada flor lista.
 4. **Fusión, integración y revisión final**: el vivero con una familia «flores», una sección de

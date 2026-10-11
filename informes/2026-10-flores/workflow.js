@@ -88,16 +88,17 @@ const fm = await conReintento(
   `Después crea los worktrees de las dos pistas de especies desde main: para f2-jardin y f3-silvestres, git -C ${REPO} worktree add ${T}/<rama> -b <rama> main y cp -cR ${REPO}/node_modules ${T}/<rama>/. Escribe ${REPO}/informes/2026-10-flores/fusion-motor.md y avisa con telar mensaje Plants que el motor quedó en main.`,
   { label: 'fusión del motor', phase: 'Fusión del motor', schema: FUSION, effort: 'high' })
 
-// --- Especies, dos pistas en paralelo
+// --- Especies, dos pistas de a una (dos navegadores con 3D a la vez pasan el tope de memoria del vigilante)
 phase('Especies')
 const PISTAS = [
   { id: 'f2-jardin', puerto: 5392, que: 'las de jardín y de florista (rosa, tulipán, girasol, dalia, peonía, iris, lirio, hortensia, lavanda, dedalera, lupino, boca de dragón, agapanto, cala, clavel, crisantemo, cosmos), con sus variedades de color' },
   { id: 'f3-silvestres', puerto: 5393, que: 'las silvestres (amapola, margarita, diente de león, campanula, aciano, trébol), las chilenas (copihue, alstroemeria, añañuca, topa-topa, chagual, azulillo) y los prados mezclados' },
 ]
-const rs = await parallel(PISTAS.map(p => async () => {
+const rs = []
+for (const p of PISTAS) rs.push(await (async () => {
   const hecho = await conReintento(
     `Eres la pista ${p.id} de la tanda de flores de la librería plantas. ` + ctx(p.id, p.id, p.puerto) +
-    `El motor ya está en main (lee ${T}/${p.id}/informes/2026-10-flores/f1-motor/informe.md y su revisión). Tu parte: ${p.que}, cada una con su forma, su inflorescencia, su tiempo y sus colores reales, mirada de cerca y en macizo, en los dos temas, comparada con las referencias. Otra pista trabaja en paralelo en su rama: no salgas de tu worktree; si necesitas cambiar el motor, el cambio más chico posible y dilo en tu informe. ` +
+    `El motor ya está en main (lee ${T}/${p.id}/informes/2026-10-flores/f1-motor/informe.md y su revisión). Tu parte: ${p.que}, cada una con su forma, su inflorescencia, su tiempo y sus colores reales, mirada de cerca y en macizo, en los dos temas, comparada con las referencias. Hay otra pista de especies en su propia rama: no salgas de tu worktree; si necesitas cambiar el motor, el cambio más chico posible y dilo en tu informe. ` +
     `Avanza flor por flor y avisa cada una. Primero plan.md. Al terminar: informe.md, pruebas y check en verde, commit en tu rama.`,
     { label: `hace:${p.id}`, phase: 'Especies', schema: HACE, effort: 'high' })
   const rev = await conReintento(
@@ -105,7 +106,7 @@ const rs = await parallel(PISTAS.map(p => async () => {
     `El implementador resumió: ${hecho ? String(hecho.resumen).slice(0, 1200) : '(se cayó)'}. Intenta demostrar que no cumple: especies que no se reconocen, colores falsos, crecimiento que no es el de la planta, poca variedad, pétalos de papel, presupuesto, penetración, páginas rotas. Mira y mide tú; arregla lo que encuentres; avisa con «Corregida: …» lo que cambie a la vista. Al terminar: pruebas y check en verde, commit, revision.md.`,
     { label: `revisa:${p.id}`, phase: 'Especies', schema: REVISA, effort: 'high' })
   return { pista: p.id, hecho, rev }
-}))
+})())
 const estado = rs.map((r, i) => r ? `${r.pista}: ${r.hecho ? (r.hecho.verde ? 'verde' : 'NO verde') : 'CAÍDA'}, revisión ${r.rev ? r.rev.veredicto : 'CAÍDA'}` : `${PISTAS[i].id}: sin resultado`).join('\n')
 log(estado)
 
