@@ -545,6 +545,11 @@ de CPU por cuadro.
   4,5 (p99 7,3), landing 2,8 / 4,0, gigante 4,4 / 5,1. La demo con scroll pasaba de 8 ms en el p90
   (8,4–8,7) y el vivero con scroll tenía cuadros de 10 a 21 ms (p99 18): eran las plantas que se
   armaban al entrar en la ventana. Ahora se arman antes.
+- **A DPR 2** (la pantalla de Nico; revisión final): la CPU no cambia y la GPU sube de 1,2 a 2,4
+  veces. Mediana / p90: demo con scroll 5,4 / 10,1 (mocha), landing 4,3 / 8,3, gigante 4,6 / 8,7,
+  `flota.html` 6,3 / 9,4, vivero 4,5 / 7,5, cactus 7,1 / 7,4, `comparar.html` 10,5 / 12,7. Con
+  `agent-browser` hay que medir sin capturar antes: `screenshot` devuelve el DPR a 1
+  (`informes/2026-10-08-3d/revision-final/medir/medir.sh`).
 - **La GPU de `comparar.html`** (9 ms) es la página con dos jardines y un lienzo 2D a pantalla
   completa encima del 3D; la consulta de tiempo cuenta también lo del 2D. Solo el 3D con los cuatro
   árboles da 6,9.
@@ -794,7 +799,8 @@ volver a publicarla: `npm run tienda`, y publicar `dist-tienda/tienda.html` en e
 | `referencias/` | Lo que se investigó para la noche del 7 de octubre: árboles y tallos, hojas y nervaduras, cactus y suculentas, especies y maceteros; con fuentes y parámetros. Su `README.md` dice qué se tomó de cada una |
 | `test/integracion.test.ts` | Las hojas fuera de la ventana y el catálogo del vivero |
 | `test/integracion3d.test.ts` | El reloj con que se abren las hojas y la hoja acorralada que se encoge |
-| `informes/` | Lo que escribieron los agentes en las tandas largas: la noche del 7 al 8 de octubre (`2026-10-08-noche/`, con la revisión final contra los nueve pedidos) y el paso a 3D (`2026-10-08-3d/`: el encargo, la base, las cuatro pistas de especies con sus revisiones, la fusión y la integración) |
+| `test/revision-final.test.ts` | El doblado 3D cede lo mismo que el plano; la repisa tapa la sombra de un macetero con patas o con plato |
+| `informes/` | Lo que escribieron los agentes en las tandas largas: la noche del 7 al 8 de octubre (`2026-10-08-noche/`, con la revisión final contra los nueve pedidos) y el paso a 3D (`2026-10-08-3d/`: el encargo, la base, las cuatro pistas de especies con sus revisiones, la fusión, la integración y la revisión final) |
 
 ## Lo que falta
 
@@ -817,10 +823,12 @@ cada pista):
 - **Cactus y suculentas.** La GPU de `cactus.html` a DPR 2 es 7 ms; las espinas de la base y alguna
   flor se dibujan 1 a 3 px sobre su sólido (como en 2D); faltan los dientes del aloe y del agave; las
   suculentas en 2D se ven más espinudas que en `2d-final`.
-- **Sombras.** La jardinera (`trough`) de `macetas.html` en latte deja una sombra en la pared bajo su
-  repisa; la del macetero colgado cae ancha.
-- **Física.** El doblado 3D cede ~0,6 de lo que cede el plano para la misma cadena (lo encontró b4;
-  sin verificar ni corregir en general).
+- **Sombras.** La del macetero colgado cae ancha. (La jardinera de `macetas.html` en latte dejaba una
+  sombra en la pared bajo su repisa: su pie no contaba las patas ni el plato; arreglado en la
+  revisión final.)
+- **Física.** Lo que b4 dejó escrito, que el doblado 3D cedía ~0,6 de lo que cede el plano, no se
+  sostiene: con la misma cadena (recta, en arco, en zigzag, con ramitas, inclinada) y con la
+  Schlumbergera aplanada, los dos caminos ceden lo mismo (revisión final, `test/revision-final.test.ts`).
 - Perder el contexto WebGL no se recupera; los programas de sombras se compilan la primera vez que
   se ven (cuadros de 7 a 9 ms en el vivero).
 

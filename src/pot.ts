@@ -103,7 +103,7 @@ export function resolvePot(p: PotOptions | PotShape | true): PotSpec {
 }
 
 /** Lo que sobresale bajo el cuerpo: el plato o las patas. */
-function below(s: PotSpec) {
+export function potBelow(s: PotSpec) {
   return s.legs + (s.saucer ? 5 : 0);
 }
 
@@ -115,7 +115,7 @@ function below(s: PotSpec) {
 export function potBox(A: Box, side: Side, at: number, s: PotSpec): Box {
   const cx = A.x + at * A.w;
   if (side === 2) return { x: cx - s.width / 2, y: A.y + A.h + s.hang, w: s.width, h: s.height };
-  return { x: cx - s.width / 2, y: A.y - below(s) - s.height, w: s.width, h: s.height };
+  return { x: cx - s.width / 2, y: A.y - potBelow(s) - s.height, w: s.width, h: s.height };
 }
 
 type Pt = [number, number];

@@ -3,8 +3,8 @@
 Nico decidió llevar la librería a 3D con three.js: luz real con la paleta, plantas que pueden
 pasar por detrás de las tarjetas, y el trabajo en workflows sobre este repo. El estado 2D quedó
 en el tag `2d-final`. Al 11-oct están hechas la tanda A (la base) y la tanda B (las especies, su
-fusión y la integración); falta la revisión final de la tanda B y la tanda C (los shaders). Para
-ver dónde quedó: `integracion/integracion.md`.
+fusión, la integración y la revisión final); falta la tanda C (los shaders). Para ver dónde quedó:
+`revision-final/revision.md`.
 
 - `encargo.md`: lo que todos los agentes leen: lo que dijo Nico, el contrato con el DOM, cómo se
   ve, cómo crece, dónde se trabaja y las tandas.
@@ -49,3 +49,8 @@ Cada agente agrega aquí su carpeta con su plan, su informe o su revisión.
   scroll, `flota.html` en un teléfono; los documentos al día y lo que queda), `capturas/` (hojas de
   contacto de las páginas en mocha, latte y a 390 px, y el catálogo del vivero) y `medir/`
   (`medir.sh` con ancho, y `cpu.sh`/`cpu.js` para la CPU sin el costo de medir la penetración).
+- `revision-final/`: la revisión final de la tanda B con ojos nuevos (11-oct): `revision.md` (si el
+  3D cerró las tres causas del diagnóstico, una por una; lo que se rompió y lo que no volvió; las
+  medidas a DPR 1 y 2; la sombra de los maceteros con patas y el doblado 3D, arreglados; lo que
+  queda), `capturas/` (lado a lado con `2d-final`, las páginas en los dos temas y a 390) y `medir/`
+  (`medir.sh` con DPR, `hoja.py` para las hojas de contacto).

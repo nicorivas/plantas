@@ -34,6 +34,7 @@ import type { LeafLook3D } from "./leaves3d";
 import { SUN_DIR } from "./materials";
 import { PlantMesh } from "./plant3d";
 import { type BuildContext3D, type Part3D, type PotPart, plantDrawersFor, potDrawerFor } from "./registry";
+import { potBelow } from "../pot";
 
 /** Una planta como la ve el renderizador en un cuadro. */
 export interface PlantFrame {
@@ -517,8 +518,10 @@ export function shadowBelow(plants: Frame["plants"], solids: readonly Solid[], t
   for (const pf of plants) {
     const v = pf.view, B = v.bend;
     if (!B.n) continue;
-    // la base: el pie de la maceta o la raíz
-    const bx = pf.pot ? pf.pot.box.x + pf.pot.box.w / 2 : B.x[0], by = pf.pot ? pf.pot.box.y + pf.pot.box.h : B.y[0];
+    // la base: el pie de la maceta (con sus patas o su plato: la jardinera y el cono quedaban
+    // 5 y 16 px sobre su repisa, y su sombra caía bajo ella) o la raíz
+    const bx = pf.pot ? pf.pot.box.x + pf.pot.box.w / 2 : B.x[0];
+    const by = pf.pot ? pf.pot.box.y + pf.pot.box.h + potBelow(pf.pot.geom.spec) : B.y[0];
     let s: Solid | null = null;
     for (const q of solids) if (masks(q) && bx >= q.x - 2 && bx <= q.x + q.w + 2 && Math.abs(by - q.y) < 5) { s = q; break; }
     if (!s) continue;

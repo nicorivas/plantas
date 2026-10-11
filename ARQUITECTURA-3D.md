@@ -407,9 +407,11 @@ en (centro de `pv.box`, `pv.z`) y la boca en `pv.box.y`.
 - Los tubos gruesos pueden entrar en un sólido más de lo que la física ve (paso 3 de «Portar una
   especie»). b1 midió los anillos dibujados contra cada prisma (`b1-arboles/medir/anillos.js`) y da
   0 en el gigante, la demo, la landing y `flota.html`, pero la garantía no existe.
-- **El doblado 3D cede ~0,6 de lo que cede el plano** para la misma cadena (`physics/bend.ts`, lo
-  encontró b4 y lo compensó en la Schlumbergera, `bend` 0,22 → 0,35). Nadie lo verificó ni lo
-  corrigió en general: puede afectar a toda especie que pasó del camino plano al 3D.
+- **El doblado 3D cede lo mismo que el plano** (b4 había escrito ~0,6). La revisión final lo midió con la
+  misma cadena por los dos caminos (recta, en arco, en zigzag, con ramitas, inclinada hacia quien
+  mira, y la Schlumbergera aplanada): ceden lo mismo, ±1 % (`test/revision-final.test.ts`). La
+  Schlumbergera conserva su `bend` 0,35: con su unión nueva, 0,22 la deja mecerse menos que el
+  doble de un saguaro (`test/cactus.test.ts`).
 - Las hojas de los racimos no responden al puntero ni caen (se mueven con su rama).
 - Las espinas de la base de un cactus y las flores de la Schlumbergera pueden dibujarse 1 a 3 px
   sobre el sólido en que se apoyan (igual que en 2D): les falta ceñirse como `fitFleshy`.
