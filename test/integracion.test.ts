@@ -76,12 +76,34 @@ describe("el catálogo del vivero", () => {
     "echeveria", "aloe", "haworthia", "cooperi", "agave", "jade", "burrosTail", "pearls", "lithops",
     "saguaro", "quisco", "oldMan", "barrel", "mammillaria", "copiapoa", "opuntia", "trigona", "schlumbergera",
     "oak", "birch", "olive", "stonePine", "cypress", "araucaria", "quillay", "peumo", "planeTree", "beech",
+    // la familia «flores» (integración de las flores, 11-oct-2026)
+    "tulip", "rose", "sunflower", "dahlia", "peony", "cosmos", "chrysanthemum", "carnation", "calla", "iris", "lily", "agapanthus",
+    "hydrangea", "lavender", "foxglove", "lupine", "snapdragon", "poppy", "daisy", "dandelion", "bellflower", "cornflower", "clover",
+    "copihue", "alstroemeria", "ananuca", "calceolaria", "chagual", "pasithea", "wildMeadow",
   ];
   it.each(NOMBRES)("%s se exporta y crece", (n) => {
     const make = (P as unknown as Record<string, (o?: object) => P.Species>)[n];
     expect(typeof make).toBe("function");
     const { grown } = growIn(make({}), context(GROUND, 0, 0.5, [GROUND]));
     expect(grown.skeleton.count).toBeGreaterThan(1);
+  });
+  it("cada flor del vivero trae sus variedades, y cada variedad crece", () => {
+    const FLORES = NOMBRES.slice(NOMBRES.indexOf("tulip"), NOMBRES.indexOf("wildMeadow"));
+    for (const n of FLORES) {
+      const make = (P as unknown as Record<string, ((o?: object) => P.Species) & { varieties: readonly string[] }>)[n];
+      expect(make.varieties.length, n).toBeGreaterThan(0);
+      for (const variety of make.varieties) {
+        const { grown } = growIn(make({ variety, scale: 0.6 }), context(GROUND, 0, 0.5, [GROUND]));
+        expect(grown.skeleton.count, `${n} ${variety}`).toBeGreaterThan(1);
+      }
+    }
+  });
+  it("un prado con bloomSpeed sigue floreciendo: cada flor vuelve a empezar", () => {
+    // sin período, cada flor se marchitaba una vez y el prado quedaba seco después de crecer
+    for (const mix of ["wild", "chilean"] as const) {
+      expect(P.wildMeadow({ mix, bloomSpeed: 0.02 }).look(mocha).blooms!.every((f) => (f.period ?? 0) > 0)).toBe(true);
+      expect(P.wildMeadow({ mix }).look(mocha).blooms!.every((f) => !f.period)).toBe(true);
+    }
   });
   it("las 15 formas y las 16 terminaciones de macetero", () => {
     expect(P.POT_SHAPES.length).toBe(15);

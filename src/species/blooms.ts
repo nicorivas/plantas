@@ -79,21 +79,27 @@ export interface FloweringOptions {
   leafMotion?: Partial<LeafParams>;
 }
 
+/**
+ * El genoma de una flor que vuelve a empezar (botón, flor, marchita, y otra vez), para las especies
+ * que siguen floreciendo después de crecer (`bloomSpeed`): su `period`, si no lo trae, es 1,6 veces
+ * lo que dura.
+ */
+export function cycling(spec: FlowerSpec): FlowerSpec {
+  if (spec.period) return spec;
+  return { ...spec, period: 1.6 * ((spec.open ?? FLOWER_DEFAULTS.open) + (spec.last ?? FLOWER_DEFAULTS.last) + (spec.wilt ?? FLOWER_DEFAULTS.wilt)) };
+}
+
 /** Una mata con flores, desde su genoma y su inflorescencia. */
 export function flowering(o: FloweringOptions = {}): Species {
   const base = o.flower ?? POPPY;
   // si sigue floreciendo después de crecer, cada flor vuelve a empezar: botón, flor, marchita
-  const spec: FlowerSpec = o.bloomSpeed && !base.period
-    ? { ...base, period: 1.6 * ((base.open ?? FLOWER_DEFAULTS.open) + (base.last ?? FLOWER_DEFAULTS.last) + (base.wilt ?? FLOWER_DEFAULTS.wilt)) }
-    : base;
+  const spec: FlowerSpec = o.bloomSpeed ? cycling(base) : base;
   const I: InflorescenceSpec = o.inflorescence ?? { kind: "solitary" };
   const H = o.height ?? 90, size = o.size ?? 10;
   const lspec = resolveLeaf(o.leaf, "lanceolate");
   const flowerLen = (I.length ?? 0) + (I.pedicel?.[0] ?? 0);
   const alts = o.alternates ?? [];
-  const altSpecs = alts.map((a) => (o.bloomSpeed && !a.flower.period
-    ? { ...a.flower, period: 1.6 * ((a.flower.open ?? FLOWER_DEFAULTS.open) + (a.flower.last ?? FLOWER_DEFAULTS.last) + (a.flower.wilt ?? FLOWER_DEFAULTS.wilt)) }
-    : a.flower));
+  const altSpecs = alts.map((a) => (o.bloomSpeed ? cycling(a.flower) : a.flower));
   const tallest = Math.max(1, ...alts.map((a) => a.height ?? 1));
   return {
     kind: "flowering",

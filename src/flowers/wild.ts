@@ -16,6 +16,7 @@ import { mix } from "../core/color";
 import { type Cat, LATTE, MOCHA, PARTS, pair } from "./colors";
 import type { Hue, PetalPattern } from "./petal";
 import { BELLFLOWER, DAISY, POPPY } from "./catalog";
+import { recolor } from "./garden";
 import type { FlowerSpec, Whorl } from "./spec";
 import { pistil, sepals, stamens } from "./spec";
 
@@ -33,19 +34,10 @@ const WHITE = PARTS.white;
 
 /**
  * Otra variedad del mismo genoma: `paint` recibe cada verticilo y devuelve lo que cambia (color,
- * envés, dibujo). Lo que no devuelve queda igual. (La misma idea que `recolor` de f2-jardin.)
+ * envés, dibujo). Lo que no devuelve queda igual. Es `recolor` de `flowers/garden.ts`: las dos pistas
+ * escribieron la misma función; queda este nombre como alias.
  */
-export function repaint(f: FlowerSpec, name: string, paint: (w: Whorl, i: number) => (Partial<Whorl> & { pattern?: PetalPattern }) | undefined): FlowerSpec {
-  return {
-    ...f, name,
-    whorls: f.whorls.map((w, i) => {
-      const c = paint(w, i);
-      if (!c) return w;
-      const { pattern, ...rest } = c;
-      return { ...w, ...rest, petal: pattern ? { ...w.petal, pattern: { ...w.petal.pattern, ...pattern } } : w.petal };
-    }),
-  };
-}
+export const repaint: typeof recolor = recolor;
 
 const corolla = (w: Whorl) => w.organ === "petal" || w.organ === "tepal" || w.organ === "ligule";
 

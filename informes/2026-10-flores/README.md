@@ -20,4 +20,10 @@ de maneras realistas, que se vean realistas y que haya mucha variedad.
 - `fusion.md` y `fusion-capturas/`: la fusión de `f2-jardin` y `f3-silvestres` en `main` (el
   conflicto de `src/index.ts`, pruebas, medidas y lo que queda para la integración).
 
+- `integracion.md` e `integracion/`: la integración (pista 4): la familia «flores» del vivero con sus
+  variedades, la sección de flores de la demo (un macizo que crece alrededor de una tarjeta que se
+  arrastra), las flores de la landing, los prados que siguen floreciendo (`cycling()`), el API de las
+  dos pistas juntado, el `README.md` y `ARQUITECTURA-3D.md` al día; medidas (`integracion/medir/`, con
+  la penetración de las flores) y capturas (`integracion/capturas/`).
+
 Cada agente agrega aquí su carpeta o su nota (fusiones, integración, revisión final).

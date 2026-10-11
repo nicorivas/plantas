@@ -85,6 +85,7 @@
 
   .escena { position: relative; height: 580px; border: 1px solid var(--linea); background: var(--fondo); overflow: hidden; }
   .escena .suelo { position: absolute; left: 0; right: 0; bottom: 0; }
+  .macizo { height: 460px; }
   .movil, .caja {
     position: absolute; padding: 14px 16px; width: 230px; background: var(--tarjeta); border: 1px solid var(--linea);
     cursor: grab; touch-action: none; user-select: none;
@@ -93,6 +94,7 @@
   .movil span { color: var(--tenue); font-size: 13px; }
   .caja { width: auto; padding: 0; background: var(--hundido); }
   .agarrado { cursor: grabbing; box-shadow: inset 2px 0 0 var(--acento); }
+  .movil.fija { cursor: default; }
 
   .estirables { display: flex; flex-wrap: wrap; gap: 48px; align-items: flex-start; padding-block: 70px 150px; }
   .estirable {
@@ -165,6 +167,7 @@
     .portada { grid-template-columns: 1fr; min-height: 640px; }
     .titular { grid-column: 1; padding-bottom: 300px; padding-top: 24px; align-self: start; }
     .escena { height: 520px; }
+    .macizo { height: 520px; }
     .movil { width: 180px; }
     .macetas { grid-template-columns: minmax(0, 1fr); gap: 260px; }
     .secas { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 230px 16px; }
@@ -264,6 +267,21 @@
       </div>
     </section>
 
+    <section class="seccion" aria-labelledby="t-flores">
+      <div class="encabezado">
+        <div>
+          <h2 id="t-flores">Flores</h2>
+          <p>Cada flor tiene sus partes (sépalos, pétalos con cuerpo, estambres) y su inflorescencia, y abre en su orden: la dedalera y el lupino de abajo hacia arriba, el girasol de afuera hacia adentro. Arrastra las tarjetas sobre el macizo: las varas se apartan y, al soltarlas, las matas vuelven a crecer donde queda lugar, y se las ve abrir. Atrás, un prado chileno sigue floreciendo: unas flores se van y otras abren. El copihue trepa por su tarjeta y cuelga sus campanas.</p>
+        </div>
+        <div class="acciones"><a class="boton" href="#vivero" id="ver-flores">Las flores del vivero</a></div>
+      </div>
+      <div class="escena macizo" id="macizo">
+        <div class="movil" data-drag data-solid style="left: 46%; top: 50%"><b>Arrástrame</b><span>las flores crecen alrededor</span></div>
+        <div class="movil fija" id="f-copihue" data-solid style="left: 8%; top: 8%"><b>Copihue</b><span>Lapageria rosea · trepa por aquí</span></div>
+        <div class="suelo" id="suelo-flores" data-solid></div>
+      </div>
+    </section>
+
     <section class="seccion" aria-labelledby="t-gigante">
       <div class="encabezado">
         <div>
@@ -290,7 +308,7 @@
   <div id="vista-vivero" hidden>
     <div class="vivero-cabeza">
       <h1>Vivero</h1>
-      <p>Elige una planta entre 65 (de interior, de hoja de color, suculentas, cactus, árboles y de jardín) y un macetero entre 15 formas y 16 terminaciones. Cada planta crece distinta: si quieres otra del mismo tipo, pide otra.</p>
+      <p>Elige una planta entre <span id="cuantas">95</span> (de interior, de hoja de color, suculentas, cactus, árboles, flores y de jardín) y un macetero entre 15 formas y 16 terminaciones. Cada planta crece distinta: si quieres otra del mismo tipo, pide otra. Las flores traen sus variedades de color.</p>
     </div>
     <div class="vivero">
       <section class="escaparate" aria-label="La planta elegida">
@@ -306,6 +324,7 @@
           <button class="boton" id="otra" type="button">Otra</button>
           <button class="boton" id="colgar" type="button" aria-pressed="false">Colgar</button>
         </div>
+        <div class="terminaciones" id="variedades" role="group" aria-label="Variedad" hidden></div>
         <div class="codigo">
           <span class="etiqueta">Para tu página, con la librería plantas</span>
           <div class="fila">
@@ -361,6 +380,8 @@
     scrollTo(0, 0);
   }
   addEventListener("hashchange", mostrar);
+  // «Las flores del vivero» abre el vivero filtrado por la familia de flores
+  $("ver-flores").addEventListener("click", () => { estado.familia = "flores"; guardar(); if (viveroListo) { pintarEstado(); filtrar(); resembrarCatalogoPlantas(); } });
 
   $("viento").addEventListener("input", (e) => { g.wind.strength = +e.target.value; });
   $("soltar").addEventListener("click", () => g.shed(scrollX + innerWidth / 2, scrollY + innerHeight / 2, Math.max(innerWidth, innerHeight), 0.35));
@@ -383,7 +404,7 @@
   g.plant(grass({ height: 18 }), { on: "#suelo-escena" });
 
   g.plant(vine({ leaf: "ivy", length: 0.8, strands: 0.35, drape: 0.25, strandLength: 90 }), { on: "#e-hiedra", at: 0.15 });
-  g.plant(flowers({ height: 56, grass: true }), { on: "#e-flores", span: [0.03, 0.97] });
+  g.plant(PL.wildMeadow({ scale: 0.62, bloomSpeed: 0.02 }), { on: "#e-flores", span: [0.03, 0.97] });
 
   g.plant(monstera({ height: 175 * k, size: 74 * k, count: 8 }), { on: "#m-monstera", pot: { shape: "cone", width: 84, height: 62 } });
   g.plant(alocasia({ height: 160 * k, size: 78 * k }), { on: "#m-alocasia", pot: { shape: "cylinder", width: 62, height: 66 } });
@@ -399,6 +420,27 @@
   g.plant(mammillaria({ width: 30, flowers: 7 }), { on: "#s-mammillaria", pot: { shape: "bowl", finish: "speckled", width: 88, height: 30 } });
   g.plant(burrosTail({ length: 130 }), { on: "#riel-secas", edge: "bottom", at: 0.25, pot: { shape: "terracotta", width: 54, height: 46, saucer: false, hang: 30 } });
   g.plant(pearls({ length: 150 }), { on: "#riel-secas", edge: "bottom", at: 0.75, pot: { shape: "globe", hang: 30 } });
+
+  // flores: un macizo de jardín delante y un prado chileno que sigue floreciendo atrás, sobre el
+  // suelo de una escena con una tarjeta que se arrastra; el copihue trepa por otra, fija (una
+  // enredadera sobre una tarjeta que se mueve rápido mete sus hojas en ella mientras se mueve:
+  // integracion.md de las flores). En una
+  // pantalla angosta, la mitad de las especies y algo más chicas
+  {
+    const { foxglove, lupine, rose, sunflower, dahlia, lavender, agapanthus, tulip, cosmos, lily, iris, hydrangea, daisy, wildMeadow, copihue } = PL;
+    const angosta = innerWidth < 700, sc = angosta ? 0.8 : 1;
+    const MACIZO = [
+      [foxglove, "purple"], [lupine, "bicolor"], [rose, "red"], [sunflower, "classic"], [dahlia, "cafe"], [lavender, "hidcote"], [agapanthus, "blue"],
+      [tulip, "flamed"], [cosmos, "pink"], [lily, "tiger"], [iris, "violet"], [hydrangea, "blue"], [daisy, "shasta"],
+    ].filter((_, i) => !angosta || i % 2 === 0);
+    g.plant(wildMeadow({ mix: "chilean", bloomSpeed: 0.02, scale: sc, density: 0.06, grass: false }), { on: "#suelo-flores", span: [0, 1], seed: 31 });
+    MACIZO.forEach(([f, variety], i) => {
+      const sp = f({ variety, scale: sc });
+      // a distintas honduras, para que el macizo tenga fondo
+      g.plant(sp, { on: "#suelo-flores", at: (i + 0.5) / MACIZO.length, seed: 40 + i, z: (sp.depth ?? 18) + (i % 3) * 18 });
+    });
+    g.plant(copihue({ scale: sc }), { on: "#f-copihue", edge: "top", at: 0.3, seed: 5 });
+  }
 
   /** Arrastrar un elemento con el puntero, sin sacarlo de su lugar en el documento. */
   function arrastrable(el, limite) {
@@ -418,7 +460,7 @@
         const [cx, cy] = leer(), r = el.getBoundingClientRect(), L = limite.getBoundingClientRect();
         const bx = r.left - cx, by = r.top - cy;
         dx = Math.max(L.left - bx + 1, Math.min(L.right - (bx + r.width) - 1, dx));
-        const piso = limite === escena ? 30 : 0;
+        const piso = limite.classList.contains("escena") ? 30 : 0;
         dy = Math.max(L.top - by + 1, Math.min(L.bottom - piso - (by + r.height), dy));
       }
       el.style.transform = `translate(${dx}px, ${dy}px)`;
@@ -429,6 +471,7 @@
   }
   const escena = $("escena");
   for (const el of escena.querySelectorAll("[data-drag]")) arrastrable(el, escena);
+  for (const el of $("macizo").querySelectorAll("[data-drag]")) arrastrable(el, $("macizo"));
   for (const el of document.querySelectorAll(".macetas [data-drag], .secas [data-drag]")) arrastrable(el, el.closest(".seccion"));
 
   // cajas nuevas: las plantas las esquivan al volver a crecer y las hojas se apoyan en ellas
@@ -549,12 +592,57 @@
     { id: "sauce", fam: "arboles", art: "el", nombre: "Sauce llorón", latin: "Salix babylonica", f: "tree", o: { height: 300, crown: "weeping", leaf: "willow", leafSize: 13 }, escala: ["height", "leafSize"], m: null },
     // jardín
     { id: "boj", fam: "jardin", art: "el", nombre: "Boj", latin: "Buxus sempervirens", f: "bush", o: { height: 100, berries: 0.12 }, escala: ["height"], m: ["crate"] },
-    { id: "flores", fam: "jardin", art: "las", nombre: "Flores silvestres", latin: "Asteraceae", f: "flowers", o: { height: 64, grass: true }, escala: ["height"], m: ["trough"] },
     { id: "pasto", fam: "jardin", art: "el", nombre: "Pasto azul", latin: "Festuca glauca", f: "grass", o: { height: 34 }, escala: ["height"], m: ["bowl"] },
+    // flores (el motor de flores: cada una con sus variedades, que se eligen en el escaparate). En
+    // maceta las que se venden así; las de macizo, directo sobre la mesa. `mini`: la escala en la
+    // celda del catálogo, para que la vara y la flor quepan en ella
+    { id: "tulipan", fam: "flores", art: "el", nombre: "Tulipán", latin: "Tulipa gesneriana", f: "tulip", o: {}, escala: ["scale"], mini: 0.6, m: ["terracotta"] },
+    { id: "rosa", fam: "flores", art: "la", nombre: "Rosa", latin: "Rosa × hybrida", f: "rose", o: {}, escala: ["scale"], mini: 0.58, m: ["urn"] },
+    { id: "girasol", fam: "flores", art: "el", nombre: "Girasol", latin: "Helianthus annuus", f: "sunflower", o: {}, escala: ["scale"], mini: 0.55, m: null },
+    { id: "dalia", fam: "flores", art: "la", nombre: "Dalia", latin: "Dahlia pinnata", f: "dahlia", o: {}, escala: ["scale"], mini: 0.66, m: null },
+    { id: "peonia", fam: "flores", art: "la", nombre: "Peonía", latin: "Paeonia lactiflora", f: "peony", o: {}, escala: ["scale"], mini: 0.66, m: null },
+    { id: "cosmos", fam: "flores", art: "el", nombre: "Cosmos", latin: "Cosmos bipinnatus", f: "cosmos", o: {}, escala: ["scale"], mini: 0.55, m: null },
+    { id: "crisantemo", fam: "flores", art: "el", nombre: "Crisantemo", latin: "Chrysanthemum × morifolium", f: "chrysanthemum", o: {}, escala: ["scale"], mini: 0.68, m: ["cylinder"] },
+    { id: "clavel", fam: "flores", art: "el", nombre: "Clavel", latin: "Dianthus caryophyllus", f: "carnation", o: {}, escala: ["scale"], mini: 0.68, m: ["terracotta"] },
+    { id: "cala", fam: "flores", art: "la", nombre: "Cala", latin: "Zantedeschia aethiopica", f: "calla", o: {}, escala: ["scale"], mini: 0.6, m: ["cylinder", "matteblack"] },
+    { id: "iris", fam: "flores", art: "el", nombre: "Iris", latin: "Iris germanica", f: "iris", o: {}, escala: ["scale"], mini: 0.58, m: null },
+    { id: "lirio", fam: "flores", art: "el", nombre: "Lirio", latin: "Lilium", f: "lily", o: {}, escala: ["scale"], mini: 0.5, m: null },
+    { id: "agapanto", fam: "flores", art: "el", nombre: "Agapanto", latin: "Agapanthus praecox", f: "agapanthus", o: {}, escala: ["scale"], mini: 0.5, m: ["tall", "concrete"] },
+    { id: "hortensia", fam: "flores", art: "la", nombre: "Hortensia", latin: "Hydrangea macrophylla", f: "hydrangea", o: {}, escala: ["scale"], mini: 0.75, m: ["basket"] },
+    { id: "lavanda", fam: "flores", art: "la", nombre: "Lavanda", latin: "Lavandula angustifolia", f: "lavender", o: {}, escala: ["scale"], mini: 0.8, m: ["terracotta"] },
+    { id: "dedalera", fam: "flores", art: "la", nombre: "Dedalera", latin: "Digitalis purpurea", f: "foxglove", o: {}, escala: ["scale"], mini: 0.58, m: null },
+    { id: "lupino", fam: "flores", art: "el", nombre: "Lupino", latin: "Lupinus polyphyllus", f: "lupine", o: {}, escala: ["scale"], mini: 0.66, m: null },
+    { id: "boca", fam: "flores", art: "la", nombre: "Boca de dragón", latin: "Antirrhinum majus", f: "snapdragon", o: {}, escala: ["scale"], mini: 0.7, m: null },
+    { id: "amapola", fam: "flores", art: "la", nombre: "Amapola", latin: "Papaver rhoeas", f: "poppy", o: {}, escala: ["scale"], mini: 0.72, m: null },
+    { id: "margarita", fam: "flores", art: "la", nombre: "Margarita", latin: "Leucanthemum vulgare", f: "daisy", o: {}, escala: ["scale"], mini: 0.8, m: null },
+    { id: "diente", fam: "flores", art: "el", nombre: "Diente de león", latin: "Taraxacum officinale", f: "dandelion", o: {}, escala: ["scale"], mini: 0.85, m: null },
+    { id: "campanula", fam: "flores", art: "la", nombre: "Campanula", latin: "Campanula rotundifolia", f: "bellflower", o: {}, escala: ["scale"], mini: 0.62, m: ["terracotta"] },
+    { id: "aciano", fam: "flores", art: "el", nombre: "Aciano", latin: "Centaurea cyanus", f: "cornflower", o: {}, escala: ["scale"], mini: 0.66, m: null },
+    { id: "trebol", fam: "flores", art: "el", nombre: "Trébol", latin: "Trifolium repens", f: "clover", o: {}, escala: ["scale"], mini: 1, m: ["bowl"] },
+    { id: "copihue", fam: "flores", art: "el", nombre: "Copihue", latin: "Lapageria rosea", f: "copihue", o: {}, escala: ["scale"], mini: 0.62, m: ["basket"], colgante: true },
+    { id: "alstroemeria", fam: "flores", art: "la", nombre: "Alstroemeria", latin: "Alstroemeria ligtu", f: "alstroemeria", o: {}, escala: ["scale"], mini: 0.66, m: null },
+    { id: "ananuca", fam: "flores", art: "la", nombre: "Añañuca", latin: "Rhodophiala", f: "ananuca", o: {}, escala: ["scale"], mini: 0.8, m: ["bowl"] },
+    { id: "capachito", fam: "flores", art: "el", nombre: "Capachito", latin: "Calceolaria", f: "calceolaria", o: {}, escala: ["scale"], mini: 0.85, m: ["terracotta"] },
+    { id: "chagual", fam: "flores", art: "el", nombre: "Chagual", latin: "Puya chilensis", f: "chagual", o: { scale: 0.9 }, escala: ["scale"], mini: 0.3, m: null },
+    { id: "azulillo", fam: "flores", art: "el", nombre: "Azulillo", latin: "Pasithea caerulea", f: "pasithea", o: {}, escala: ["scale"], mini: 0.6, m: null },
+    { id: "prado", fam: "flores", art: "el", nombre: "Prado silvestre", latin: "amapola, aciano, margarita, trébol…", f: "wildMeadow", o: { bloomSpeed: 0.02 }, escala: ["scale"], mini: 0.8, m: ["trough"] },
+    { id: "desierto", fam: "flores", art: "el", nombre: "Desierto florido", latin: "añañuca, azulillo, alstroemeria…", f: "wildMeadow", o: { mix: "chilean", bloomSpeed: 0.02 }, escala: ["scale"], mini: 0.85, m: ["trough"] },
   ];
+  // los nombres de las variedades de color (`.varieties` de cada especie de flor)
+  const VARIEDADES = {
+    red: "roja", yellow: "amarilla", pink: "rosada", white: "blanca", purple: "morada", flamed: "flameada", peace: "'Peace'", wild: "mosqueta",
+    classic: "clásica", lemon: "limón", fire: "fuego", orange: "naranja", pompon: "pompón", cactus: "cactus", cafe: "'Café au Lait'", single: "sencilla",
+    coral: "coral", magenta: "magenta", picotee: "picotee", bronze: "bronce", striped: "rayada", black: "negra", violet: "violeta", bicolor: "bicolor",
+    dusky: "ahumada", tiger: "atigrada", oriental: "oriental", regal: "regia", blue: "azul", navy: "azul oscuro", pale: "celeste", green: "verde",
+    lavender: "lavanda", hidcote: "'Hidcote'", apricot: "damasco", shirley: "'Shirley'", whiteEye: "de ojo blanco", iceland: "islandesa",
+    common: "común", shasta: "Shasta", bellis: "de césped", marguerite: "de las Canarias", clock: "en reloj", lilac: "lila", maroon: "granate",
+    ligtu: "ligtu", fuchsia: "fucsia", spotted: "topa-topa", painted: "pintada", chilensis: "chilensis", alpestris: "alpestris",
+  };
+  const variedadesDe = (p) => P[p.f].varieties ?? [];
   const FAMILIAS = [
     { id: "todas", nombre: "Todas" }, { id: "interior", nombre: "Interior" }, { id: "color", nombre: "Hoja de color" },
-    { id: "suculentas", nombre: "Suculentas" }, { id: "cactus", nombre: "Cactus" }, { id: "arboles", nombre: "Árboles" }, { id: "jardin", nombre: "Jardín" },
+    { id: "suculentas", nombre: "Suculentas" }, { id: "cactus", nombre: "Cactus" }, { id: "arboles", nombre: "Árboles" }, { id: "flores", nombre: "Flores" },
+    { id: "jardin", nombre: "Jardín" },
   ];
   const MACETAS = [
     { id: "suya", nombre: "El suyo", nota: "El que le queda a cada planta" },
@@ -592,24 +680,29 @@
     copper: "de cobre", painted: "pintado", dipped: "sumergido", moss: "de musgo", glass: "de vidrio",
   };
 
-  const estado = { planta: "monstera", maceta: "suya", terminacion: "", colgar: false, semilla: 1, familia: "todas" };
+  const estado = { planta: "monstera", maceta: "suya", terminacion: "", colgar: false, semilla: 1, familia: "todas", variedad: "" };
   try { Object.assign(estado, JSON.parse(localStorage.getItem("vivero") || "{}")); } catch {}
   const guardar = () => { try { localStorage.setItem("vivero", JSON.stringify(estado)); } catch {} };
   const planta = (id) => PLANTAS.find((p) => p.id === id) ?? PLANTAS[0];
   const maceta = (id) => MACETAS.find((m) => m.id === id) ?? MACETAS[0];
   if (!FAMILIAS.some((f) => f.id === estado.familia)) estado.familia = "todas";
+  if (estado.variedad && !variedadesDe(planta(estado.planta)).includes(estado.variedad)) estado.variedad = "";
+  $("cuantas").textContent = String(PLANTAS.length);
   /** La forma y la terminación que lleva una planta con el macetero elegido (null: sin macetero). */
   const formaDe = (p, macetaId) => (macetaId === "suya" ? p.m : macetaId === "ninguna" ? null : [macetaId]);
 
-  /** La especie, a una escala. Las hojas no bajan de un tamaño que se vea. */
-  function especie(p, k) {
+  /** La especie, a una escala y en una variedad (las flores). Las hojas no bajan de un tamaño que se vea. */
+  function especie(p, k, variedad) {
     const o = { ...p.o };
     if (k < 1 && p.mini) k = p.mini;
     for (const key of p.escala) {
-      if (key === "leafSize") o[key] = Math.max(7, o[key] * Math.sqrt(k));
+      // las flores escalan entera la mata (vara, flor, hojas e inflorescencia) con `scale`
+      if (key === "scale") { const sc = (o.scale ?? 1) * k; if (sc !== 1) o.scale = +sc.toFixed(3); }
+      else if (key === "leafSize") o[key] = Math.max(7, o[key] * Math.sqrt(k));
       else if (key === "strandLength" || key === "runnerLength" || key === "length") o[key] = Math.round(o[key] * (k < 1 ? k * 0.6 : 1));
       else o[key] = Math.round(o[key] * k);
     }
+    if (variedad && variedadesDe(p).includes(variedad)) o.variety = variedad;
     return P[p.f](o);
   }
   function opcionesMaceta(forma, k, extra = {}) {
@@ -627,8 +720,10 @@
   }
   function sembrar(el, p, macetaId, k, potK, extra = {}, seed = 1) {
     arrancar(el);
+    // las flores, de cerca en la vitrina: más grandes hasta llenar su alto (una flor de 12 px no se lee)
+    if (extra.vitrina && p.escala.includes("scale")) k = Math.min(1.8, Math.max(1, 390 / especie(p, 1, extra.variedad).reach));
     const pot = opcionesMaceta(formaDe(p, macetaId), potK, extra.pot);
-    sembradas.set(el, g.plant(especie(p, k), { on: el, edge: extra.edge ?? "top", at: 0.5, pot, seed, growTime: extra.growTime ?? 1.6 }));
+    sembradas.set(el, g.plant(especie(p, k, extra.variedad), { on: el, edge: extra.edge ?? "top", at: 0.5, pot, seed, growTime: extra.growTime ?? 1.6 }));
   }
 
   const rejillaPlantas = $("plantas"), rejillaMacetas = $("maceteros"), terminaciones = $("terminaciones"), familias = $("familias");
@@ -676,7 +771,9 @@
     const el = cel.querySelector(colgada ? ".gancho" : ".repisa");
     arrancar(cel.querySelector(colgada ? ".repisa" : ".gancho"));
     cel.classList.toggle("cuelga", !!colgada);
-    sembrar(el, p, macetaId, 0.42, 0.62, colgada ? { edge: "bottom", pot: { hang: 28 } } : {}, 7);
+    // en el catálogo de maceteros, la planta elegida va en la variedad elegida
+    const variedad = rejilla === rejillaMacetas ? estado.variedad : "";
+    sembrar(el, p, macetaId, 0.42, 0.62, colgada ? { edge: "bottom", pot: { hang: 28 }, variedad } : { variedad }, 7);
   }
   const tareasPlantas = () => PLANTAS.filter((p) => estado.familia === "todas" || p.fam === estado.familia)
     .map((p) => () => sembrarEnCelda(rejillaPlantas, p.id, p, estado.maceta));
@@ -689,7 +786,7 @@
     $("viga").hidden = !colgada;
     const el = $(colgada ? "viga" : "mesa");
     arrancar($(colgada ? "mesa" : "viga"));
-    sembrar(el, p, estado.maceta, 1, 1.25, colgada ? { edge: "bottom", pot: { hang: 60 }, growTime: 2.5 } : { growTime: 2.5 }, estado.semilla);
+    sembrar(el, p, estado.maceta, 1, 1.25, colgada ? { edge: "bottom", pot: { hang: 60 }, growTime: 2.5, variedad: estado.variedad, vitrina: true } : { growTime: 2.5, variedad: estado.variedad, vitrina: true }, estado.semilla);
   }
   function resembrarTodo() {
     resembrarEscaparate();
@@ -708,19 +805,44 @@
     const donde = forma ? `en ${maceta(forma[0]).nombre.toLowerCase()}${term}` : "sin macetero";
     const colgado = { la: "colgada", el: "colgado", las: "colgadas", los: "colgados" }[p.art];
     $("nombre").textContent = `${p.nombre} ${donde}${estado.colgar && forma ? ", " + colgado : ""}`;
-    $("latin").textContent = p.latin;
+    const vs = variedadesDe(p);
+    const vn = estado.variedad || vs[0];
+    $("latin").textContent = p.latin + (vs.length > 1 ? ` · variedad ${VARIEDADES[vn] ?? vn}` : "");
+    pintarVariedades(p, vs);
     $("nota-maceteros").textContent = `Cada uno con ${p.art} ${p.nombre.toLowerCase()} que elegiste.`;
     $("nota-plantas").textContent = m.id === "ninguna" ? "Cada una sin macetero." : m.id === "suya" ? "Cada una en el macetero que le queda." : `Cada una en ${m.nombre.toLowerCase()}.`;
-    const args = Object.entries(p.o).map(([key, v]) => `${key}: ${JSON.stringify(v)}`).join(", ");
+    const oc = estado.variedad ? { ...p.o, variety: estado.variedad } : p.o;
+    const args = Object.entries(oc).map(([key, v]) => `${key}: ${JSON.stringify(v)}`).join(", ");
     const pot = opcionesMaceta(forma, 1, estado.colgar ? { hang: 60 } : {});
     const potTxt = pot ? `, pot: { ${Object.entries(pot).filter(([key]) => key !== "width" && key !== "height").map(([key, v]) => `${key}: ${JSON.stringify(v)}`).join(", ")} }` : "";
     const edge = estado.colgar && pot ? `, edge: "bottom"` : "";
-    $("codigo").textContent = `import { Garden, ${p.f} } from "plantas";\n\nconst g = new Garden();\ng.plant(${p.f}({ ${args} }), { on: "#estante"${edge}${potTxt} });`;
+    $("codigo").textContent = `import { Garden, ${p.f} } from "plantas";\n\nconst g = new Garden();\ng.plant(${p.f}(${args ? `{ ${args} }` : ""}), { on: "#estante"${edge}${potTxt} });`;
+  }
+  /** Los botones de variedad de la planta elegida (solo las flores tienen). */
+  let variedadesDeQuien = null;
+  function pintarVariedades(p, vs) {
+    const caja = $("variedades");
+    caja.hidden = vs.length < 2;
+    if (variedadesDeQuien !== p.id) {
+      variedadesDeQuien = p.id;
+      caja.replaceChildren();
+      for (const v of vs) {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "boton"; b.dataset.id = v; b.textContent = VARIEDADES[v] ?? v;
+        b.addEventListener("click", () => {
+          const elegida = v === vs[0] ? "" : v;
+          if (estado.variedad === elegida) return;
+          estado.variedad = elegida; guardar(); pintarEstado(); resembrarEscaparate(); resembrarCatalogoMacetas();
+        });
+        caja.append(b);
+      }
+    }
+    for (const b of caja.children) b.setAttribute("aria-pressed", String(b.dataset.id === (estado.variedad || vs[0])));
   }
   function elegirPlanta(id) {
     if (estado.planta === id) return;
     // las que cuelgan en la realidad se muestran colgadas; las demás, apoyadas
-    estado.planta = id; estado.semilla = 1; estado.colgar = !!planta(id).colgante; guardar(); pintarEstado();
+    estado.planta = id; estado.semilla = 1; estado.variedad = ""; estado.colgar = !!planta(id).colgante; guardar(); pintarEstado();
     resembrarEscaparate(); resembrarCatalogoMacetas();
   }
   function elegirMaceta(id) {

@@ -22,7 +22,8 @@ import { LEAVES, type LeafSpec } from "../leaves/spec";
 import { type BendParams, DEFAULT_BEND } from "../physics/bend";
 import { DEFAULT_LEAF } from "../physics/leaves";
 import { SkeletonBuilder } from "../skeleton";
-import { type FloweringOptions, flowering } from "./blooms";
+import { type FloweringOptions, cycling } from "./blooms";
+import { gardenSpecies, scaleFlowering } from "./garden";
 import { elastica, varied } from "./elastica";
 import { bandOf, eachAlongEdge, stalk } from "./meadow";
 import type { ColorOverride, GrowContext, Grown, Look, Palette, Pin, Species } from "./types";
@@ -37,47 +38,15 @@ export interface WildFlowerOptions extends FloweringOptions {
 
 export type WildFlower<O = WildFlowerOptions> = ((o?: O) => Species) & { varieties: readonly string[] };
 
-interface WildDef {
-  /** Un genoma por variedad; la primera es la de omisión. */
-  flower: Record<string, FlowerSpec>;
-  /** El porte de la especie. */
-  base: FloweringOptions;
-  /** Lo que cambia el porte de alguna variedad (la margarita de césped es enana). */
-  per?: Record<string, FloweringOptions>;
-  /** El verde de sus hojas, si no es el de la paleta. */
-  leaves?: (p: Palette, look: Look) => string[];
-}
-
-/** Escala lo que mide de una mata (para mirarla de cerca sin cambiar su forma). */
-export function scaleWild(m: FloweringOptions, s: number): FloweringOptions {
-  const I: InflorescenceSpec | undefined = m.inflorescence && {
-    ...m.inflorescence,
-    length: m.inflorescence.length !== undefined ? m.inflorescence.length * s : undefined,
-    pedicel: m.inflorescence.pedicel ? [m.inflorescence.pedicel[0] * s, m.inflorescence.pedicel[1] * s] : undefined,
-  };
-  const H = m.height ?? 90;
-  // la cabeza no cabe si la vara nace más cerca de la pared que su alcance: se achicaría
-  const depth = m.depth ?? Math.round(Math.max(18, Math.min(60, H * 0.22), (m.size ?? 10) * 1.6 + 6));
-  if (s === 1) return { ...m, depth };
-  return {
-    ...m, depth: depth * s, inflorescence: I, height: H * s, size: (m.size ?? 10) * s, leafSize: (m.leafSize ?? H * 0.3) * s,
-    thickness: (m.thickness ?? 1.4) * Math.sqrt(s), clump: m.clump !== undefined ? m.clump * s : undefined,
-  };
-}
-
-/** Una especie silvestre: el genoma de la variedad pedida sobre el porte de la especie. */
-export function wildSpecies(def: WildDef): WildFlower {
-  const names = Object.keys(def.flower);
-  const make = (o: WildFlowerOptions = {}): Species => {
-    const { variety, scale = 1, ...rest } = o;
-    const v = variety && def.flower[variety] ? variety : names[0];
-    const sp = flowering(scaleWild({ ...def.base, ...def.per?.[v], flower: def.flower[v], ...rest }, scale));
-    if (!def.leaves || o.colors?.leaves) return sp;
-    const look = sp.look;
-    return { ...sp, look: (p: Palette) => { const l = look(p); return { ...l, leaves: def.leaves!(p, l) }; } };
-  };
-  return Object.assign(make, { varieties: names as readonly string[] });
-}
+/**
+ * Una especie silvestre es lo mismo que una de jardín: el genoma de la variedad pedida sobre el porte
+ * de la especie (`gardenSpecies` de `species/garden.ts`). Los dos nombres salieron de dos pistas a la
+ * vez (f2 y f3) con el mismo código; la integración dejó uno y estos como alias, para no romper a quien
+ * ya los usa.
+ */
+export const wildSpecies: (def: Parameters<typeof gardenSpecies>[0]) => WildFlower = gardenSpecies;
+/** Escala lo que mide de una mata (alias de `scaleFlowering`). */
+export const scaleWild: (m: FloweringOptions, s: number) => FloweringOptions = scaleFlowering;
 
 /** Hojas gris verdosas: el verde de la paleta hacia el gris (el aciano, lanoso; el chagual). */
 const grey = (k = 0.4) => (p: Palette, l: Look): string[] =>
@@ -316,7 +285,11 @@ export interface WildMeadowOptions {
 export function wildMeadow(o: WildMeadowOptions = {}): Species {
   const list = Array.isArray(o.mix) ? o.mix : MEADOWS[o.mix ?? "wild"];
   const S = o.scale ?? 1;
-  const specs = list.map((e) => (o.lod === "card" ? { ...e.flower, lod: "card" as const } : e.flower));
+  // con `bloomSpeed` cada flor vuelve a empezar (si no, el prado se marchitaba entero después de crecer)
+  const specs = list.map((e) => {
+    const f = o.bloomSpeed ? cycling(e.flower) : e.flower;
+    return o.lod === "card" ? { ...f, lod: "card" as const } : f;
+  });
   const H = Math.max(...list.map((e) => e.height)) * S;
   const total = list.reduce((a, e) => a + e.weight, 0);
   const cum: number[] = [];

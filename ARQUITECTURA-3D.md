@@ -437,7 +437,9 @@ marchitez, caída), que el 3D arma pieza por pieza o, si se ve chica, como una t
 | `flowers/catalog.ts` | Los genomas del motor: amapola, campanula, margarita, dedalera, cerezo, orquídea, espata, las cinco del prado |
 | `flowers/paint.ts`, `flowers/cards2d.ts` | El dibujo en lienzo: cada pieza en su celda, el disco de Vogel, la tarjeta (la flor proyectada desde una inclinación); y las flores en el 2D |
 | `flowers/probes.ts` | Las piezas en este cuadro, para `penetration().flowers` |
-| `species/blooms.ts` | `flowering()`: cómo se declara una especie de flor; `poppy`, `bellflower`, `daisy`, `foxglove` |
+| `species/blooms.ts` | `flowering()`: cómo se declara una especie de flor; `cycling()` (el genoma que vuelve a empezar); las cuatro de prueba del motor, que ya no se exportan (salen de `garden.ts` y `wild.ts`) |
+| `flowers/garden.ts`, `species/garden.ts` | Las 17 de jardín y de florista: genomas con variedades y especies (f2-jardin) |
+| `flowers/wild.ts`, `species/wild.ts` | Las silvestres, las chilenas, el copihue y `wildMeadow()` (f3-silvestres) |
 | `render3d/flowers3d.ts`, `render3d/petalmat.ts` | El plan (genoma, eje, malla o tarjeta), el atlas, las instancias y el material |
 
 ### Cómo se declara una especie de flor
@@ -565,6 +567,27 @@ trae `.varieties` (`wildSpecies`, la misma forma que `gardenSpecies` de f2). Se 
   bolsa del capachito) lo que se ve es el envés: ahí van su `back` del color de la flor y los puntos.
 - `meadow.ts` exporta `eachAlongEdge`, `bandOf` y `stalk` para los prados.
 
+### En las páginas (integración de las flores)
+
+- **El vivero** (`demo/index.html#vivero`) tiene la familia «flores»: cada especie es una entrada con
+  `escala: ["scale"]` (la mata entera se escala con `scale`, no con `height`), su `mini` (la escala en la
+  celda del catálogo, para que quepa) y sus variedades, que salen de `.varieties` de la especie: no hay
+  lista aparte que mantener. Una especie nueva con `variety` y `.varieties` aparece con sus botones de
+  variedad sin tocar nada más que su entrada en `PLANTAS` (y su nombre en `VARIEDADES`, si no está).
+- **La demo** tiene una sección de flores (un macizo y un prado chileno con una tarjeta que se arrastra
+  encima) y la landing una de flores en maceta; el prado de «Estira el borde» y el de la franja de la
+  landing son `wildMeadow` con `bloomSpeed`.
+- **`bloomSpeed` en un prado**: `wildMeadow` no les daba `period` a sus genomas, y el prado se
+  marchitaba entero después de crecer. Ahora usa `cycling()` como `flowering()` (lo prueba
+  `integracion.test.ts`).
+- **Una sola forma de declarar una especie con variedades**: `gardenSpecies`/`scaleFlowering` (f2) y
+  `wildSpecies`/`scaleWild` (f3) eran el mismo código, igual que `recolor` y `repaint`. Quedan los de f2;
+  los de f3 son alias (se siguen exportando). Las 239 combinaciones de especie, variedad y escala (1 y 2)
+  dan el mismo esqueleto y el mismo aspecto antes y después (una huella sha1 de cada una).
+- **Una enredadera con flores sobre algo que se mueve rápido**: las hojas del copihue entraron hasta
+  19 px en su propia tarjeta mientras se arrastraba (0 quieta). Es la física de la enredadera (§3), no el
+  motor de flores; la demo lo evita con la tarjeta fija.
+
 ### Lo que falta (para las pistas de especies y la integración)
 
 - Las tarjetas se iluminan con una normal de domo, no con una normal horneada (flores-render.md §7).
@@ -572,5 +595,9 @@ trae `.varieties` (`wildSpecies`, la misma forma que `gardenSpecies` de f2). Se 
 - No hay nutación ni cierre de noche, ni color que vira con la edad (la hortensia, el lupino) más
   allá de la marchitez; ni girasoles que sigan al sol en el tiempo (`face: "sun"` es fijo).
 - El racimo pone una flor por nodo: una espiga de lavanda de 100 flores son 100 nodos (aguanta, pero
-  la física paga). Para inflorescencias de flores de 1 a 3 px, mejor la tarjeta de la inflorescencia
-  entera (flores-especies.md §5.6).
+  la física paga: en el macizo de la demo la lavanda tiene 685 nodos, la que más). Para inflorescencias
+  de flores de 1 a 3 px, mejor la tarjeta de la inflorescencia entera (flores-especies.md §5.6).
+- De las pistas de especies: la boca de dragón se ve abierta; el capachito es una bola con capucha;
+  la rosa, la dalia y la peonía con folíolos sueltos, la cala sin hoja sagitada; el trébol y el diente
+  de león del prado con hojas de pasto; en 2D, los estambres y el pistilo de las flores grandes como
+  cuadros claros (`flowers/paint.ts`).

@@ -17,12 +17,22 @@ del mismo modelo 3D. Cómo se hizo, en `informes/2026-10-08-3d/` (empezar por su
 contratos para portar una especie, en `ARQUITECTURA-3D.md`. El estado 2D quedó en el tag
 `2d-final`.
 
-Hay 65 especies con nombre: árboles con su corteza y su arquitectura (un roble, un abedul, un
+Hay 94 especies con nombre: árboles con su corteza y su arquitectura (un roble, un abedul, un
 quillay, y gigantes de más de una pantalla de alto), plantas de interior con tallos que se
-arquean, hojas de color con las venas en contraste, cactus con costillas y espinas, y
-suculentas de hoja carnosa; 15 formas de macetero y 16 terminaciones. Lo que se hizo la noche
+arquean, hojas de color con las venas en contraste, cactus con costillas y espinas,
+suculentas de hoja carnosa y 29 flores con sus variedades; 15 formas de macetero y 16 terminaciones. Lo que se hizo la noche
 del 7 al 8 de octubre de 2026 está en `informes/2026-10-08-noche/` (empezar por
 `revision-final.md`) y de dónde salió cada forma, en `referencias/` (ver su `README.md`).
+
+**Desde el 11 de octubre de 2026 las flores son flores** (`informes/2026-10-flores/`, empezar por su
+`README.md`): cada una tiene sus partes (pedúnculo, sépalos, pétalos con cuerpo y su dibujo, estambres,
+pistilo, el disco de las compuestas en filotaxis áurea), va en su inflorescencia (solitaria, racimo,
+espiga, umbela, corimbo, panícula, capítulo, espádice, bola) que abre en su orden, y tiene tiempo:
+botón, apertura, flor, marchitez y caída. Son 29 especies con 130 variedades de color: 17 de jardín y
+de florista (rosa, tulipán, girasol, dalia, peonía, hortensia, lavanda, dedalera…), 6 silvestres
+(amapola, margarita, diente de león…), 6 chilenas (copihue, alstroemeria, añañuca, capachito,
+chagual, azulillo) y prados mezclados que siguen floreciendo. Cómo se declara una, en
+`ARQUITECTURA-3D.md` §9.
 
 **[La página](https://claude.ai/artifact/AfY2WQSk5nZArmBAYbfXWT)** muestra cómo reaccionan al HTML
 (se arrastra, se estira y se escribe sobre él) y tiene un vivero para elegir planta y macetero
@@ -92,7 +102,8 @@ maceteros están en `ARQUITECTURA-3D.md`; el detalle, en `informes/2026-10-08-3d
 | Luz | Un sol de arriba a la izquierda y de costado para el sombreado y otro más de frente para la sombra (que caiga cerca), más cielo y suelo, con colores de la paleta (mocha, latte). El lado del sol de la copa más claro, el interior y el fondo más oscuros, las hojas translúcidas a contraluz |
 | Sombras | La planta da sombra en la pared y en la cara de adelante de las tarjetas que flotan, nunca sobre un sólido pegado a la pared (su texto queda limpio) ni en la franja de pared bajo el sólido en que se apoya (el pasto o una hoja caída sobre un suelo delgado no manchan debajo); una tarjeta que flota da sombra en la pared y tapa lo que pasa detrás de ella. `new Garden({ shadow: 0.5 })` la deja a la mitad; `shadow: 0` la apaga y se ahorra su pasada |
 | Ramas | Tubos con el grosor de cada nodo que siguen la física (la pose de cada nodo va a una textura), con la corteza de cada especie como textura y relieve, y el pie ensanchado |
-| Hojas | Las del genoma, pintadas una vez a un atlas por planta (de haz y de envés) y dibujadas con instancias: dobladas por el nervio, curvadas, cada una con la orientación que le da la física; las agujas, como cintas. Las de las plantas de interior tienen grosor (de canto se ven como una banda con su canto, no como una línea), una sección en taza o en lomo y el aspecto de su genoma (brillo, terciopelo, cera); los pecíolos, el grosor de su hoja. Las flores, en el mismo atlas, con la corola en taza |
+| Hojas | Las del genoma, pintadas una vez a un atlas por planta (de haz y de envés) y dibujadas con instancias: dobladas por el nervio, curvadas, cada una con la orientación que le da la física; las agujas, como cintas. Las de las plantas de interior tienen grosor (de canto se ven como una banda con su canto, no como una línea), una sección en taza o en lomo y el aspecto de su genoma (brillo, terciopelo, cera); los pecíolos, el grosor de su hoja |
+| Flores | Pieza por pieza: cada pétalo, sépalo, estambre o florecita es una instancia sobre un cuadro de dos capas (con grosor) que el sombreador arma en taza, con curva, reflejo, ondas y soldadura en tubo o campana, y que abre, se marchita y cae con el reloj de la planta sin tocar la CPU. Pétalos translúcidos a contraluz, con su acabado (terciopelo de la rosa, satín del tulipán, papel de la amapola, cera del copihue) y su dibujo (uña, mancha, venas, guías, borde de otro color, puntos). Una flor que se ve de menos de 28 px de dispositivo es una tarjeta (la flor pintada desde su inclinación): un prado de miles cuesta poco (`ARQUITECTURA-3D.md` §9) |
 | Copas | En los árboles, el arbusto y la conífera, racimos de 5 a 24 hojas al final de las ramitas que viajan con su rama (no se simulan): la copa se lee como una masa con un lado de sol y un interior oscuro. `clusters: { fullness }` dice cuánta hoja lleva (5 cubre ~70 % de la elipse de la copa); `clusters: false` los saca |
 | Cactus y suculentas | Cuerpos: sección en estrella con costillas, areolas, lana y espinas por instancias, brazos y paletas en azimut, flores en embudo; las suculentas, hojas carnosas en malla con la cara de arriba, la quilla y el grosor de su especie, la pruina y las puntas rojas en el sombreador |
 | Hojas que caen | Con la orientación de la física, girando en 3D, secándose al apoyarse |
@@ -124,7 +135,10 @@ hoja, la piel de cada macetero, la corteza de cada especie) se pinta una vez a u
 | `grass()` | Pasto a lo largo de un borde, en macollos (abanicos de 2 a 6 hojas, cada uno con otro azimut) repartidos en una franja de fondo; en 3D, hojas como cintas dobladas en V (`render3d/grass3d.ts`) | `height`, `density`, `lean`, `tuft`, `depth` (0: en un plano) |
 | `flowers()` | Un prado a lo largo de un borde, con pasto opcional: cinco formas de flor (cinco pétalos con brillo, estrella, copa escotada, compuesta, campanita) en manchas; con `petals`, la flor simple de antes | `height`, `density`, `size`, `petals`, `forms`, `grass` |
 | `flowering()` | Una mata con flores del motor de flores (`flowers/`, ver `ARQUITECTURA-3D.md` §9): brotes repartidos, roseta basal, varas que ceden a su peso, hojas en la vara y en la punta una inflorescencia (solitaria, racimo, espiga, umbela, corimbo, panícula, bola) de flores con genoma, que abren, se marchitan y caen | `flower`, `inflorescence`, `stems`, `height`, `size`, `open`, `leaf`, `basal`, `stemLeaves`, `bloomSpeed` |
-| `poppy()`, `bellflower()`, `daisy()`, `foxglove()` | Amapola (pétalos de papel; el botón cuelga y se endereza), campanula (campanas colgantes), margarita (capítulo con disco de Vogel) y dedalera (racimo de tubos que abre de abajo arriba): las cuatro de prueba del motor, en `demo/flores.html` | las de `flowering()` |
+| `tulip()`, `rose()`, `sunflower()`, `dahlia()`, `peony()`, `cosmos()`, `chrysanthemum()`, `carnation()`, `calla()`, `iris()`, `lily()`, `agapanthus()`, `hydrangea()`, `lavender()`, `foxglove()`, `lupine()`, `snapdragon()` | Las de jardín y de florista (`species/garden.ts`), cada una con su porte, su genoma y sus variedades de color (`rose.varieties`: roja, rosada, amarilla, blanca, 'Peace', mosqueta). Se ven en `demo/jardin.html` | las de `flowering()`, `variety`, `scale` (todo más grande o más chico); la hortensia, `ph` |
+| `poppy()`, `daisy()`, `dandelion()`, `bellflower()`, `cornflower()`, `clover()` | Las silvestres (`species/wild.ts`): amapola de papel con el botón colgante, margarita, diente de león con sus relojes entre las flores, campanula, aciano, trébol. En `demo/silvestres.html` | las de `flowering()`, `variety`, `scale` |
+| `alstroemeria()`, `ananuca()`, `calceolaria()`, `chagual()`, `pasithea()`, `copihue()` | Las chilenas: alstroemeria (lirio del campo), añañuca, capachito (topa-topa, la bolsa con puntos), chagual (la panícula gigante con la punta estéril de cada rama), azulillo y el copihue, una enredadera de hojas coriáceas con campanas cerosas colgantes (las de `vine()`) | las de `flowering()` (el copihue, las de `vine()`), `variety`, `scale` |
+| `wildMeadow()` | Un prado mezclado a lo largo de un borde: muchas especies en manchas, cada una con su altura, su flor y su inflorescencia, con pasto. `mix: "wild"` (amapolas, acianos, margaritas, milenrama, botón de oro, campanulas, tréboles, dientes de león) o `"chilean"` (el desierto florido: añañucas, azulillos, alstroemerias, capachitos), o una lista propia (`MEADOWS`). Con `bloomSpeed` sigue floreciendo: unas flores se van y otras abren | `mix`, `density`, `scale`, `grass`, `depth`, `lod`, `bloomSpeed` |
 | `vine()` | Enredadera que abraza el perímetro de un elemento (o de su macetero), con guías que cuelgan del borde de abajo y, con `drape`, de los costados, y zarcillos. Se detiene donde el borde se apoya en otra cosa. Con `climb` trepa por la pared desde el borde (la hiedra con sus raíces): pasa por detrás de lo que flota y rodea lo demás. Si la tarjeta flota la teje por el hueco de atrás (`weave`), y sus guías que caen tras una tarjeta que flota pasan por el hueco y salen por abajo | `length`, `direction`, `strands`, `drape`, `strandLength`, `tendrils`, `climb`, `weave`, `depth` |
 | `monstera()` | Costilla de Adán: hojas viejas afuera, cortadas y agujereadas; las nuevas al centro, enteras; la más nueva, enrollada | `count`, `height`, `size`, `maturity`, `unfurl` |
 | `alocasia()` | Pecíolos erguidos, hojas en flecha de nervios blancos que cuelgan con la punta hacia abajo | `count`, `height`, `size` |
@@ -518,8 +532,38 @@ crecidas.
 
 ## Lo medido
 
-Todo sale de `npm test` (497 pruebas en 22 archivos de `test/`, más una sonda que corre solo con
+Todo sale de `npm test` (677 pruebas en 28 archivos de `test/`, más una sonda que corre solo con
 `SONDA=1`) y de las páginas, que muestran la penetración medida en vivo.
+
+### Con las flores (integración de las flores, 11-oct-2026)
+
+En el M2 con la GPU real, DPR 1, la máquina a carga 3,5–4 (más que en la tabla de abajo, que se midió
+tranquila). Mediana / p90 de 4 s; la penetración es el máximo, cada 4 cuadros, de ramas, hojas, las
+que caen y **las flores** (`informes/2026-10-flores/integracion/medir/medir.sh`).
+
+| Página (1440 × 900) | CPU, mocha · latte (ms) | GPU (ms) | Penetración |
+|---|---|---|---|
+| Demo, quieta (35 plantas, 14.000 nodos) | 3,1 / 5,8 · 3,0 / 5,6 | 3,5 / 4,7 | 0 |
+| Demo, scroll por toda la página | 3,3–4,1 / 7,6–8,1 | 4,1 / 6,6 | 0 |
+| Demo, la sección de flores en la ventana | 4,0–4,2 / 6,6 | — | 0 |
+| Demo, una tarjeta que se arrastra 6 s sobre el macizo | 2,4 / 4,3 | — | 0 |
+| Vivero, todas (95 plantas y 17 maceteros), scroll 3.000 px | 2,7 / 6,2 · 2,7 / 6,1 | 2,4 / 4,1 | 0 |
+| Vivero, la familia flores | 2,0 / 2,5 · 2,1 / 2,5 | 1,8 / 2,2 | 0 |
+| Landing, scroll 2.500 px | 1,3 / 1,9 · 1,4 / 1,8 | 2,0 / 3,0 | 0 (ver abajo) |
+
+- **La demo con scroll roza los 8 ms en el p90**, pero lo caro no son las flores: por franjas de
+  scroll, la portada y la escena del árbol dan 5–6 ms de mediana y 9–12 de p90 con esta carga (igual
+  en `main` antes de las flores), y la sección de flores 4 / 6,6. Alternando con el estado de antes en
+  la misma máquina: 3,7–4,1 / 7,8–8,1 contra 3,2–3,6 / 6,2–6,6 (la página tiene 3.500 nodos más).
+- **A 390 px**, en los dos temas: demo 1,2–1,3 / 2,3–2,4, vivero de flores 1,2 / 1,8–2,1, landing 0,8 /
+  1,4; sin scroll lateral; penetración 0.
+- **El respaldo 2D**: demo con scroll 6,6 / 12,9 (ya estaba fuera de presupuesto: dibuja en la CPU),
+  vivero de flores 2,6 / 3,2, landing 2,2 / 3,3; penetración 0.
+- **La landing**: en 2 de 15 corridas el pothos que cuelga de la barra (una planta de antes, que no
+  cambió) dio hojas a 0,27 y 0,015 px de un sólido; en las otras 13, 0, y en 8 corridas del estado de
+  antes, 0. No lo pude reproducir.
+- **El paquete** con el motor de flores: `dist/plantas.js` de 1.321 kB, 348 kB comprimido. `npm run
+  sitio` y `npm run tienda` compilan y sus páginas, servidas tal cual, dan penetración 0 y ningún error.
 
 ### En 3D (integración de la tanda B, 11-oct-2026)
 
@@ -699,6 +743,10 @@ npm run tienda   # compila y prepara dist-tienda/ para publicar la landing
 - `demo/flota.html` son las tarjetas que flotan (`?caen=0.3`, `?sombra=0.5`, `?tema=latte`), y
   `demo/guias.html` las enredaderas, el pasto, las flores y el helecho (`?solo=hiedra|pothos|pasto|flores|helecho`).
 - `demo/hojas.html` es el herbario (`?solo=monstera,maple&size=140&tema=latte`).
+- Flores: `demo/jardin.html` (las de jardín: `?especie=rose` sus variedades de cerca y un macizo,
+  `&vista=etapas` botón, abriendo, abierta y marchita), `demo/silvestres.html` (silvestres y chilenas,
+  `&vista=prado&prado=chilean` un prado) y `demo/flores.html` (el banco del motor). Aceptan `&tema=latte`,
+  `&renderer=2d` y `&crecer=6` (se ve abrir).
 - Hojas de contacto: `demo/macetas.html` (maceteros), `demo/cactus.html`, `demo/suculentas.html`.
   `demo/gigante.html` es el artículo largo con la secuoya de 2.400 px.
 - `demo/minimo.html` usa el paquete compilado (`dist/`), como lo usaría cualquiera. Se sirve
@@ -716,9 +764,10 @@ vistas sobre un solo jardín: la demo, por omisión, y el vivero, en `#vivero`.
 |---|---|---|
 | Portada | El titular es editable | Cada letra es un sólido: las hojas del arce caen y se apoyan en las letras que uno escribe |
 | Arrastra el contenido | Dos tarjetas que se arrastran, y cajas que se agregan y se quitan | Mientras una tarjeta pasa, las ramas se apartan; al soltarla, el árbol vuelve a crecer hacia donde queda luz. Las hojas apoyadas viajan con la tarjeta. La penetración medida se muestra en vivo |
-| Estira el borde | Tarjetas que se agrandan desde la esquina (también con el dedo) | La hiedra sigue abrazando el borde nuevo; las flores se reparten |
+| Estira el borde | Tarjetas que se agrandan desde la esquina (también con el dedo) | La hiedra sigue abrazando el borde nuevo; el prado silvestre (`wildMeadow`) se reparte por el borde nuevo y sigue floreciendo |
 | En maceta | Tarjetas con maceteros que se arrastran, y un pothos colgado de un riel | El macetero, la planta y las hojas apoyadas se van con la tarjeta; una tarjeta que tapa a otra planta le quita la luz |
 | Cactus y suculentas | Cinco tarjetas que se arrastran (saguaro, echeveria, tuna, aloe, Mammillaria, cada uno en su macetero) y un riel con una cola de burro y un collar de perlas | Casi no se mueven con el viento; los brazos del saguaro no nacen donde no caben |
+| Flores | Un macizo de 13 especies de jardín (dedalera, lupino, rosa, girasol, dalia, lavanda, agapanto, tulipán, cosmos, lirio, iris, hortensia, margarita) delante de un desierto florido, y una tarjeta que se arrastra sobre él; el copihue trepa por otra tarjeta, fija | Las varas crecen alrededor de la tarjeta y, al moverla, se apartan; al soltarla, las matas vuelven a crecer en el lugar que queda y se las ve abrir. El prado de atrás sigue floreciendo (`bloomSpeed`). En una pantalla angosta, la mitad de las especies |
 | Un árbol de varias pantallas | Un enlace a `gigante.html` | La secuoya crece junto a un artículo largo y esquiva sus párrafos |
 | En 3D: por detrás de lo que flota | Enlaces a `flota.html` y `comparar.html` | La hiedra y el pothos pasan por el hueco de las tarjetas que flotan; el mismo árbol en 2D y en 3D |
 
@@ -726,16 +775,21 @@ Un clic sacude las plantas, salvo cuando empieza un arrastre o se escribe (la p�
 `shake: false` y llama a `g.shake(x, y)` ella misma).
 
 **El vivero** es un escaparate con la planta elegida en su macetero y dos catálogos vivos: las
-65 plantas, que se filtran por familia (interior, hoja de color, suculentas, cactus, árboles,
-jardín), cada una en el macetero elegido, y los 15 maceteros (más «el suyo» y «sin macetero»),
+95 plantas, que se filtran por familia (interior, hoja de color, suculentas, cactus, árboles,
+flores, jardín), cada una en el macetero elegido, y los 15 maceteros (más «el suyo» y «sin macetero»),
 cada uno con la planta elegida. Por omisión cada planta va en el macetero que le queda (el de
 `referencias/especies-y-maceteros.md`: la fitonia en la esfera de vidrio, la kentia en la urna
 de cobre, el arce japonés en la bandeja de bonsái), y las que en la realidad cuelgan (la cinta,
-el pothos, las colas de las suculentas, el cactus de Navidad) se muestran colgadas. Se elige
-la terminación (16), se pide «otra» (otro ejemplar de la misma planta) y se cuelga. Muestra la línea de código para llevar esa planta a una página y recuerda
+el pothos, las colas de las suculentas, el cactus de Navidad, el copihue) se muestran colgadas. Se elige
+la terminación (16), se pide «otra» (otro ejemplar de la misma planta) y se cuelga. La familia
+**flores** trae las 29 especies del motor de flores y dos prados (el silvestre y el desierto florido,
+que siguen floreciendo): en maceta las que se venden así (el tulipán y la lavanda en terracota, la
+rosa en urna, la hortensia en canasto, la cala en negro mate), las de macizo sobre la mesa; al elegir
+una aparecen sus **variedades de color**, y en la vitrina se agranda hasta llenarla (una flor de 12 px
+no se lee). El enlace «Las flores del vivero» de la demo abre el vivero en esa familia. Muestra la línea de código para llevar esa planta a una página y recuerda
 la elección en ese navegador. Las dos vistas siguen el tema claro u oscuro de quien mira.
 
-Hasta donde dicen los informes, la página publicada es anterior al 3D: no se volvió a publicar. Para volver a publicarla: `npm
+Hasta donde dicen los informes, la página publicada es anterior al 3D y a las flores: no se volvió a publicar. Para volver a publicarla: `npm
 run sitio`, y publicar `dist-sitio/sitio.html` en el mismo enlace con `dist-sitio/plantas.js`,
 `gigante.html`, `flota.html`, `comparar.html` y `style.css` como archivos adjuntos (el script copia
 las páginas de `demo/` a las que la página enlaza, y las hojas de estilo que ellas usan). Sin probar
@@ -755,14 +809,15 @@ para ver la librería decorando una página real y no una demo. Fuente: `demo/ti
 | Portada | Una repisa (`data-solid`) con una Monstera y un ficus; el viento sopla a la izquierda y las hojas que suelta el ficus caen sobre el titular |
 | Plantas | Seis tarjetas de producto (Monstera, calathea, Sansevieria en hexagonal de terrazo, alocasia, ficus lira y pothos), cada planta en su macetero sobre una base; al pasar el puntero la tarjeta sube y la planta con ella. El pothos cuelga de un riel. «Agregar» sacude la planta y avisa que nada se cobra |
 | Suculentas y cactus | Echeveria en cuenco de piedra, aloe en terracota, Mammillaria en gres moteado y un saguaro joven (sin brazos todavía, como uno real de esa altura) |
+| Flores para el balcón | Un tulipán flameado y una lavanda en terracota, una hortensia azul en canasto y un capachito con puntos (nativo de Chile), más chicos que en un jardín para que quepan sobre su base |
 | Maceteros | Cuatro maceteros, cada uno con una planta joven: terracota con un helecho, cilindro esmaltado con una alocasia, hexagonal de terrazo con una fitonia y una kokedama con una cinta |
 | Cuidados | Una hiedra abraza el bloque |
-| Envío y pie | Flores sobre la franja; pasto y un arbusto en el pie |
+| Envío y pie | Un prado silvestre que sigue floreciendo sobre la franja; pasto y un arbusto en el pie |
 
 Sigue el tema de quien mira. En pantallas angostas el pothos cuelga a la derecha, y bajo 560 px el
 antetítulo se corta antes de llegar a él. Como la página, la publicada es anterior al 3D. Para
 volver a publicarla: `npm run tienda`, y publicar `dist-tienda/tienda.html` en el mismo enlace con
-`dist-tienda/plantas.js` adjunto.
+`dist-tienda/plantas.js` adjunto. La barra enlaza también a las flores.
 
 ## Archivos
 
@@ -779,6 +834,10 @@ volver a publicarla: `npm run tienda`, y publicar `dist-tienda/tienda.html` en e
 | `src/physics/wind.ts` | El viento: ráfagas que viajan por la página |
 | `src/species/` | Una especie por archivo: `tree.ts` (árbol, arbusto, sauce, y el tronco que busca la luz), `architecture.ts` (fuste, ramas madre, peso y tonos de un árbol), `trees.ts` (los árboles con nombre), `conifer.ts` (conífera, helecho), `meadow.ts` (pasto, flores), `vine.ts`, `rosette.ts` (Monstera, alocasia, calathea, banano, pilea, ficus lira, y al final las de nervadura de contraste: fitonia, maranta, anthurium, caladio, begonia, Birkin, peperomia, coleus, syngonium, Tradescantia), `foliage.ts` (Sansevieria, cinta, palmeras, zamioculca, Strelitzia, gomero, espatifilo, orquídea, helecho de Boston), `elastica.ts` (la curva de tallos y pecíolos), `succulent.ts` (la roseta proyectada, el jade, las colgantes y los Lithops), `colonize.ts` (la colonización) y `light.ts` (la luz y el espacio libre) |
 | `src/render3d/` | El dibujo 3D (three.js): `renderer3d.ts` (lienzo, cámara, luz, sombras, tarjetas que flotan, armar de antemano, respaldo 2D), `registry.ts` (cómo se registra un dibujo), `builtin.ts` (los registrados), `plant3d.ts` (las mallas de una planta), `tubes.ts` (ramas), `leaves3d.ts` (hojas y flores como instancias), `clusters.ts` (los racimos de los árboles), `grass3d.ts` (hojas de pasto como cintas), `atlas.ts`, `materials.ts` (los sombreadores), `pose.ts`, `light.ts`, `bark3d.ts`, `pots3d.ts` y `potmesh.ts` (maceteros con su piel), `body3d.ts`, `bodies.ts` y `rigid.ts` (el cuerpo de los cactus), `succulent3d.ts` (las hojas carnosas). Ver `ARQUITECTURA-3D.md` |
+| `src/flowers/` | El motor de flores: `petal.ts` (el genoma del pétalo), `spec.ts` (el de la flor y sus verticilos), `colors.ts`, `geometry.ts` (la forma de cada pieza, la misma cuenta que el sombreador), `phenology.ts` (el reloj: botón, apertura, flor, marchitez), `inflorescence.ts`, `paint.ts` y `cards2d.ts` (el dibujo en lienzo y las tarjetas), `probes.ts` (la penetración de las flores), `catalog.ts` (las del motor), `garden.ts` y `wild.ts` (los genomas de las de jardín, las silvestres y las chilenas, con sus variedades). Ver `ARQUITECTURA-3D.md` §9 |
+| `src/species/blooms.ts`, `garden.ts`, `wild.ts` | `flowering()` (la mata con flores) y `cycling()`; las 17 de jardín; las silvestres, las chilenas, el copihue y `wildMeadow()` |
+| `src/render3d/flowers3d.ts`, `petalmat.ts` | Las flores en 3D: el plan (pieza o tarjeta), el atlas, las instancias y el material de los pétalos |
+| `demo/jardin.html`, `demo/silvestres.html`, `demo/flores.html` | Las flores de jardín, las silvestres y chilenas (y los prados), y el banco del motor |
 | `src/species/twigs.ts` | Los racimos de hojas de los árboles: cómo se arman, su esfera de colisión y sus sondas |
 | `src/species/fern.ts` | El helecho, en 3D (salió de `conifer.ts`) |
 | `src/leaves/look3d.ts` | El aspecto 3D de cada genoma: brillo, terciopelo, cera, grosor, taza |
@@ -802,7 +861,7 @@ volver a publicarla: `npm run tienda`, y publicar `dist-tienda/tienda.html` en e
 | `test/integracion.test.ts` | Las hojas fuera de la ventana y el catálogo del vivero |
 | `test/integracion3d.test.ts` | El reloj con que se abren las hojas y la hoja acorralada que se encoge |
 | `test/revision-final.test.ts` | El doblado 3D cede lo mismo que el plano; la repisa tapa la sombra de un macetero con patas o con plato |
-| `informes/` | Lo que escribieron los agentes en las tandas largas: la noche del 7 al 8 de octubre (`2026-10-08-noche/`, con la revisión final contra los nueve pedidos) y el paso a 3D (`2026-10-08-3d/`: el encargo, la base, las cuatro pistas de especies con sus revisiones, la fusión, la integración y la revisión final) |
+| `informes/` | Lo que escribieron los agentes en las tandas largas: la noche del 7 al 8 de octubre (`2026-10-08-noche/`, con la revisión final contra los nueve pedidos) el paso a 3D (`2026-10-08-3d/`: el encargo, la base, las cuatro pistas de especies con sus revisiones, la fusión, la integración y la revisión final) y las flores (`2026-10-flores/`: el encargo, el motor, las de jardín, las silvestres y chilenas, sus revisiones, las fusiones y la integración) |
 
 ## Lo que falta
 
@@ -821,7 +880,16 @@ cada pista):
   responden al puntero ni caen.
 - **Hojas.** Los bordes quemados café de la Monstera (del genoma, también en 2D) se leen como cintas en
   escorzo; el grosor agranda el dibujo hasta 1,6 px respecto de lo que la física probó.
-- **Flores.** Casi no ganan en 3D: una corola de 8 px en taza no se lee como taza.
+- **Flores** (el detalle, en `informes/2026-10-flores/integracion.md` y los informes de cada pista).
+  Del motor: la boca de dragón se ve abierta; el capachito es una bola con capucha, no un zapatito; un
+  pétalo que cae se desvanece en su sitio (no pasa a las hojas que caen); no hay nutación, ni cierre de
+  noche, ni girasol que siga al sol en el tiempo, ni color que vire con la edad. Hojas: la rosa, la dalia
+  y la peonía con folíolos sueltos (no hoja compuesta), la cala sin hoja sagitada, el trébol y el diente
+  de león del prado con hojas de pasto. En 2D, los estambres y el pistilo de las flores grandes (lirio,
+  dalia) salen como cuadros claros. Una enredadera sobre una tarjeta que se mueve rápido mete sus hojas
+  en ella mientras se mueve (el copihue, hasta 19 px): por eso su tarjeta de la demo es fija. De
+  criterio, para Nico: los rojos en mocha (amapola, añañuca, copihue, rosa) y las cabezas agrandadas
+  respecto de la planta para que se lean en la página.
 - **Cactus y suculentas.** La GPU de `cactus.html` a DPR 2 es 7 ms; las espinas de la base y alguna
   flor se dibujan 1 a 3 px sobre su sólido (como en 2D); faltan los dientes del aloe y del agave; las
   suculentas en 2D se ven más espinudas que en `2d-final`.

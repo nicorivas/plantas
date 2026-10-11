@@ -37,7 +37,7 @@ export { registerPlantDrawer, registerPotDrawer } from "./render3d/registry";
 export type { PlantDrawer, PotDrawer, Part3D, PotPart, BuildContext3D, Frame3D } from "./render3d/registry";
 export type { LeafLook3D } from "./render3d/leaves3d";
 // poppy, bellflower y daisy salen de species/wild (f3); foxglove, de species/garden (f2)
-export { flowering, type FloweringOptions } from "./species/blooms";
+export { flowering, cycling, type FloweringOptions } from "./species/blooms";
 export { type FlowerSpec, type Whorl, type Organ, type Fate, type Facing, simpleFlower, sepals, stamens, pistil } from "./flowers/spec";
 export { type PetalSpec, type PetalPattern, type Finish, type Hue } from "./flowers/petal";
 export { type InflorescenceSpec, type InflorescenceKind, growInflorescence, placeBloom, scape } from "./flowers/inflorescence";

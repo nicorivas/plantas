@@ -140,6 +140,7 @@
     <nav aria-label="Secciones">
       <a href="#plantas">Plantas</a>
       <a href="#secas">Suculentas</a>
+      <a href="#flores">Flores</a>
       <a href="#maceteros">Maceteros</a>
       <a href="#cuidados">Cuidados</a>
     </nav>
@@ -190,6 +191,17 @@
         <p>Guardan agua en las hojas o en el tallo: se riegan cada dos o tres semanas y piden toda la luz que haya. Van en barro o en piedra, que secan rápido.</p>
       </div>
       <div class="maceteros" id="lista-secas"></div>
+    </section>
+
+    <section class="seccion" id="flores">
+      <div class="cabecera">
+        <div>
+          <span class="etiqueta">De estación</span>
+          <h2>Flores para el balcón</h2>
+        </div>
+        <p>Llegan en botón y abren en tu casa: el tulipán en una semana, la lavanda todo el verano. Piden sol directo unas horas al día y riego cuando la tierra se seca arriba.</p>
+      </div>
+      <div class="maceteros" id="lista-flores"></div>
     </section>
 
     <section class="seccion" id="maceteros">
@@ -254,8 +266,8 @@
 
 <script type="module">
   import {
-    Garden, tree, grass, flowers, bush, vine, fern, monstera, alocasia, calathea, fiddleLeaf, sansevieria, fittonia, spiderPlant,
-    echeveria, aloe, mammillaria, saguaro, mocha, latte,
+    Garden, tree, grass, bush, vine, fern, monstera, alocasia, calathea, fiddleLeaf, sansevieria, fittonia, spiderPlant,
+    echeveria, aloe, mammillaria, saguaro, mocha, latte, tulip, lavender, hydrangea, calceolaria, wildMeadow,
   } from "./plantas.js";
 
   const oscuro = () => {
@@ -297,6 +309,13 @@
     { nombre: "Mammillaria", nota: "Mammillaria hahniana · gres moteado", precio: 7990, pot: { shape: "bowl", finish: "speckled", width: 80, height: 28 }, planta: () => mammillaria({ width: 26, flowers: 6 }) },
     { nombre: "Saguaro joven", nota: "Carnegiea gigantea · terracota", precio: 12990, pot: { shape: "terracotta", width: 54, height: 48 }, planta: () => saguaro({ height: 92, width: 22 }) },
   ];
+  // flores de estación: en maceta y más chicas que en un jardín, para que quepan sobre su base
+  const FLORES = [
+    { nombre: "Tulipán", nota: "Tulipa gesneriana, flameado · terracota", precio: 4990, pot: { shape: "terracotta", width: 52, height: 44 }, planta: () => tulip({ variety: "flamed", scale: 0.7 }) },
+    { nombre: "Lavanda", nota: "Lavandula angustifolia · terracota", precio: 6990, pot: { shape: "terracotta", width: 58, height: 48 }, planta: () => lavender() },
+    { nombre: "Hortensia", nota: "Hydrangea macrophylla · canasto", precio: 15990, pot: { shape: "basket", width: 62, height: 44 }, planta: () => hydrangea({ variety: "blue", scale: 0.95 }) },
+    { nombre: "Capachito", nota: "Calceolaria · nativa de Chile", precio: 5490, pot: { shape: "cylinder", width: 50, height: 46 }, planta: () => calceolaria({ variety: "spotted", scale: 1.1 }) },
+  ];
   const clp = (n) => "$" + n.toLocaleString("es-CL");
 
   const lista = document.getElementById("productos");
@@ -319,6 +338,7 @@
   const listaM = document.getElementById("lista-maceteros");
   const listaS = document.getElementById("lista-secas");
   SECAS.forEach((m, i) => tarjetaChica(listaS, m, 80 + i));
+  FLORES.forEach((m, i) => tarjetaChica(document.getElementById("lista-flores"), m, 90 + i));
   MACETEROS.forEach((m, i) => tarjetaChica(listaM, m, 60 + i));
   /** Una tarjeta chica (macetero o suculenta): su planta sobre una base, nombre, nota y precio. */
   function tarjetaChica(lista, m, seed) {
@@ -336,9 +356,9 @@
     g.plant(m.planta(), { on: el.querySelector(".base"), pot: m.pot, seed });
   }
 
-  // una hiedra abraza el bloque de cuidados; flores sobre la franja de envío; pasto en el pie
+  // una hiedra abraza el bloque de cuidados; un prado que sigue floreciendo sobre la franja de envío; pasto en el pie
   g.plant(vine({ leaf: "ivy", leafSize: 11, length: 0.55, strands: 0.3, drape: 0.2, strandLength: 80 }), { on: "#bloque-cuidados", at: 0.06 });
-  g.plant(flowers({ height: 46, size: 4.5, grass: true, density: 0.06 }), { on: "#franja-envio", span: [0.02, 0.98] });
+  g.plant(wildMeadow({ scale: 0.9, density: 0.06, bloomSpeed: 0.02 }), { on: "#franja-envio", span: [0.02, 0.98] });
   g.plant(grass({ height: 22 }), { on: "#pie" });
   g.plant(bush({ height: 70, berries: 0.15 }), { on: "#pie", at: 0.95 });
 
