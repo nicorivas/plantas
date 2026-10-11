@@ -147,6 +147,34 @@ Lo que se diagnosticó como la distancia de realismo, y lo que hay que cerrar:
   lado, y una que muestre una tarjeta que flota con algo pasando por detrás.
 - Medir: el jardín es `window.jardin` en la demo y `window.garden` en el lab;
   `penetration()` en 0 y `stats().frameMs` para la CPU.
+- **El laptop es de Nico, y Nico lo está usando mientras trabajas.** El 8-oct se juntaron 141
+  navegadores sin pantalla olvidados (carga 260), y esa misma tarde cuatro agentes con el 3D
+  abierto lo volvieron a arrastrar (carga 85) y hubo que pausar todo. Reglas duras:
+  - **Una sola sesión de navegador por agente, siempre con GPU.** Ábrela con los `--args` de arriba
+    y comprueba que dibuja con la GPU:
+    `agent-browser --session <nombre> eval "(()=>{const g=document.createElement('canvas').getContext('webgl2');const d=g&&g.getExtension('WEBGL_debug_renderer_info');return d?g.getParameter(d.UNMASKED_RENDERER_WEBGL):'sin webgl'})()"`
+    tiene que decir «Apple M2». Si dice SwiftShader o «sin webgl», ciérrala y ábrela de nuevo con
+    los `--args`: sin GPU el 3D lo dibuja la CPU y la máquina se cae.
+  - **Después de cada medición o captura, deja la pestaña en blanco**
+    (`agent-browser --session <nombre> open about:blank`): la demo anima sin parar mientras piensas.
+  - **Al terminar, ciérrala** (`agent-browser --session <nombre> close`) **y mata tu vite.** Si te
+    relanzan después de una caída, cierra primero lo que dejaste.
+  - **Prioridad baja para todo lo tuyo:** `nice -n 10 npx vite …` para el servidor y
+    `nice -n 10 npx vitest run --maxWorkers=2` para las pruebas (mientras iteras, solo los
+    archivos de prueba que tocas; la suite completa, al final). `nice -n 10 npm run check`.
+  - Hay un vigilante que baja la prioridad de los procesos del taller y detiene el workflow si la
+    carga se sostiene alta: si de pronto te cierran el navegador, no es un error tuyo; reábrelo
+    con GPU y sigue.
+- **Avisar cada planta lista (lo pidió Nico el 10-oct: quiere ir viéndolas a medida que avanzan).**
+  Cuando una especie quede bien en 3D (mirada en los dos temas, penetración 0, sus pruebas en
+  verde), haz un commit solo con ella («<pista>: <especie> lista en 3D») y avisa al hilo Plants,
+  que se lo pasa a Nico:
+  `telar mensaje Plants "Lista: <nombre común> (<función>) en 3D, rama <pista>. Ver: http://localhost:<puerto>/<página con la planta> · en 2D: <la misma con &renderer=2d> · <qué cambió, en una frase>"`.
+  Una vez por planta, no por cada ajuste. El enlace tiene que abrir la planta sola o lado a lado
+  (por ejemplo `lab.html?especie=oak&n=3`, con `&maceta=…` si va en maceta), y tu vite tiene que
+  seguir arriba hasta que termines tu pista para que Nico la pueda abrir. Un revisor avisa solo si
+  cambió una planta de forma visible («Corregida: …»), y la fusión y la integración avisan cuando
+  lo nuevo ya está en `main`, que se ve en http://localhost:5281 (el vite de Nico, que no se toca).
 - **Leer imágenes tiene tope: unas 20 por agente.** Arma hojas de contacto. Mira siempre en los
   dos temas, y compara con fotos reales descritas en las referencias.
 
@@ -250,6 +278,14 @@ necesite de un archivo ajeno, lo hace con la edición más chica posible y lo di
    en los sólidos (la revisión vio 6 px en el gigante).
 4. `comparar.html` con varios árboles (roble, arce, abedul, piñonero) en 2D y 3D, lado a lado.
 
+**Para el revisor de b1, de lo que vio el orquestador el 10-oct a las 20:10** en
+`comparar.html?especie=maple`: la cáscara hueca se resolvió y la copa es una masa, pero los
+racimos se ven como trazos rayados o peludos, como si muchas tarjetas se vieran de canto y se
+estiraran; el 2D se ve más limpio hoja por hoja. Revisa si es la orientación de las tarjetas de
+racimo (demasiadas de canto), el filtrado del atlas o el alfa; lo que sea suavidad de shader va a
+la tanda C, pero que las tarjetas de canto no dominen es de b1. La GPU marca 5,5 ms en ese
+árbol solo: mira si los racimos se dibujan más de lo necesario.
+
 ### b2-hojas: rosetas, follaje de interior y la calidad de cada hoja
 
 1. **Rosetas en 3D de verdad**: Monstera, alocasia, calathea, banano, pilea, ficus lira y los
@@ -261,6 +297,24 @@ necesite de un archivo ajeno, lo hace con la edición más chica posible y lo di
 3. **El aspecto de cada genoma en 3D** (`LeafLook3D`, pendiente de la base): brillo del gomero y
    la Monstera, terciopelo del anthurium, translucidez del caladio, cera del envés; el doblez por
    el nervio y la curva de la lámina; las venas de contraste que se sigan leyendo.
+
+**Pedido de Nico, 10-oct a las 22:15, mirando la Monstera de b2 en el lab: «Las hojas se ven muy
+delgadas, dales más grosor».** Para el revisor de b2, y para la integración y la revisión final,
+porque vale para toda hoja en 3D. Lo que vi yo en la misma captura
+(`lab.html?especie=monstera&n=2&maceta=terracotta`):
+- **La lámina es papel**: grosor cero. Las hojas que quedan casi de canto se ven como cintas o
+  zigzags café (el envés de canto), no como una hoja coriácea. Una hoja tiene que leerse con
+  cuerpo: un borde con grosor visible (una lámina con espesor real o un canto dibujado, más claro
+  o más oscuro que la cara), una leve curvatura en taza o a lo largo del nervio para que de canto
+  sea una medialuna y no una línea, y ninguna hoja que se reduzca a un hilo.
+- **Los pecíolos son hilos.** En una Monstera real el pecíolo es grueso (del orden de 1/25 del
+  largo de la hoja) y se ensancha en una vaina en la base. Que los tallos y pecíolos de las
+  rosetas y del follaje tengan el grosor real de su especie.
+- Que no dominen las hojas de canto: si una mata se lee como recortes de papel, se orientan más
+  hacia la luz y hacia quien mira.
+Es de b2 (`render3d/leaves3d.ts`, `species/rosette.ts`, `species/foliage.ts`), y lo que se
+haga en el dibujo de la hoja vale también para los árboles. Mostrarle a Nico el antes y el
+después con el aviso «Corregida: …».
 
 ### b3-guias: enredaderas, pasto, flores, helechos y lo que cae
 
@@ -298,3 +352,16 @@ necesite de un archivo ajeno, lo hace con la edición más chica posible y lo di
   2D? Las tres causas del diagnóstico (ramas en un plano, hojas de frente, follaje sin masa),
   una por una, con capturas lado a lado; lo que se rompió; lo que queda.
 
+
+## Tanda C (después de la B): los shaders, para que se vea más suave
+
+Nico, el 9-oct, después de mirar la base: «Creo que me gusta más el 3D y creo que será más
+fácil mantenerlo y nos dará más oportunidades al largo plazo. Sin embargo luego debemos trabajar
+en los shaders para que se vea más suave.» El 3D queda como el camino de la librería.
+
+Lo que entiendo por «más suave», a confirmar con él antes de escribir el detalle de la tanda:
+bordes sin dientes ni parpadeo (antialiasing, alfa a cobertura y mipmaps en las hojas), sombras
+de borde blando que se abren con la distancia a la pared, luz que pasa de claro a oscuro sin
+saltos (normales suaves en los tubos, luz envolvente, oclusión del interior de la copa sin
+manchas), color sin bandas, y movimiento sin tirones (interpolar la física entre pasos, el viento
+en el shader).
