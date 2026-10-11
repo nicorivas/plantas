@@ -401,3 +401,157 @@ export const CARNATIONS: Record<string, FlowerSpec> = {
   // jaspeado: rayas rojas sobre blanco
   striped: tint(CARNATION, "clavel jaspeado", PARTS.white, { veins: 6, veinDark: 0, veinColor: two(deepRed(0.2), (c) => mix(c.red, c.pink, 0.2)) }),
 };
+
+/* ─── cala ──────────────────────────────────────────────────────────────────── */
+
+/**
+ * Cala (Zantedeschia aethiopica): una espata sola que se enrolla en embudo hasta la mitad y se abre en
+ * un limbo ancho con la punta aguda vuelta hacia atrás (detrás, más largo; adelante, el labio corto), blanco marfil por dentro y verdoso en la base
+ * por fuera, cerosa; adentro, el espádice amarillo de la mitad de su largo. El limbo va detrás (lo
+ * dorsal de una flor que mira arriba es la pared): la boca mira a quien mira. No se suelta: verdea.
+ */
+export const CALLA: FlowerSpec = {
+  name: "cala", face: "up", open: 0.14, last: 0.9, wilt: 0.25, fate: "wither",
+  whorls: [
+    // la espata en dos mitades soldadas hasta la mitad: la de atrás sigue en el limbo largo, la de
+    // adelante es el labio corto del embudo (una pieza sola de una vuelta abría un abanico plano)
+    { organ: "spathe", count: 2, color: PARTS.white, back: pair("#d6dcc6", "#e3ead2"), length: 1, radius: 0.05, height: -0.04, angle: [0.04, 0.2, 0.2], fuse: 0.5, turn: 0,
+      zygo: { length: [1, 0.52], angle: [0.05, 0.1] }, budLength: 0.75, budCurl: 0.4,
+      petal: { aspect: 0.62, widest: 0.42, claw: 1, tip: 0.9, cup: 0.5, curl: 0.45, reflex: 0.8, thickness: 0.02, finish: "wax", translucency: 0.45, pigment: 0.55,
+        pattern: { claw: two((c) => mix(c.green, c.yellow, 0.45), (c) => mix(c.green, c.yellow, 0.45)), clawTo: 0.12, veins: 7, veinDark: 0.04 } } },
+    { organ: "spadix", count: 1, color: two((c) => mix(c.yellow, c.peach, 0.9), (c) => c.yellow), length: 0.48, radius: 0.04, height: 0, angle: [0.04, 0.1], fuse: 1, budLength: 0.8,
+      petal: { aspect: 1, claw: 1, widest: 0.5, tip: 0, cup: 0, curl: 0, reflex: -1.4, thickness: 0.05, finish: "powder", translucency: 0.15 } },
+  ],
+};
+
+const callaTint = (name: string, color: Hue, throat?: Hue) =>
+  recolor(CALLA, name, (w) => (w.organ === "spathe" ? { color, back: undefined, pattern: throat ? { claw: throat, clawTo: 0.3 } : undefined } : undefined));
+
+export const CALLAS: Record<string, FlowerSpec> = {
+  white: CALLA,
+  // los híbridos de color (Z. elliottiana, Z. rehmannii): espata más chica, con la garganta oscura
+  yellow: callaTint("cala amarilla", two((c) => mix(c.yellow, c.peach, 0.35), (c) => mix(c.yellow, "#f0c020", 0.4))),
+  pink: callaTint("cala rosada", two((c) => mix(c.pink, c.red, 0.3), (c) => mix(c.pink, c.red, 0.25)), two((c) => mix(c.red, c.base, 0.4), (c) => mix(c.red, c.text, 0.4))),
+  black: callaTint("cala negra", two((c) => mix(mix(c.red, c.mauve, 0.6), c.base, 0.55), (c) => mix(mix(c.red, c.mauve, 0.6), c.text, 0.6))),
+  orange: callaTint("cala naranja", two((c) => mix(c.peach, c.red, 0.15), (c) => mix(c.peach, c.red, 0.2))),
+};
+
+/* ─── iris ──────────────────────────────────────────────────────────────────── */
+
+const IRIS_VIOLET = two((c) => mix(c.mauve, c.base, 0.12), (c) => mix(mix(c.mauve, c.blue, 0.4), c.text, 0.35));
+const IRIS_BEARD = two((c) => mix(c.yellow, c.peach, 0.45), () => "#d4a020");
+
+/**
+ * Iris barbado (I. germanica): tres «falls» (los sépalos) que salen abiertos y caen en arco, con la
+ * barba amarilla y la uña venada de pardo; tres «standards» (los pétalos) erguidos y curvados hacia
+ * adentro en una cúpula ondulada; y tres estilos petaloides sobre los falls que tapan los estambres.
+ * Mira arriba. Se marchita pegado.
+ */
+export const IRIS: FlowerSpec = {
+  name: "iris", face: "up", open: 0.12, last: 0.4, wilt: 0.15, fate: "wither",
+  whorls: [
+    { organ: "tepal", count: 3, color: IRIS_VIOLET, length: 1, radius: 0.08, angle: [0.06, 1.25, 0.4], budLength: 0.5, budCurl: 0.3,
+      petal: { aspect: 0.62, widest: 0.62, claw: 0.25, tip: 0, cup: -0.35, curl: 1.25, reflex: 0.3, wave: 0.05, waves: 2, thickness: 0.016, finish: "velvet", translucency: 0.6, pigment: 0.7,
+        pattern: { claw: IRIS_BEARD, clawTo: 0.32, veins: 9, veinDark: 0, veinColor: two((c) => mix(c.peach, c.base, 0.5), (c) => mix(c.peach, c.text, 0.5)) } } },
+    { organ: "tepal", count: 3, color: IRIS_VIOLET, length: 0.92, radius: 0.06, height: 0.05, angle: [0.04, 0.42, 0.4], budLength: 0.5, budCurl: 0.2,
+      petal: { aspect: 0.82, widest: 0.62, claw: 0.25, tip: 0, cup: 1.0, curl: -0.6, wave: 0.07, waves: 3, thickness: 0.016, finish: "satin", translucency: 0.65, pigment: 0.65 } },
+    { organ: "petal", count: 3, color: two((c) => mix(c.mauve, c.text, 0.3), (c) => mix(c.lavender, c.base, 0.3)), length: 0.48, radius: 0.04, height: 0.06, angle: [0.05, 1.05, 0.2], turn: Math.PI / 3, budLength: 0.7,
+      petal: { aspect: 0.4, widest: 0.7, claw: 0.5, tip: 0, notch: 0.15, cup: 0.6, curl: 0.25, thickness: 0.02, finish: "satin", translucency: 0.5, pigment: 0.6 } },
+  ],
+};
+
+const irisColors = (name: string, falls: Hue, standards: Hue, beard: Hue = IRIS_BEARD) =>
+  recolor(IRIS, name, (w, i) => (i === 0 ? { color: falls, pattern: { claw: beard } } : i === 1 ? { color: standards } : { color: standards }));
+
+export const IRISES: Record<string, FlowerSpec> = {
+  violet: IRIS,
+  white: irisColors("iris blanco", PARTS.white, PARTS.white),
+  yellow: irisColors("iris amarillo", two((c) => mix(c.yellow, c.peach, 0.45), (c) => mix(c.yellow, "#f0c020", 0.4)), two((c) => mix(c.yellow, c.text, 0.2), (c) => mix(c.yellow, c.base, 0.3)), two((c) => c.peach, (c) => c.peach)),
+  // amoena: standards blancos, falls violeta
+  bicolor: irisColors("iris bicolor", two((c) => mix(c.mauve, c.base, 0.3), (c) => mix(mix(c.mauve, c.blue, 0.3), c.text, 0.45)), PARTS.white),
+  dusky: irisColors("iris oscuro", two((c) => mix(mix(c.mauve, c.red, 0.3), c.base, 0.5), (c) => mix(mix(c.mauve, c.red, 0.3), c.text, 0.6)), two((c) => mix(mix(c.mauve, c.red, 0.3), c.base, 0.42), (c) => mix(mix(c.mauve, c.red, 0.3), c.text, 0.5))),
+};
+
+/* ─── lirio ─────────────────────────────────────────────────────────────────── */
+
+const LILY_ORANGE = two((c) => mix(c.peach, c.red, 0.12), (c) => mix(mix(c.yellow, c.peach, 0.9), c.text, 0.1));
+const LILY_SPOTS = two((c) => mix(c.red, c.base, 0.7), (c) => mix(c.red, c.text, 0.7));
+
+/** Seis tépalos de lirio en dos verticilos, con estambres largos que asoman y el pistilo. */
+function lilyWhorls(tepal: Whorl["petal"], color: Hue, angle: [number, number, number], fuse = 0, anther: Hue = pair("#7a4a3a", "#8a4a2a")): Whorl[] {
+  return [
+    { organ: "tepal", count: 3, color, length: 1, radius: 0.06, angle, fuse, budLength: 0.75, budCurl: 0.2, petal: tepal },
+    { organ: "tepal", count: 3, color, length: 0.96, radius: 0.05, height: 0.01, angle: [angle[0], angle[1] - 0.05, angle[2]], fuse, budLength: 0.75, budCurl: 0.2, petal: { ...tepal, aspect: tepal.aspect * 1.15 } },
+    stamens(6, { length: 0.78, radius: 0.04, angle: [0.05, 0.42, 0.3], anther, petal: { aspect: 0.05, widest: 0.9, claw: 0.8, tip: 0, cup: 0, curl: 0.35, thickness: 0.02, translucency: 0.2, pattern: { tip: anther, tipFrom: 0.86 } } }),
+    pistil({ length: 0.85, petal: { aspect: 0.05, widest: 0.5, claw: 1, tip: 0, cup: 0, curl: 0.3, reflex: 0, thickness: 0.025, translucency: 0.2, pattern: { tip: PARTS.stigma, tipFrom: 0.9 } } }),
+  ];
+}
+
+/**
+ * Lirio tigre (Lilium lancifolium): flores colgantes en racimo, seis tépalos angostos que se enrollan
+ * hacia atrás hasta tocar el pedicelo (el turbante), naranja con puntos púrpura oscuro, y los
+ * estambres largos colgando con sus anteras pardas. Al abrir, el borde crece más que el nervio y se
+ * ondula (Liang y Mahadevan 2011).
+ */
+export const TIGER_LILY: FlowerSpec = {
+  name: "lirio tigre", face: "down", droop: 0.55, open: 0.12, last: 0.45, wilt: 0.15, fate: "wither",
+  whorls: lilyWhorls({ aspect: 0.26, widest: 0.42, claw: 0.35, tip: 0.6, cup: 0.5, curl: 1.3, reflex: 1.6, wave: 0.04, waves: 3, thickness: 0.016, finish: "satin", translucency: 0.6, pigment: 0.65,
+    pattern: { spots: LILY_SPOTS, spotCount: 22, spotFrom: 0.08, spotTo: 0.6, veins: 1, veinDark: 0.15 } }, LILY_ORANGE, [0.06, 1.3, 0.3]),
+};
+
+/** Lirio oriental ('Stargazer'): de costado y abierto en estrella, tépalos anchos ondulados, rosa carmín con el borde blanco y puntos. */
+export const ORIENTAL_LILY: FlowerSpec = {
+  name: "lirio oriental", face: "out", open: 0.12, last: 0.5, wilt: 0.15, fate: "wither",
+  whorls: lilyWhorls({ aspect: 0.4, widest: 0.42, claw: 0.3, tip: 0.65, cup: 0.6, curl: 0.4, reflex: 0.7, wave: 0.07, waves: 4, thickness: 0.016, finish: "satin", translucency: 0.6, pigment: 0.65,
+    pattern: { edge: PARTS.white, edgeWidth: 0.14, spots: LILY_SPOTS, spotCount: 16, spotFrom: 0.1, spotTo: 0.55, veins: 1, veinDark: 0.15 } },
+    two((c) => mix(c.red, c.pink, 0.4), (c) => mix(c.red, c.pink, 0.55)), [0.06, 1.35, 0.3]),
+};
+
+/** Lirio regio (L. regale): trompeta soldada en la base, blanca por dentro con la garganta amarilla y púrpura rosado por fuera. */
+export const REGAL_LILY: FlowerSpec = {
+  name: "lirio regio", face: "out", open: 0.12, last: 0.5, wilt: 0.15, fate: "wither",
+  whorls: lilyWhorls({ aspect: 0.32, widest: 0.6, claw: 0.4, tip: 0.6, cup: 0.4, curl: 0.75, reflex: 0.6, wave: 0.03, thickness: 0.016, finish: "satin", translucency: 0.6, pigment: 0.8,
+    pattern: { claw: two((c) => mix(c.yellow, c.peach, 0.4), (c) => c.yellow), clawTo: 0.35 } }, PARTS.white, [0.03, 0.3, 0.3], 0.42, PARTS.pollen)
+    .map((w) => (w.organ === "tepal" ? { ...w, back: two((c) => mix(c.pink, c.mauve, 0.4), (c) => mix(c.pink, c.mauve, 0.5)) } : w)),
+};
+
+/** Lirio asiático: mira arriba, abierto en copa ancha, amarillo con pocos puntos. */
+export const ASIATIC_LILY: FlowerSpec = {
+  name: "lirio asiático", face: "up", open: 0.12, last: 0.45, wilt: 0.15, fate: "wither",
+  whorls: lilyWhorls({ aspect: 0.34, widest: 0.5, claw: 0.35, tip: 0.6, cup: 0.6, curl: 0.45, reflex: 0.45, wave: 0.03, waves: 3, thickness: 0.016, finish: "satin", translucency: 0.6, pigment: 0.65,
+    pattern: { spots: LILY_SPOTS, spotCount: 8, spotFrom: 0.08, spotTo: 0.35, veins: 1, veinDark: 0.1 } },
+    two((c) => mix(c.yellow, c.peach, 0.4), (c) => mix(c.yellow, "#f0c020", 0.35)), [0.06, 1.12, 0.3]),
+};
+
+export const LILIES: Record<string, FlowerSpec> = {
+  tiger: TIGER_LILY,
+  oriental: ORIENTAL_LILY,
+  regal: REGAL_LILY,
+  yellow: ASIATIC_LILY,
+};
+
+/* ─── agapanto ──────────────────────────────────────────────────────────────── */
+
+/**
+ * Agapanto (A. praecox): flores en embudo de 6 tépalos soldados en la base, abiertos en la boca, con
+ * los estambres que asoman; en una umbela de 40–60 que abre de afuera hacia adentro (al azar en la
+ * seudoumbela), sobre un escapo alto.
+ */
+export const AGAPANTHUS: FlowerSpec = {
+  name: "agapanto", face: "stalk", open: 0.1, last: 0.5, wilt: 0.15, fate: "wither",
+  whorls: [
+    { organ: "tepal", count: 6, color: two((c) => mix(mix(c.mauve, c.blue, 0.6), c.base, 0.2), (c) => mix(mix(c.mauve, c.sapphire, 0.5), c.base, 0.2)), length: 1, radius: 0.06, angle: [0.04, 0.42, 0.3], fuse: 0.32,
+      budLength: 0.7, budCurl: 0.2,
+      petal: { aspect: 0.34, widest: 0.6, claw: 1, tip: 0.4, cup: 0.4, curl: 0.55, reflex: 0.25, thickness: 0.016, finish: "powder", translucency: 0.65, pigment: 0.6,
+        pattern: { veins: 1, veinDark: 0.25 } } },
+    stamens(6, { length: 0.75, radius: 0.04, angle: [0.05, 0.3, 0.2], anther: pair("#4a4060", "#4a4a80") }),
+  ],
+};
+
+export const AGAPANTHI: Record<string, FlowerSpec> = {
+  blue: AGAPANTHUS,
+  white: tint(AGAPANTHUS, "agapanto blanco", PARTS.white),
+  navy: tint(AGAPANTHUS, "agapanto azul oscuro", two((c) => mix(mix(c.mauve, c.blue, 0.5), c.base, 0.42), (c) => mix(mix(c.mauve, c.blue, 0.7), c.text, 0.35))),
+  // 'Peter Pan': celeste pálido
+  pale: tint(AGAPANTHUS, "agapanto celeste", two((c) => mix(c.lavender, c.sky, 0.3), (c) => mix(c.blue, c.base, 0.45))),
+};

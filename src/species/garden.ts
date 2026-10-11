@@ -10,7 +10,7 @@
  */
 
 import { mix } from "../core/color";
-import { CARNATIONS, COSMOSES, DAHLIAS, MUMS, PEONIES, ROSES, SUNFLOWERS, TULIPS } from "../flowers/garden";
+import { AGAPANTHI, CALLAS, CARNATIONS, COSMOSES, DAHLIAS, IRISES, LILIES, MUMS, PEONIES, ROSES, SUNFLOWERS, TULIPS } from "../flowers/garden";
 import type { FlowerSpec } from "../flowers/spec";
 import { LEAVES } from "../leaves/spec";
 import type { InflorescenceSpec } from "../flowers/inflorescence";
@@ -171,4 +171,55 @@ export const carnation = gardenSpecies({
     leaf: { ...LEAVES.willow, name: "clavel", aspect: 0.1, margin: { type: "entire", count: 0, depth: 0 }, curl: 0.6, defects: 0 }, basal: 8, basalLean: [0.6, 1.1], leafSize: 20, stemLeaves: 4, stemLeafSize: 0.8,
   },
   leaves: glaucous(0.55),
+});
+
+/** Cala: escapos lisos y gruesos tan altos como las hojas, una espata cada uno; hojas sagitadas grandes sobre pecíolos largos. */
+export const calla = gardenSpecies({
+  flower: CALLAS,
+  base: {
+    stems: [2, 4], height: 90, size: 22, lean: 0.2, sag: 0.2, lift: 0.7, thickness: 2.6, clump: 26,
+    leaf: { ...LEAVES.alocasia, name: "cala", aspect: 0.55, veins: { pattern: "pinnate", count: 5, angle: 0.9, tone: "pale", width: 0.012 }, color: undefined, under: undefined, glossy: true, petiole: 0.7, defects: 0.05 },
+    basal: 6, basalLean: [0.3, 0.75], leafSize: 40, stemLeaves: 0,
+  },
+  // los híbridos de color son más chicos
+  per: { yellow: { size: 15, height: 70 }, pink: { size: 15, height: 70 }, black: { size: 15, height: 70 }, orange: { size: 15, height: 70 } },
+});
+
+/** Iris: un abanico de hojas en espada, glaucas, y una o dos varas rígidas con dos o tres flores que abren desde la de arriba. */
+export const iris = gardenSpecies({
+  flower: IRISES,
+  base: {
+    stems: [1, 2], height: 120, size: 14, lean: 0.06, sag: 0.1, lift: 0.9, thickness: 2.4, clump: 18,
+    leaf: { ...LEAVES.strap, name: "iris", aspect: 0.1, curl: 0.12, defects: 0.05 }, basal: 10, basalLean: [0.1, 0.45], leafSize: 72, stemLeaves: 2, stemLeafSize: 0.35,
+    inflorescence: { kind: "raceme", count: [2, 3], length: 40, pedicel: [8, 3], angle: [0.5, 0.25], order: "down", span: 0.3, rise: 0.6 },
+  },
+  leaves: glaucous(0.45),
+});
+
+/**
+ * Lirio: una o dos varas altas con hojas angostas a lo largo y un racimo en la punta que abre de abajo
+ * arriba: el tigre cuelga sus turbantes, el oriental y el regio miran de costado, el asiático arriba.
+ */
+export const lily = gardenSpecies({
+  flower: LILIES,
+  base: {
+    stems: [1, 2], height: 130, size: 14, lean: 0.1, sag: 0.3, lift: 0.7, thickness: 2.4, clump: 14,
+    leaf: { ...LEAVES.lanceolate, name: "lirio", aspect: 0.16, defects: 0.05 }, basal: 0, leafSize: 22, stemLeaves: 10, stemLeafSize: 1,
+    inflorescence: { kind: "raceme", count: [4, 7], length: 70, pedicel: [22, 12], angle: [1.0, 0.65], order: "up", span: 0.35, rise: 0.3 },
+  },
+  per: {
+    oriental: { size: 16, inflorescence: { kind: "raceme", count: [3, 4], length: 45, pedicel: [20, 12], angle: [0.9, 0.6], order: "up", span: 0.3, rise: 0.3 } },
+    regal: { size: 17, inflorescence: { kind: "raceme", count: [3, 5], length: 45, pedicel: [18, 10], angle: [1.1, 0.8], order: "up", span: 0.3, rise: 0.3 } },
+    yellow: { height: 100, inflorescence: { kind: "corymb", count: [3, 5], length: 14, pedicel: [12, 6], angle: [0.55, 0.3], order: "out", span: 0.3 } },
+  },
+});
+
+/** Agapanto: una mata de hojas acintadas que se arquean y uno o dos escapos altos y desnudos con su umbela. */
+export const agapanthus = gardenSpecies({
+  flower: AGAPANTHI,
+  base: {
+    stems: [1, 2], height: 150, size: 7, lean: 0.08, sag: 0.25, lift: 0.8, thickness: 2.2, clump: 20,
+    leaf: { ...LEAVES.strap, name: "agapanto", aspect: 0.08, curl: 0.5, defects: 0.05 }, basal: 12, basalLean: [0.45, 1.1], leafSize: 55, stemLeaves: 0,
+    inflorescence: { kind: "umbel", count: [40, 55], length: 24, cap: 1.5, order: "out", span: 0.35 },
+  },
 });

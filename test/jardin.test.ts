@@ -10,10 +10,10 @@ import * as F from "../src/flowers/garden";
 import { latte } from "../src/render/palette";
 import { CARDS, GROUND, SCENE, context, growIn } from "./helpers";
 
-const SPECIES: Record<string, G.GardenFlower> = { tulip: G.tulip, rose: G.rose, sunflower: G.sunflower, dahlia: G.dahlia, peony: G.peony, cosmos: G.cosmos, chrysanthemum: G.chrysanthemum, carnation: G.carnation };
+const SPECIES: Record<string, G.GardenFlower> = { tulip: G.tulip, rose: G.rose, sunflower: G.sunflower, dahlia: G.dahlia, peony: G.peony, cosmos: G.cosmos, chrysanthemum: G.chrysanthemum, carnation: G.carnation, calla: G.calla, iris: G.iris, lily: G.lily, agapanthus: G.agapanthus };
 
-/** Las piezas de la corola (pétalos, tépalos, lígulas) de un genoma. */
-const corolla = (f: FlowerSpec) => f.whorls.filter((w) => w.organ === "petal" || w.organ === "tepal" || w.organ === "ligule");
+/** Lo vistoso de un genoma (pétalos, tépalos, lígulas, espata). */
+const corolla = (f: FlowerSpec) => f.whorls.filter((w) => w.organ === "petal" || w.organ === "tepal" || w.organ === "ligule" || w.organ === "spathe");
 
 describe("cada especie y cada variedad", () => {
   for (const [name, make] of Object.entries(SPECIES)) {

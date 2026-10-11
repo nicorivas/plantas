@@ -40,6 +40,6 @@ export { type PetalSpec, type PetalPattern, type Finish, type Hue } from "./flow
 export { type InflorescenceSpec, type InflorescenceKind, growInflorescence, placeBloom, scape } from "./flowers/inflorescence";
 export { cat, pair, hue, PARTS, MOCHA, LATTE, type Cat } from "./flowers/colors";
 export { POPPY, BELLFLOWER, DAISY, FOXGLOVE, CHERRY, orchidFlower, spatheFlower, meadowFlowers } from "./flowers/catalog";
-export { tulip, rose, sunflower, dahlia, peony, cosmos, chrysanthemum, carnation, gardenSpecies, scaleFlowering, glaucous, type GardenFlowerOptions, type GardenFlower } from "./species/garden";
-export { TULIPS, ROSES, SUNFLOWERS, DAHLIAS, PEONIES, COSMOSES, MUMS, CARNATIONS, recolor } from "./flowers/garden";
+export { tulip, rose, sunflower, dahlia, peony, cosmos, chrysanthemum, carnation, calla, iris, lily, agapanthus, gardenSpecies, scaleFlowering, glaucous, type GardenFlowerOptions, type GardenFlower } from "./species/garden";
+export { TULIPS, ROSES, SUNFLOWERS, DAHLIAS, PEONIES, COSMOSES, MUMS, CARNATIONS, CALLAS, IRISES, LILIES, AGAPANTHI, recolor } from "./flowers/garden";
 export { LEGACY, type FlowerSet } from "./skeleton";
