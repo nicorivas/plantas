@@ -194,6 +194,18 @@ Todos los polígonos de una capa giran en el mismo sentido (si no, al solaparse 
 dejan huecos), y el trazo y la corteza de un árbol se recortan en la línea del suelo: el
 remate redondo de un tronco grueso no asoma sobre el div de abajo.
 
+**La tabla de árboles** (`src/species/tree-table.ts`; legible en `referencias/tabla-de-arboles.md`).
+Cada árbol con nombre es un registro de la tabla, y `trees.ts` lo arma de ahí (`fromTable`). El
+registro tiene la arquitectura botánica (el modelo de Hallé y Oldeman: tronco monopódico o
+simpódico, ejes ortótropos o plagiótropos, crecimiento rítmico o continuo, flor terminal o lateral,
+y la forma adulta, excurrente o decurrente), la forma que mueve el generador (copa, fuste, ángulos,
+niveles, giro, caída y vuelta, esbeltez, Leonardo) y lo que es del dibujo (corteza, hoja, racimos).
+Cada valor dice de dónde sale: medido en árboles reales, de la literatura para la especie o para el
+género, o estimado a ojo, con la cita. Los modelos salen de Hallé, Oldeman y Tomlinson 1978, cuyas
+listas por modelo se leyeron en el original. De la arquitectura, el generador solo usa la forma
+adulta (excurrente) y las ramas por piso; lo demás documenta. Un árbol templado sigue su modelo
+solo de joven: de adulto lo reitera.
+
 `demo/gigante.html` es un artículo largo con una secuoya (o un fresno de montaña) de 2.400 px
 que crece a su lado y esquiva los párrafos y las notas al margen.
 

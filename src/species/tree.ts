@@ -68,6 +68,8 @@ export interface TreeOptions {
   angles?: [number, number];
   /** Niveles de ramas madre, y cuántas por nivel. */
   scaffolds?: number;
+  /** Giro entre ramas madre seguidas alrededor del tronco, en grados (137,5 en casi todas las copas). */
+  divergence?: number;
   whorl?: number;
   /** Cuánto bajan las ramas largas por su peso (radianes en el largo del radio de la copa). */
   droop?: number;
@@ -149,7 +151,7 @@ export function tree(o: TreeOptions = {}): Species {
     bole: o.bole ?? C.bole, crownBase: Math.max(o.bole ?? C.bole, C.crownBase + ((o.bole ?? C.bole) - C.bole)),
     excurrent: o.excurrent ?? C.excurrent,
     angleLow: (o.angles?.[0] ?? C.angleLow) * DEG, angleHigh: (o.angles?.[1] ?? C.angleHigh) * DEG,
-    scaffolds: o.scaffolds ?? C.scaffolds, whorl: o.whorl ?? C.whorl, divergence: C.divergence * DEG,
+    scaffolds: o.scaffolds ?? C.scaffolds, whorl: o.whorl ?? C.whorl, divergence: (o.divergence ?? C.divergence) * DEG,
     droop: o.droop ?? C.droop, upturn: o.upturn ?? C.upturn, zigzag: o.zigzag ?? C.zigzag,
   };
   const barkSpec = resolveBark(o.bark, "oak");
