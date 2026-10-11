@@ -38,7 +38,7 @@ dos temas, y la dedalera abre de abajo hacia arriba.
 
 ## Los worktrees de las especies
 
-Desde `main` en `87dd216` (la fusión), con su `node_modules` copiado (`cp -cR`):
+Desde `main` (la fusión `87dd216`, y adelantados al commit de este informe), con su `node_modules` copiado (`cp -cR`):
 
 - `f2-jardin` → `T/f2-jardin`
 - `f3-silvestres` → `T/f3-silvestres`
