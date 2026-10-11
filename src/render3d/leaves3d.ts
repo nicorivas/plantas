@@ -155,6 +155,10 @@ export function buildLeafInstances(v: PlantView, o: BuildLeafOptions): LeafInsta
     const i = nl + j, cell = o.cells[o.variants.rep.length + (F.tone[j] % Math.max(1, nc))];
     if (!cell) continue;
     put(i, cell, cell.color);
+    // la corola, una taza y no un disco (b3-guias): los pétalos se levantan hacia el haz, a lo
+    // largo y a lo ancho, y la luz la modela como una cabeza en volumen
+    I.shape[i * 4] = 0.3;
+    I.shape[i * 4 + 1] = 0.75;
     I.shape[i * 4 + 2] = 1;
     I.shape[i * 4 + 3] = 0.35;
     const k = F.node[j];
