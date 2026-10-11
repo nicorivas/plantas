@@ -10,7 +10,10 @@
  */
 
 import { mix } from "../core/color";
-import { AGAPANTHI, CALLAS, CARNATIONS, COSMOSES, DAHLIAS, IRISES, LILIES, MUMS, PEONIES, ROSES, SUNFLOWERS, TULIPS } from "../flowers/garden";
+import {
+  AGAPANTHI, CALLAS, CARNATIONS, COSMOSES, DAHLIAS, FOXGLOVES, HYDRANGEAS, IRISES, LAVENDERS, LILIES, LUPINES, MUMS, PEONIES, ROSES, SNAPDRAGONS, SUNFLOWERS, TULIPS,
+  hydrangeaFlower,
+} from "../flowers/garden";
 import type { FlowerSpec } from "../flowers/spec";
 import { LEAVES } from "../leaves/spec";
 import type { InflorescenceSpec } from "../flowers/inflorescence";
@@ -221,5 +224,69 @@ export const agapanthus = gardenSpecies({
     stems: [1, 2], height: 150, size: 7, lean: 0.08, sag: 0.25, lift: 0.8, thickness: 2.2, clump: 20,
     leaf: { ...LEAVES.strap, name: "agapanto", aspect: 0.08, curl: 0.5, defects: 0.05 }, basal: 12, basalLean: [0.45, 1.1], leafSize: 55, stemLeaves: 0,
     inflorescence: { kind: "umbel", count: [40, 55], length: 24, cap: 1.5, order: "out", span: 0.35 },
+  },
+});
+
+const hydrangeaBase = gardenSpecies({
+  flower: HYDRANGEAS,
+  base: {
+    stems: [4, 6], height: 65, size: 5, lean: 0.42, sag: 0.45, load: 1.3, lift: 0.5, thickness: 2.6, clump: 40,
+    leaf: { ...LEAVES.serrate, name: "hortensia", aspect: 0.62, defects: 0.15 }, basal: 0, leafSize: 26, stemLeaves: 6, stemLeafSize: 1,
+    inflorescence: { kind: "ball", count: [40, 55], length: 22 },
+  },
+});
+
+/**
+ * Hortensia: un arbusto de varas con hojas grandes, ovadas y aserradas, opuestas, y una bola de
+ * flores estériles en la punta de cada una, que pesa y la arquea. `ph` da el color del suelo: 4,5
+ * azul, 6 rosada (el aluminio del suelo ácido).
+ */
+export const hydrangea: GardenFlower = Object.assign(
+  (o: GardenFlowerOptions & { ph?: number } = {}) => {
+    if (o.ph === undefined) return hydrangeaBase(o);
+    const { ph, ...rest } = o;
+    return hydrangeaBase({ ...rest, flower: hydrangeaFlower(ph) });
+  },
+  { varieties: hydrangeaBase.varieties },
+);
+
+/** Lavanda: una mata en domo de muchas varas finas que salen de una base leñosa con hojas angostas y glaucas; una espiga en cada una. */
+export const lavender = gardenSpecies({
+  flower: LAVENDERS,
+  base: {
+    stems: [14, 18], height: 55, size: 2.6, lean: 0.6, sag: 0.15, lift: 0.85, thickness: 0.7, clump: 34,
+    leaf: { ...LEAVES.willow, name: "lavanda", aspect: 0.12, margin: { type: "entire", count: 0, depth: 0 }, defects: 0 }, basal: 16, basalLean: [0.5, 1.2], leafSize: 12, stemLeaves: 2, stemLeafSize: 0.6,
+    inflorescence: { kind: "spike", count: 18, length: 26, pedicel: [0, 0], angle: [0.9, 0.7], order: "up", span: 0.35, crowd: 1.3 },
+  },
+  leaves: glaucous(0.6),
+});
+
+/** Dedalera: la del motor con sus variedades, y el ápice del racimo apretado (los botones de arriba juntos). */
+export const foxglove = gardenSpecies({
+  flower: FOXGLOVES,
+  base: {
+    stems: 1, height: 70, size: 11, lean: 0.06, sag: 0.25, lift: 0.8, thickness: 2.2, leaf: "elliptic", basal: 8, leafSize: 38, stemLeaves: 4, stemLeafSize: 0.5, open: 0.55,
+    inflorescence: { kind: "raceme", count: [20, 26], length: 120, pedicel: [6, 3], angle: [1.05, 0.7], size: [1, 0.72], secund: 0.75, order: "up", span: 0.6, rise: 0.5, crowd: 1.7 },
+  },
+});
+
+/** Lupino: una mata de hojas palmadas de pecíolo largo y varas gruesas con un racimo denso que abre de abajo arriba. */
+export const lupine = gardenSpecies({
+  flower: LUPINES,
+  base: {
+    stems: [3, 5], height: 60, size: 4.5, lean: 0.12, sag: 0.2, lift: 0.85, thickness: 2.2, clump: 30,
+    leaf: { ...LEAVES.maple, name: "lupino", lobes: { count: 9, spread: 5.4, depth: 0.94, sharp: 1.4 }, margin: { type: "entire", count: 0, depth: 0 }, petiole: 1, defects: 0.1 },
+    basal: 9, basalLean: [0.6, 1.2], leafSize: 22, stemLeaves: 2, stemLeafSize: 0.7,
+    inflorescence: { kind: "raceme", count: [32, 40], length: 75, pedicel: [5, 2.5], angle: [1.15, 0.9], size: [1, 0.75], order: "up", span: 0.55, rise: 0.6, crowd: 1.4 },
+  },
+});
+
+/** Boca de dragón: varas erguidas con hojas angostas y un racimo compacto que abre de abajo arriba. */
+export const snapdragon = gardenSpecies({
+  flower: SNAPDRAGONS,
+  base: {
+    stems: [3, 5], height: 55, size: 8, lean: 0.15, sag: 0.2, lift: 0.8, thickness: 1.8, clump: 24,
+    leaf: { ...LEAVES.lanceolate, name: "boca de dragón", aspect: 0.2, defects: 0.05 }, basal: 0, leafSize: 16, stemLeaves: 6, stemLeafSize: 1,
+    inflorescence: { kind: "raceme", count: [10, 15], length: 60, pedicel: [3, 2], angle: [0.95, 0.75], size: [1, 0.8], order: "up", span: 0.5, rise: 0.6, crowd: 1.4 },
   },
 });

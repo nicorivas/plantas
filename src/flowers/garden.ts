@@ -10,6 +10,7 @@
 import { mix } from "../core/color";
 import { type Cat, LATTE, MOCHA, PARTS, cat, pair } from "./colors";
 import type { Hue, PetalPattern } from "./petal";
+import { FOXGLOVE } from "./catalog";
 import type { FlowerSpec, Whorl } from "./spec";
 import { pistil, sepals, stamens } from "./spec";
 
@@ -555,3 +556,144 @@ export const AGAPANTHI: Record<string, FlowerSpec> = {
   // 'Peter Pan': celeste pálido
   pale: tint(AGAPANTHUS, "agapanto celeste", two((c) => mix(c.lavender, c.sky, 0.3), (c) => mix(c.blue, c.base, 0.45))),
 };
+
+/* ─── hortensia ─────────────────────────────────────────────────────────────── */
+
+/** Rosado 65A (suelo de pH 6) y azul 104C (pH 4,5): flores-especies.md, la hortensia. */
+export const HYDRANGEA_PINK = two((c) => mix(mix(c.red, c.mauve, 0.25), c.base, 0.1), (c) => mix(mix(c.pink, c.flamingo, 0.3), c.text, 0.1));
+export const HYDRANGEA_BLUE = two((c) => mix(mix(c.mauve, c.blue, 0.3), c.base, 0.2), (c) => mix(mix(c.mauve, c.blue, 0.95), c.text, 0.3));
+
+/** El color de una hortensia según el pH del suelo: el aluminio del suelo ácido la vuelve azul. */
+export function hydrangeaColor(ph: number): Hue {
+  const t = Math.min(1, Math.max(0, (ph - 4.5) / 1.5));
+  const p = HYDRANGEA_PINK as { mocha: string; latte: string }, b = HYDRANGEA_BLUE as { mocha: string; latte: string };
+  return pair(mix(b.mocha, p.mocha, t), mix(b.latte, p.latte, t));
+}
+
+/**
+ * Hortensia (Hydrangea macrophylla, «mophead»): una bola de flores estériles, cada una de 4 sépalos
+ * petaloides orbiculares con la punta apenas escotada y un ojito al centro (la flor fértil que no
+ * se desarrolló). Abren al azar en la bola; duran mucho y se secan pegadas.
+ */
+export const HYDRANGEA: FlowerSpec = {
+  name: "hortensia", face: "stalk", open: 0.12, last: 1.2, wilt: 0.3, fate: "wither",
+  whorls: [
+    { organ: "petal", count: 4, color: HYDRANGEA_PINK, length: 1, radius: 0.06, angle: [0.15, 1.42, 0.5], turn: 0.3, budLength: 0.5,
+      petal: { aspect: 1.0, widest: 0.6, claw: 0.3, tip: 0, notch: 0.05, cup: 0.3, curl: 0.1, wave: 0.03, thickness: 0.014, finish: "powder", translucency: 0.65, pigment: 0.6,
+        pattern: { claw: two((c) => mix(c.text, c.base, 0.1), (c) => c.base), clawTo: 0.12, veins: 5, veinDark: 0.06 } } },
+    { organ: "disc", count: 1, color: two((c) => mix(c.lavender, c.base, 0.3), (c) => mix(c.blue, c.base, 0.4)), length: 0.12, radius: 0, height: 0.04, angle: [1.4, 1.5], fuse: 1, budLength: 1,
+      petal: { aspect: 1, claw: 1, widest: 0.5, tip: 0, cup: 0, curl: 0.8, thickness: 0.05, translucency: 0.15, finish: "powder" } },
+  ],
+};
+
+export const HYDRANGEAS: Record<string, FlowerSpec> = {
+  pink: HYDRANGEA,
+  blue: tint(HYDRANGEA, "hortensia azul", HYDRANGEA_BLUE),
+  purple: tint(HYDRANGEA, "hortensia morada", hydrangeaColor(5.3)),
+  white: tint(HYDRANGEA, "hortensia blanca", PARTS.white),
+  // la flor vieja (o la que recién abre): verde grisáceo 194A
+  green: tint(HYDRANGEA, "hortensia verde", two((c) => mix(mix(c.green, c.yellow, 0.7), c.base, 0.5), (c) => mix(mix(c.green, c.yellow, 0.55), c.text, 0.6))),
+};
+
+/* ─── lavanda ───────────────────────────────────────────────────────────────── */
+
+const LAVENDER = two((c) => mix(c.mauve, c.base, 0.35), (c) => mix(mix(c.pink, c.lavender, 0.55), c.text, 0.4));
+
+/**
+ * Lavanda (L. angustifolia): flores de 5 mm (de 1 a 2 px: siempre en tarjeta), bilabiadas, con el
+ * cáliz tubular gris violáceo, en verticilos apretados a lo largo de una espiga que abre de abajo arriba.
+ */
+export const LAVENDER_FLOWER: FlowerSpec = {
+  name: "lavanda", face: "out", open: 0.08, last: 0.6, wilt: 0.2, fate: "wither", lod: "card",
+  whorls: [
+    sepals(5, { length: 0.6, radius: 0.08, angle: [0.05, 0.12, 0.05], fuse: 0.8, color: two((c) => mix(c.mauve, c.base, 0.55), (c) => mix(c.mauve, c.text, 0.5)) }),
+    { organ: "petal", count: 5, color: LAVENDER, length: 1, radius: 0.12, height: 0.3, angle: [0.05, 1.0, 0.3], fuse: 0.45, turn: Math.PI / 5,
+      zygo: { length: [1.15, 0.9, 0.85, 0.9, 1.15], angle: [0.3, 0, -0.1, 0, 0.3] },
+      petal: { aspect: 0.7, widest: 0.6, claw: 1, tip: 0, cup: 0.3, curl: 0.3, thickness: 0.02, finish: "powder", translucency: 0.5, pigment: 0.6 } },
+  ],
+};
+
+export const LAVENDERS: Record<string, FlowerSpec> = {
+  lavender: LAVENDER_FLOWER,
+  // 'Hidcote': violeta hondo
+  hidcote: tint(LAVENDER_FLOWER, "lavanda Hidcote", two((c) => mix(mix(c.mauve, c.blue, 0.3), c.base, 0.5), (c) => mix(mix(c.mauve, c.blue, 0.3), c.text, 0.55))),
+  white: tint(LAVENDER_FLOWER, "lavanda blanca", PARTS.white),
+  // 'Rosea': rosa lila pálido
+  pink: tint(LAVENDER_FLOWER, "lavanda rosada", two((c) => mix(c.pink, c.mauve, 0.3), (c) => mix(c.pink, c.base, 0.35))),
+};
+
+/* ─── dedalera ──────────────────────────────────────────────────────────────── */
+
+/** La dedalera del motor (`catalog.ts`, la púrpura silvestre) con sus variedades de jardín. */
+export const FOXGLOVES: Record<string, FlowerSpec> = {
+  purple: FOXGLOVE,
+  // 'Alba': blanca con las manchas granate
+  white: tint(FOXGLOVE, "dedalera blanca", PARTS.white, { spots: two((c) => mix(c.red, c.base, 0.55), (c) => mix(c.red, c.text, 0.5)), spotHalo: PARTS.white }),
+  // 'Sutton's Apricot': damasco pálido con manchas apenas
+  apricot: tint(FOXGLOVE, "dedalera damasco", two((c) => mix(c.peach, c.rosewater, 0.45), (c) => mix(mix(c.peach, c.rosewater, 0.5), c.base, 0.25)), { spots: two((c) => mix(c.peach, c.base, 0.4), (c) => mix(c.peach, c.text, 0.4)), spotCount: 10 }),
+  pink: tint(FOXGLOVE, "dedalera rosada", two((c) => mix(c.pink, c.red, 0.25), (c) => mix(c.pink, c.red, 0.15))),
+};
+
+/* ─── lupino ────────────────────────────────────────────────────────────────── */
+
+const LUPINE_BLUE = two((c) => mix(c.mauve, c.base, 0.1), (c) => mix(mix(c.mauve, c.blue, 0.4), c.text, 0.3));
+
+/**
+ * Lupino (L. polyphyllus): flor papilionácea de 5 piezas desde la de arriba: el estandarte ancho y
+ * erguido, echado atrás (a menudo de otro color), las dos alas que envuelven la quilla y la quilla en
+ * bote (dos pétalos). Diminuta (3–5 px): de lejos, una tarjeta en un racimo denso.
+ */
+export function lupineFlower(name: string, color: Hue, standard: Hue = color): FlowerSpec {
+  return {
+    name, face: "out", open: 0.08, last: 0.5, wilt: 0.15, fate: "wither",
+    whorls: [
+      sepals(5, { length: 0.4, radius: 0.08, angle: [0.1, 0.3, 0.1], fuse: 0.6 }),
+      { organ: "petal", count: 5, color, length: 1, radius: 0.08, angle: [0.06, 0.45, 0.4], turn: 0,
+        zygo: { length: [1, 0.9, 0.8, 0.8, 0.9], angle: [0.95, -0.05, -0.3, -0.3, -0.05], color: [standard, color, color, color, color] },
+        petal: { aspect: 0.85, widest: 0.6, claw: 0.35, tip: 0.2, cup: 0.9, curl: 0.25, thickness: 0.02, finish: "satin", translucency: 0.6, pigment: 0.65 } },
+    ],
+  };
+}
+
+export const LUPINES: Record<string, FlowerSpec> = {
+  // el estandarte blanco del azul de jardín ('Gallery Blue')
+  blue: lupineFlower("lupino azul", LUPINE_BLUE, two((c) => mix(c.text, c.lavender, 0.3), (c) => mix(c.base, c.lavender, 0.3))),
+  purple: lupineFlower("lupino púrpura", two((c) => mix(c.mauve, c.base, 0.25), (c) => mix(mix(c.mauve, c.red, 0.15), c.text, 0.3))),
+  pink: lupineFlower("lupino rosa", two((c) => mix(c.red, c.mauve, 0.25), (c) => mix(c.pink, c.red, 0.2))),
+  yellow: lupineFlower("lupino amarillo", two((c) => mix(c.yellow, c.peach, 0.4), (c) => mix(c.yellow, "#f0c020", 0.4))),
+  // 'The Governor' y los bicolores: quilla y alas de un color, estandarte de otro
+  bicolor: lupineFlower("lupino bicolor", two((c) => mix(c.red, c.mauve, 0.3), (c) => mix(c.red, c.mauve, 0.35)), two((c) => mix(c.yellow, c.peach, 0.3), (c) => mix(c.yellow, c.base, 0.2))),
+};
+
+/* ─── boca de dragón ────────────────────────────────────────────────────────── */
+
+/**
+ * Boca de dragón (Antirrhinum majus): corola bilabiada cerrada (personada): un tubo ancho hasta la
+ * mitad, el labio de arriba de dos lóbulos erguidos y echados atrás, el de abajo de tres lóbulos
+ * grandes y redondos que cierran la boca con el paladar amarillo. Abre de abajo arriba en racimo.
+ */
+export const SNAPDRAGON: FlowerSpec = {
+  name: "boca de dragón", face: "out", open: 0.1, last: 0.5, wilt: 0.15, fate: "wither",
+  whorls: [
+    sepals(5, { length: 0.25, radius: 0.1, angle: [0.2, 0.5, 0.2] }),
+    { organ: "petal", count: 5, color: two((c) => mix(c.red, c.pink, 0.35), (c) => mix(mix(c.red, c.pink, 0.4), c.base, 0.2)), length: 1, radius: 0.16, angle: [0.05, 0.3, 0.3], fuse: 0.45, turn: Math.PI / 5,
+      budLength: 0.55, budCurl: 0.3,
+      // desde arriba: los dos del labio de arriba (0 y 4) se echan atrás; los tres de abajo cierran la boca
+      zygo: { length: [0.85, 1.05, 1.1, 1.05, 0.85], angle: [0.85, 0.15, -0.05, 0.15, 0.85] },
+      petal: { aspect: 0.85, widest: 0.6, claw: 1, tip: 0, cup: 0.5, curl: 0.4, reflex: 0.3, thickness: 0.02, finish: "velvet", translucency: 0.55, pigment: 0.65,
+        pattern: { claw: two((c) => mix(c.yellow, c.peach, 0.45), (c) => c.yellow), clawTo: 0.5 } } },
+  ],
+};
+
+export const SNAPDRAGONS: Record<string, FlowerSpec> = {
+  pink: SNAPDRAGON,
+  yellow: tint(SNAPDRAGON, "boca de dragón amarilla", two((c) => mix(c.yellow, c.peach, 0.4), (c) => mix(c.yellow, "#f0c020", 0.45)), { claw: two((c) => c.peach, (c) => c.peach) }),
+  white: tint(SNAPDRAGON, "boca de dragón blanca", PARTS.white),
+  red: tint(SNAPDRAGON, "boca de dragón roja", two(deepRed(0.3), (c) => mix(c.red, c.text, 0.15))),
+  // 'Sonnet Bronze': bronce con el paladar amarillo
+  bronze: tint(SNAPDRAGON, "boca de dragón bronce", two((c) => mix(c.peach, c.red, 0.3), (c) => mix(mix(c.peach, c.red, 0.35), c.text, 0.15))),
+  purple: tint(SNAPDRAGON, "boca de dragón púrpura", two((c) => mix(mix(c.red, c.mauve, 0.5), c.base, 0.15), (c) => mix(c.mauve, c.red, 0.35))),
+};
+
+/** Una hortensia del color que le da el pH de su suelo (4,5 azul, 6 rosada). */
+export const hydrangeaFlower = (ph: number) => tint(HYDRANGEA, `hortensia pH ${ph}`, hydrangeaColor(ph));

@@ -163,7 +163,8 @@ export function flowering(o: FloweringOptions = {}): Species {
         const top = nodes[nodes.length - 1];
         const target: BloomTarget = {
           genome: 0, spec, size: size * range(r, 0.9, 1.1),
-          open: open0 + 0.08 * k + gauss(r, 0.02), birth: birth0 + 0.05 * k, seed: ctx.rng() * 1e9,
+          // las varas abren de a una, pero en una mata de muchas (la lavanda) todas alcanzan a abrir
+          open: open0 + Math.min(0.08, 0.36 / ns) * k + gauss(r, 0.02), birth: birth0 + Math.min(0.05, 0.22 / ns) * k, seed: ctx.rng() * 1e9,
         };
         growInflorescence(b, cx, top, dirAt(b, top), I, target, r, w0 * 0.55, 1);
       }
