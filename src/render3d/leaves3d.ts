@@ -32,6 +32,36 @@ export interface LeafLook3D {
   sheen?: number;
   /** Cera, de 0 a 1: el envés (y algo el haz) agrisado y azulado (Strelitzia, eucalipto). */
   wax?: number;
+  /**
+   * Grosor de la lámina en el nervio, en fracción de su largo (con tope de `LEAF_THICK_MAX` px):
+   * de canto, la hoja es una banda con cuerpo y no una línea. 0, papel (lo de los árboles, cuyas
+   * hojas son de 2 a 20 px). Se afina hacia el borde y la punta.
+   */
+  thickness?: number;
+  /**
+   * La sección curvada a lo ancho, además del doblez: positiva, en taza (los bordes suben hacia
+   * el haz); negativa, en lomo (los bordes caen). Es lo que se gira la lámina en el borde, en
+   * radianes, para una hoja de ancho igual a su largo. De canto, una medialuna y no una línea.
+   */
+  cup?: number;
+}
+
+/** Tope del grosor dibujado de una hoja, en px: lo que la física no ve no puede crecer mucho. */
+export const LEAF_THICK_MAX = 3.2;
+
+/** El grosor de una hoja de largo `L` px en el nervio, en px. */
+export function leafThickness(look: LeafLook3D, L: number): number {
+  return Math.min(LEAF_THICK_MAX, Math.max(0, look.thickness ?? 0) * L);
+}
+
+/**
+ * Cuántas capas lleva la malla de las hojas de una planta para que el canto se vea lleno: una
+ * cada ~1,5 px de dispositivo entre el haz y el envés, hasta 4. Una sola (sin grosor) si la hoja
+ * más grande no llega a 1 px de dispositivo de grosor.
+ */
+export function leafLayers(look: LeafLook3D, maxLength: number, dpr: number): number {
+  const h = leafThickness(look, maxLength) * dpr;
+  return h < 1 ? 1 : Math.min(4, Math.ceil(h / 1.5) + 1);
 }
 
 /**
@@ -49,6 +79,10 @@ export function leafLook3D(spec: LeafSpec, crowned: boolean, meanLength: number)
     gloss: fleshy ? 0.25 : spec.glossy ? 0.5 : 0.12,
     sheen: 0,
     wax: spec.under === "pale" ? 0.12 : 0,
+    // una hoja de cuero tiene más cuerpo que una fina; las carnosas tienen su propio dibujo. En
+    // una copa, papel: miles de hojas chicas en las que el canto no se ve y las capas costarían
+    thickness: fleshy || crowned ? 0 : spec.glossy ? 0.022 : 0.016,
+    cup: fleshy ? 0 : big ? -0.35 : 0,
   };
   // lo que se sabe del genoma (leaves/look3d.ts) y lo que el genoma dice de sí (`look3D`) mandan
   // sobre lo deducido; la redondez no: depende de si la planta es una copa

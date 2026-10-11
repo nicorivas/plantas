@@ -12,6 +12,7 @@ import {
   Color, DoubleSide, ShaderChunk, Vector3, FrontSide, MeshDepthMaterial, MeshLambertMaterial, RGBADepthPacking,
   type IUniform, type Texture, type WebGLProgramParametersWithUniforms,
 } from "three";
+import { LEAF_THICK_MAX, type LeafLook3D } from "./leaves3d";
 import { POSE_GLSL } from "./pose";
 
 /** Una función de crecer igual a la del dibujo 2D: el tronco engorda mientras la planta crece. */
@@ -160,9 +161,14 @@ export function branchMaterials(U: BranchUniforms, bark: Texture | null) {
 /*
  * Una hoja es un cuadro subdividido (position.xy en [0, 1]²) que se lleva a su caja en unidades
  * de la hoja (aBox: x0, x1, y0, y1; x a lo largo del nervio, y a lo ancho), se dobla en V por el
- * nervio (aShape.x, radianes) y se curva a lo largo (aShape.y: el giro total de la punta, hacia
- * el haz si es positivo). La orientación es la de la física: punta aTip, normal del haz aNorm,
- * y el ancho w = flip · (n × t) (aShape.z = flip).
+ * nervio (aShape.x, radianes), se curva a lo ancho en taza o en lomo (uCup) y a lo largo
+ * (aShape.y: el giro total de la punta, hacia el haz si es positivo). La orientación es la de la
+ * física: punta aTip, normal del haz aNorm, y el ancho w = flip · (n × t) (aShape.z = flip).
+ *
+ * El grosor: position.z es la capa, de −1 (el envés) a 1 (el haz); cada capa se corre por la
+ * normal de la lámina la mitad del grosor por su capa. De frente se ve la de afuera; de canto,
+ * las de adentro llenan el borde, que se pinta como canto (no como cara). Con una capa, z = 1 y
+ * uThick = 0: la lámina de siempre.
  */
 const LEAF_PARS = /* glsl */ `
 attribute vec4 aBase;   // x, y, z de la unión; largo en px (ya con lo que creció)
@@ -174,12 +180,21 @@ attribute vec4 aCellF;  // celda del haz: u0, v0, du, dv
 attribute vec4 aCellB;  // celda del envés
 attribute vec3 aTint;
 attribute vec4 aMisc;   // oclusión, luz que llega del sol por la copa, redondez, opacidad
+uniform float uThick;   // grosor en el nervio, en fracción del largo (0 sin capas)
+uniform float uThickMax;
+uniform float uCup;     // taza (+) o lomo (−) a lo ancho
 void leafPose(out vec3 pos, out vec3 nrm) {
   float L = aBase.w;
   float lx = mix(aBox.x, aBox.y, position.x) * L;
   float ly = mix(aBox.z, aBox.w, position.y) * L;
-  float a = max(aShape.x, 0.0), s = ly < 0.0 ? -1.0 : 1.0;
-  float across = ly * cos(a), up = abs(ly) * sin(a);
+  float a = max(aShape.x, 0.0), s = ly < 0.0 ? -1.0 : 1.0, d = abs(ly);
+  // la sección a lo ancho: la V del doblez que sigue en arco (el ángulo crece con la distancia
+  // al nervio); cada hoja con algo más o algo menos
+  float vary = 0.6 + 0.8 * fract(sin(float(gl_InstanceID) * 12.9898) * 43758.5453);
+  float be = aShape.x < 0.0 ? 0.0 : 2.0 * uCup * vary / max(L, 1e-3);
+  float aw = a + be * d;
+  float across = ly * cos(a), up = d * sin(a);
+  if (abs(be) > 1e-6) { across = s * (sin(aw) - sin(a)) / be; up = (cos(a) - cos(aw)) / be; }
   float k = aShape.y / max(L * aBox.y, 1e-3);
   float th = k * lx;
   float al = lx, upc = up;
@@ -193,7 +208,12 @@ void leafPose(out vec3 pos, out vec3 nrm) {
   vec3 w = aShape.z * cross(n, t);
   pos = aBase.xyz + al * t + across * w + upc * n;
   // la normal del haz; la del frente geométrico es flip · esa (three la voltea si se ve la otra cara)
-  nrm = aShape.z * ((-cos(a) * sin(th)) * t + (-s * sin(a)) * w + (cos(a) * cos(th)) * n);
+  nrm = aShape.z * ((-cos(aw) * sin(th)) * t + (-s * sin(aw)) * w + (cos(aw) * cos(th)) * n);
+  // el grosor: más en el nervio que en el borde, y la punta más fina
+  float dm = max(max(-aBox.z, aBox.w) * L, 1e-3);
+  float tipF = clamp(lx / max(aBox.y * L, 1e-3), 0.0, 1.0);
+  float h = min(uThick * L, uThickMax) * (1.0 - 0.5 * (d / dm) * (d / dm)) * (1.0 - 0.45 * tipF * tipF);
+  pos += (aShape.z * nrm) * (0.5 * h * position.z);
 }
 `;
 
@@ -204,6 +224,7 @@ varying float vFlip;
 varying vec4 vMisc;
 varying vec3 vSphere;
 varying float vTrans;
+varying float vLayer;
 `;
 
 export interface LeafUniforms {
@@ -217,13 +238,21 @@ export interface LeafUniforms {
   uGloss: IUniform<number>;
   uSheen: IUniform<number>;
   uWax: IUniform<number>;
+  /** El cuerpo de la lámina (`thickness`, `cup` de `LeafLook3D`); el grosor, solo si hay capas. */
+  uThick: IUniform<number>;
+  uThickMax: IUniform<number>;
+  uCup: IUniform<number>;
 }
 
 /** Lleva el aspecto de una planta (su genoma, `LeafLook3D`) a los uniformes de su material. */
-export function applyLeafLook(U: LeafUniforms, look: { gloss?: number; sheen?: number; wax?: number }) {
+export function applyLeafLook(U: LeafUniforms, look: Partial<LeafLook3D>, layers = 1) {
   U.uGloss.value = look.gloss ?? 0;
   U.uSheen.value = look.sheen ?? 0;
   U.uWax.value = look.wax ?? 0;
+  // sin capas no hay entre qué repartir el grosor: la lámina se queda en su lugar
+  U.uThick.value = layers > 1 ? Math.max(0, look.thickness ?? 0) : 0;
+  U.uThickMax.value = LEAF_THICK_MAX;
+  U.uCup.value = look.cup ?? 0;
 }
 
 export function leafUniforms(): LeafUniforms {
@@ -231,6 +260,7 @@ export function leafUniforms(): LeafUniforms {
     uAlpha: { value: 1 }, uCrownC: { value: [0, 0, 0] }, uCrownR: { value: [1, 1, 1] },
     uTransmit: { value: new Color(0xf9e2af) }, uTranslucency: { value: 0.55 },
     uGloss: { value: 0 }, uSheen: { value: 0 }, uWax: { value: 0 },
+    uThick: { value: 0 }, uThickMax: { value: LEAF_THICK_MAX }, uCup: { value: 0 },
   };
 }
 
@@ -245,16 +275,20 @@ function patchLeaf(shader: WebGLProgramParametersWithUniforms, U: LeafUniforms, 
   shader.vertexShader = shader.vertexShader
     .replace("#include <beginnormal_vertex>", `vec3 objectNormal; leafPose(gPos, objectNormal);
       vUvB = aCellB.xy + position.xy * aCellB.zw;
-      vTint = aTint; vFlip = aShape.z; vMisc = aMisc; vTrans = aShape.w;
+      vTint = aTint; vFlip = aShape.z; vMisc = aMisc; vTrans = aShape.w; vLayer = position.z;
       // la normal de la copa en este punto: el gradiente del elipsoide (página → vista)
       vSphere = normalize(normalMatrix * normalize((gPos - uCrownC) / (uCrownR * uCrownR)));`);
   shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", `#include <common>\n${DITHER_GLSL}\n${LEAF_VARYINGS}\nuniform vec3 uTransmit;\nuniform float uTranslucency;\nuniform vec3 uSun;\nuniform float uGloss;\nuniform float uSheen;\nuniform float uWax;\nvec3 gLeafN;\nfloat gHaz;`)
+    .replace("#include <common>", `#include <common>\n${DITHER_GLSL}\n${LEAF_VARYINGS}\nuniform vec3 uTransmit;\nuniform float uTranslucency;\nuniform vec3 uSun;\nuniform float uGloss;\nuniform float uSheen;\nuniform float uWax;\nvec3 gLeafN;\nfloat gHaz;\nfloat gRim;`)
     .replace("#include <map_fragment>", `
       if (dither(gl_FragCoord.xy) > uAlpha * vMisc.w) discard;
       // de haz o de envés: la cara que se ve, con el espejo de la hoja
       bool haz = gl_FrontFacing == (vFlip > 0.0);
+      // el canto: las capas de adentro, y la de afuera vista desde el otro lado (asoma bajo la
+      // cara de canto); con una sola capa (z = 1) no hay canto
+      gRim = (haz ? vLayer < 0.98 : vLayer > -0.98) ? 1.0 : 0.0;
       vec2 uvL = haz ? vMapUv : vUvB;
+      if (gRim > 0.5) uvL = vMapUv;
       vec4 leafTexel = texture2D(map, uvL);
       // los mipmaps adelgazan la silueta hasta borrarla: el color sale filtrado, pero el borde
       // del nivel 0 (con alfa a cobertura, el MSAA lo suaviza)
@@ -262,9 +296,15 @@ function patchLeaf(shader: WebGLProgramParametersWithUniforms, U: LeafUniforms, 
       // medio píxel por lado, y en una de 5 px eso es la mitad de su área
       float a0 = textureLod(map, uvL, 0.0).a;
       leafTexel.a = clamp((a0 - 0.5) / max(fwidth(a0), 1e-4) + 0.5, 0.0, 1.0);
+      if (gRim > 0.5) {
+        // el canto de una hoja con cuerpo: entre el haz y el envés, más claro (el tejido de
+        // adentro, sin la cutícula que oscurece la cara) y algo amarillo
+        vec3 under = texture2D(map, vUvB).rgb;
+        leafTexel.rgb = mix(leafTexel.rgb, under, 0.5) * vec3(1.18, 1.2, 0.98) + vec3(0.02, 0.025, 0.0);
+      }
       diffuseColor *= leafTexel;
       diffuseColor.rgb *= vTint;
-      gHaz = haz ? 1.0 : 0.0;
+      gHaz = haz && gRim < 0.5 ? 1.0 : 0.0;
       // la cera: el envés (y algo el haz de las glaucas) se aclara hacia un gris azulado
       float wax = uWax * (haz ? 0.35 : 1.0);
       float lumC = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
@@ -275,7 +315,14 @@ function patchLeaf(shader: WebGLProgramParametersWithUniforms, U: LeafUniforms, 
       // la normal de la hoja (ya hacia quien mira) se mezcla con la de la copa: el follaje se
       // lee como masa (EZ-Tree, SpeedTree); con tope, y nunca de espaldas (Horizon Zero Dawn)
       gLeafN = normal;
-      float rnd = vMisc.z;
+      if (gRim > 0.5) {
+        // el canto mira hacia afuera de la lámina: lo que de la vista queda en su plano
+        vec3 vv = normalize(-vViewPosition);
+        vec3 nr = vv - normal * dot(vv, normal);
+        normal = dot(nr, nr) > 1e-4 ? normalize(normalize(nr) + 0.4 * vv) : vv;
+        gLeafN = normal;
+      }
+      float rnd = vMisc.z * (1.0 - gRim);
       vec3 nb = normalize(mix(normal, normalize(vSphere), rnd) + vec3(0.0, 0.15 * rnd, 0.0));
       if (dot(nb, normal) < 0.34) nb = normalize(normal + nb);
       nb.z = max(nb.z, 0.0);
@@ -290,12 +337,12 @@ function patchLeaf(shader: WebGLProgramParametersWithUniforms, U: LeafUniforms, 
         // luz envolvente: una hoja de canto no queda dura (Valve 2006, a medias)
         reflectedLight.directDiffuse += light * saturate((nl + 0.35) / 1.35) * BRDF_Lambert(material.diffuseColor);
         vec3 through = material.diffuseColor * mix(vec3(1.0), uTransmit, 0.3);
-        reflectedLight.directDiffuse += light * saturate(-tl) * vTrans * uTranslucency * BRDF_Lambert(through);
+        reflectedLight.directDiffuse += light * saturate(-tl) * vTrans * uTranslucency * (1.0 - gRim) * BRDF_Lambert(through);
         // el brillo: un reflejo del sol con la normal propia de la hoja, no la de la copa (el
         // gomero y la Monstera brillan hoja por hoja); en el envés, poco
         vec3 hv = normalize(uSun + geometryViewDir);
         float nh = saturate(dot(gLeafN, hv));
-        float spec = uGloss * mix(0.25, 1.0, gHaz) * pow(nh, mix(24.0, 90.0, uGloss)) * (0.6 + 1.4 * uGloss);
+        float spec = (1.0 - gRim) * uGloss * mix(0.25, 1.0, gHaz) * pow(nh, mix(24.0, 90.0, uGloss)) * (0.6 + 1.4 * uGloss);
         // va a lo difuso: el material de Lambert no suma directSpecular a la salida. Blanco, no
         // del color de la hoja: es la luz que la cutícula refleja
         reflectedLight.directDiffuse += light * spec * 0.08 * step(0.0, nl);

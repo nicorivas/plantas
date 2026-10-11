@@ -14,7 +14,7 @@ import { type LeafName, type LeafSpec, resolveLeaf } from "../leaves/spec";
 import { type BendParams, DEFAULT_BEND } from "../physics/bend";
 import { DEFAULT_LEAF, type LeafParams } from "../physics/leaves";
 import { SkeletonBuilder } from "../skeleton";
-import { bladePose, clearPose, elastica, fitAzimuth, planeDir, stemPlane, varied } from "./elastica";
+import { type PlacedBlade, type StemPlane, bladeCrossings, bladePose, clearPose, elastica, faceViewer, fitAzimuth, limitTip, planeDir, stemPlane, varied } from "./elastica";
 import { DIVERGENCE } from "./phyllotaxis";
 import { type ColorOverride, type GrowContext, type Grown, type Palette, type Pin, type Species, edgePoint } from "./types";
 
@@ -64,8 +64,15 @@ export interface RosetteOptions {
   shoots?: number;
   /** Ancho, en px, en que se reparten los brotes. Por omisión, el 70 % de la tierra del macetero. */
   clump?: number;
-  /** Grosor del pecíolo en la base, en px. */
+  /** Grosor mínimo del pecíolo, en px. */
   petioleWidth?: number;
+  /**
+   * Grosor del pecíolo en fracción del largo de su lámina: en una Monstera, ~1/25 (un pecíolo de
+   * 1,5 cm para una hoja de 40). Por omisión, 1/32. El de la hoja más grande también da el pie.
+   */
+  petiole?: number;
+  /** Cuánto se ensancha la vaina en la base del pecíolo, en veces su grosor. Por omisión, 0,7. */
+  sheath?: number;
   /** La hoja más nueva, todavía enrollada. */
   unfurl?: boolean;
   /**
@@ -76,6 +83,11 @@ export interface RosetteOptions {
   phyllotaxis?: "spiral" | "distichous" | "decussate";
   /** Cuánto gira cada lámina sobre su nervio hacia la luz y quien mira, de 0 a 1. Por omisión, 0,65. */
   face?: number;
+  /**
+   * Cuánto gira cada lámina sobre su nervio para no quedar de canto a quien mira, de 0 a 1
+   * (`faceViewer`). Por omisión, 0,6.
+   */
+  viewer?: number;
   /** Todo en el plano de la página, como en 2D. */
   flat?: boolean;
   /** A qué profundidad nace sin macetero, en px desde la pared. Por omisión, la mitad de su ancho. */
@@ -136,6 +148,7 @@ export function growRosette(o: RosetteOptions, ctx: GrowContext, b: SkeletonBuil
   const lift = o.lift ?? 0.15;
   const vary = o.vary ?? 0.3;
   const face = o.face ?? 0.65;
+  const viewer = o.viewer ?? 0.6;
   const lspec = resolveLeaf(o.leaf, "elliptic");
   const aspect = lspec.aspect, behind = lspec.peltate ?? 0;
   const r = ctx.rng;
@@ -161,7 +174,8 @@ export function growRosette(o: RosetteOptions, ctx: GrowContext, b: SkeletonBuil
     const e = clump > 0 ? Math.min(1, Math.abs(off) / (clump / 2)) : 1;
     const dz = zr * Math.sqrt(Math.max(0, 1 - e * e)) * range(r, -1, 1);
     const bz = ctx.z + dz;
-    const root = b.node(bx, by, -1, 0, stem ? (o.stemWidth ?? 6) / 2 : 1.2, 0, bz);
+    // sin tallo, el pie de la mata abraza las vainas de los pecíolos más gruesos
+    const root = b.node(bx, by, -1, 0, stem ? (o.stemWidth ?? 6) / 2 : Math.max(1.2, petioleRadius(o, size * 1.05) * (1 + (o.sheath ?? 0.7))), 0, bz);
     pins.push({ node: root, side: ctx.side, t, off: 0 });
     // el tallo, si hay: recto, con un leve vaivén, afinándose
     const trunk = [root];
@@ -192,6 +206,7 @@ export function growRosette(o: RosetteOptions, ctx: GrowContext, b: SkeletonBuil
   const psi0 = fan ? gauss(r, 0.3) : r() * Math.PI * 2;
   const step = o.phyllotaxis === "decussate" ? Math.PI / 2 : DIVERGENCE.golden;
 
+  const placed: PlacedBlade[] = [];
   for (let k = 0; k < n; k++) {
     // k = 0 la más vieja; la última, la más nueva
     const age = n === 1 ? 1 : 1 - k / (n - 1);
@@ -245,7 +260,15 @@ export function growRosette(o: RosetteOptions, ctx: GrowContext, b: SkeletonBuil
     // entra en un sólido (cuelga hacia quien mira sobre el macetero), se levanta (`f`)
     const fc = face * (0.7 + 0.5 * (1 - age)), tw = gauss(r, 0.18);
     const ang = (phiEnd: number, f: number) => Math.max(0.1, Math.min(Math.PI * 0.97, (phiEnd + drop) * (1 - 0.85 * f)));
+    // la pose de la lámina, girada sobre su nervio para no quedar de canto a quien mira (una
+    // mata de hojas de canto se lee como recortes de papel)
+    const blade = (pl: StemPlane, phi: number, dt = 0): [Vec3, Vec3] => {
+      const [t, n] = limitTip(...bladePose(pl, phi, toward, fc, 1.1, tw + dt), 0.45);
+      return [t, faceViewer(t, n, viewer)];
+    };
     const hw = L * aspect * 0.5;
+    // lo que un pecíolo grueso deja libre al pasar junto a un sólido
+    const pc = Math.max(1.5, petioleRadius(o, L) + 0.5);
     // cuánto vale el azimut `ps`: los tramos del pecíolo que caben antes de topar con algo y, si
     // caben todos, que la lámina tenga una pose libre
     const score = (ps: number) => {
@@ -254,12 +277,12 @@ export function growRosette(o: RosetteOptions, ctx: GrowContext, b: SkeletonBuil
       for (; q <= segs; q++) {
         const d = planeDir(p, curve[q - 1]);
         const nx = x + d[0] * (P / segs), ny = y + d[1] * (P / segs), nz = Math.max(4, z + d[2] * (P / segs));
-        if (segmentHitsAny3(x, y, z, nx, ny, nz, ctx.solids, 1.5)) break;
+        if (segmentHitsAny3(x, y, z, nx, ny, nz, ctx.solids, pc)) break;
         x = nx; y = ny; z = nz;
       }
       const made = q - 1;
       if (made < 1) return 0;
-      const free = clearPose(x, y, z, L, hw, ctx.solids, (f) => bladePose(p, ang(curve[made - 1], f), toward, fc, 1.1, tw), behind)[2];
+      const free = clearPose(x, y, z, L, hw, ctx.solids, (f) => blade(p, ang(curve[made - 1], f)), behind)[2];
       return made + (free ? segs : 0);
     };
     // un pecíolo que topa con el borde del macetero, o que deja la lámina sobre el borde (donde
@@ -277,14 +300,18 @@ export function growRosette(o: RosetteOptions, ctx: GrowContext, b: SkeletonBuil
     const pl = stemPlane(ux, uy, psi);
     let node = from, x = b.x(from), y = b.y(from), z = b.z(from);
     const birth0 = 0.1 + 0.7 * (1 - age) * range(r, 0.9, 1.05);
-    const w0 = (o.petioleWidth ?? 1.8) / 2 * (0.7 + 0.3 * age);
+    // el pecíolo con el grosor de su lámina (no un hilo), la vaina ancha abajo y algo más fino
+    // arriba; en un tallo (ficus, gomero) no hay vaina que abrace el pie
+    const w0 = petioleRadius(o, L) * (0.85 + 0.15 * age);
+    const sheath = o.along ? 0.25 : o.sheath ?? 0.7;
     let made = 0;
     for (let q = 1; q <= segs; q++) {
       const t = q / segs;
       const d = planeDir(pl, curve[q - 1]);
       const nx = x + d[0] * (P / segs), ny = y + d[1] * (P / segs), nz = Math.max(4, z + d[2] * (P / segs));
-      if (segmentHitsAny3(x, y, z, nx, ny, nz, ctx.solids, 1.5)) break;
-      node = b.node(nx, ny, node, Math.min(1, birth0 + 0.12 * t), w0 * (1 - 0.4 * t) + 0.3, 1, nz);
+      if (segmentHitsAny3(x, y, z, nx, ny, nz, ctx.solids, pc)) break;
+      const sh = Math.max(0, 1 - t / 0.3);
+      node = b.node(nx, ny, node, Math.min(1, birth0 + 0.12 * t), w0 * (1 - 0.18 * t) * (1 + sheath * sh * sh), 1, nz);
       x = nx; y = ny; z = nz; made++;
     }
     if (!made) continue;
@@ -296,7 +323,19 @@ export function growRosette(o: RosetteOptions, ctx: GrowContext, b: SkeletonBuil
     const arch = unfurling ? 0 : towardDown * (o.arch ?? 0.3) * (0.4 + 0.6 * age) * range(r, 0.8, 1.2);
     const leaf = b.leaf(node, towardDown * drop, L, unfurling ? 0.2 : range(r, 0.9, 1.1), Math.floor(r() * 4), Math.min(1, birth0 + 0.15), age, maturity, arch);
     if (flat) continue;
-    let [tip, nrm, free] = clearPose(x, y, z, L, hw, ctx.solids, (f) => bladePose(pl, ang(phiEnd, f), toward, fc, 1.1, tw), behind);
+    // la pose libre de sólidos que no atraviesa las láminas ya puestas: si la pedida cruza alguna,
+    // se prueba girada sobre el nervio o más o menos caída
+    let [tip, nrm, free] = clearPose(x, y, z, L, hw, ctx.solids, (f) => blade(pl, ang(phiEnd, f)), behind);
+    if (free && placed.length) {
+      let most = bladeCrossings({ x, y, z, t: tip, n: nrm, L, hw }, placed);
+      for (let c = 0; c < TRIES.length && most > 0; c++) {
+        const [dt, dd] = TRIES[c];
+        const [t2, n2, ok] = clearPose(x, y, z, L, hw, ctx.solids, (f) => blade(pl, ang(phiEnd + dd, f), dt), behind);
+        if (!ok) continue;
+        const m = bladeCrossings({ x, y, z, t: t2, n: n2, L, hw }, placed);
+        if (m < most) { most = m; tip = t2; nrm = n2; }
+      }
+    }
     // una hoja acorralada contra el borde: de frente en la página, como en 2D, donde la física
     // sí la saca girando
     if (!free) {
@@ -304,9 +343,18 @@ export function growRosette(o: RosetteOptions, ctx: GrowContext, b: SkeletonBuil
       [tip, nrm] = clearPose(x, y, z, L, hw, ctx.solids, (f) => [planeDir(flatPl, ang(phiEnd, f)), [0, 0, 1]], behind);
     }
     b.leafPose(leaf, tip, nrm);
+    placed.push({ x, y, z, t: tip, n: nrm, L, hw });
   }
   return shoots;
 }
+
+/** El radio de un pecíolo para una lámina de largo `L`, en px. */
+export function petioleRadius(o: Pick<RosetteOptions, "petiole" | "petioleWidth">, L: number): number {
+  return Math.max((o.petioleWidth ?? 1.2) / 2, (L * (o.petiole ?? 1 / 32)) / 2);
+}
+
+/** Las otras poses que prueba una lámina que cruza a otra: giro sobre el nervio y caída, en radianes. */
+const TRIES: readonly [number, number][] = [[0.35, 0], [-0.35, 0], [0, 0.25], [0, -0.25], [0.6, 0.2], [-0.6, 0.2], [0.6, -0.2], [-0.6, -0.2], [0, 0.5]];
 
 type Preset = Partial<Omit<RosetteOptions, "leaf">> & { leaf?: LeafSpec | LeafName };
 
@@ -316,15 +364,15 @@ type Preset = Partial<Omit<RosetteOptions, "leaf">> & { leaf?: LeafSpec | LeafNa
  * quedaban como rayos rectos en V (se vio en la landing).
  */
 export const monstera = (o: Preset = {}) =>
-  rosette({ leaf: "monstera", count: 12, shoots: 5, height: 200, size: 118, spread: 0.65, droop: 0.3, hang: 0.8, maturity: 0.9, petioleWidth: 2.4, unfurl: true, lift: 0.25, ...o });
+  rosette({ leaf: "monstera", petiole: 1 / 25, count: 12, shoots: 5, height: 200, size: 118, spread: 0.65, droop: 0.3, hang: 0.8, maturity: 0.9, petioleWidth: 2.4, unfurl: true, lift: 0.25, ...o });
 
 /** Alocasia: pecíolos que salen abiertos y se enderezan (un codo abajo), láminas en flecha que cuelgan con la punta hacia abajo. */
 export const alocasia = (o: Preset = {}) =>
-  rosette({ leaf: "alocasia", count: 6, shoots: 3, height: 190, size: 95, spread: 0.45, droop: 0.15, hang: 2.1, arch: 0.2, petioleWidth: 3, settle: 0.4, lift: 0.3, ...o });
+  rosette({ leaf: "alocasia", petiole: 1 / 22, count: 6, shoots: 3, height: 190, size: 95, spread: 0.45, droop: 0.15, hang: 2.1, arch: 0.2, petioleWidth: 3, settle: 0.4, lift: 0.3, ...o });
 
 /** Calathea: hojas dibujadas, de envés morado, que se abren desde el centro. */
 export const calathea = (o: Preset = {}) =>
-  rosette({ leaf: "calathea", phyllotaxis: "distichous", count: 16, height: 125, size: 70, youngSize: 0.7, spread: 0.6, droop: 0.12, hang: 0.75, arch: 0.35, petioleWidth: 1.4, ...o });
+  rosette({ leaf: "calathea", petiole: 1 / 40, phyllotaxis: "distichous", count: 16, height: 125, size: 70, youngSize: 0.7, spread: 0.6, droop: 0.12, hang: 0.75, arch: 0.35, petioleWidth: 1.4, ...o });
 
 /**
  * Banano: un pseudotallo y hojas enormes que se arquean y se rasgan. En 3D las láminas se giran
@@ -332,15 +380,15 @@ export const calathea = (o: Preset = {}) =>
  * colgaban junto al tallo como banderas, y las que quedaban horizontales se veían de canto.
  */
 export const banana = (o: Preset = {}) =>
-  rosette({ leaf: "banana", count: 7, stem: 230, stemWidth: 14, greenStem: true, height: 60, size: 180, spread: 0.85, droop: 0.9, hang: 0.1, arch: 0.7, face: 1, petioleWidth: 3, ...o });
+  rosette({ leaf: "banana", petiole: 1 / 36, count: 7, stem: 230, stemWidth: 14, greenStem: true, height: 60, size: 180, spread: 0.85, droop: 0.9, hang: 0.1, arch: 0.7, face: 1, petioleWidth: 3, ...o });
 
 /** Pilea: monedas sobre pecíolos finos que salen en todas direcciones. */
 export const pilea = (o: Preset = {}) =>
-  rosette({ leaf: "pilea", count: 14, height: 80, size: 32, spread: 1.3, droop: 0.25, hang: 1.2, petioleWidth: 0.8, stem: 18, stemWidth: 3, ...o });
+  rosette({ leaf: "pilea", petiole: 1 / 30, count: 14, height: 80, size: 32, spread: 1.3, droop: 0.25, hang: 1.2, petioleWidth: 0.8, stem: 18, stemWidth: 3, ...o });
 
 /** Ficus lira: un tallo con hojas grandes y onduladas a lo largo. */
 export const fiddleLeaf = (o: Preset = {}) =>
-  rosette({ leaf: "fiddle", count: 10, along: true, stem: 170, stemWidth: 4, height: 12, size: 62, spread: 1.25, droop: 0.2, hang: 0.55, petioleWidth: 1.6, ...o });
+  rosette({ leaf: "fiddle", petiole: 1 / 30, count: 10, along: true, stem: 170, stemWidth: 4, height: 12, size: 62, spread: 1.25, droop: 0.2, hang: 0.55, petioleWidth: 1.6, ...o });
 
 // — t2: plantas de hoja de color —
 // Las proporciones vistas de perfil salen de `referencias/hojas-y-nervaduras.md` (NCSU, RHS,
@@ -349,40 +397,40 @@ export const fiddleLeaf = (o: Preset = {}) =>
 
 /** Fitonia: mata baja y tupida de hojas chicas, de venas blancas (o rojas, con `leaf: "fittoniaRed"`). */
 export const fittonia = (o: Preset = {}) =>
-  rosette({ leaf: "fittonia", count: 22, shoots: 7, height: 42, size: 34, youngSize: 0.6, spread: 1.15, droop: 0.45, hang: 0.9, arch: 0.15, petioleWidth: 0.9, ...o });
+  rosette({ leaf: "fittonia", petiole: 1 / 30, count: 22, shoots: 7, height: 42, size: 34, youngSize: 0.6, spread: 1.15, droop: 0.45, hang: 0.9, arch: 0.15, petioleWidth: 0.9, ...o });
 
 /** Maranta: hojas que se abren casi horizontales, con la llama clara y las venas rojas. */
 export const maranta = (o: Preset = {}) =>
-  rosette({ leaf: "maranta", phyllotaxis: "distichous", count: 11, shoots: 5, height: 70, size: 58, youngSize: 0.65, spread: 1.0, droop: 0.5, hang: 1.05, arch: 0.15, petioleWidth: 1.1, ...o });
+  rosette({ leaf: "maranta", petiole: 1 / 40, phyllotaxis: "distichous", count: 11, shoots: 5, height: 70, size: 58, youngSize: 0.65, spread: 1.0, droop: 0.5, hang: 1.05, arch: 0.15, petioleWidth: 1.1, ...o });
 
 /** Anthurium clarinervium: pocas hojas de terciopelo que cuelgan casi verticales de pecíolos erguidos. */
 export const anthurium = (o: Preset = {}) =>
-  rosette({ leaf: "anthurium", count: 5, shoots: 2, height: 135, size: 80, youngSize: 0.5, spread: 0.5, droop: 0.15, hang: 2.0, arch: 0.08, petioleWidth: 2, settle: 0.5, ...o });
+  rosette({ leaf: "anthurium", petiole: 1 / 28, count: 5, shoots: 2, height: 135, size: 80, youngSize: 0.5, spread: 0.5, droop: 0.15, hang: 2.0, arch: 0.08, petioleWidth: 2, settle: 0.5, ...o });
 
 /** Caladio: flechas rosadas de borde verde sobre pecíolos largos. */
 export const caladium = (o: Preset = {}) =>
-  rosette({ leaf: "caladium", count: 8, shoots: 4, height: 135, size: 66, youngSize: 0.6, spread: 0.6, droop: 0.2, hang: 1.7, arch: 0.15, petioleWidth: 1.6, settle: 0.5, ...o });
+  rosette({ leaf: "caladium", petiole: 1 / 34, count: 8, shoots: 4, height: 135, size: 66, youngSize: 0.6, spread: 0.6, droop: 0.2, hang: 1.7, arch: 0.15, petioleWidth: 1.6, settle: 0.5, ...o });
 
 /** Begonia rex: hojas grandes y oblicuas, bajas, que se abren hacia los lados. */
 export const begonia = (o: Preset = {}) =>
-  rosette({ leaf: "begoniaRex", count: 7, shoots: 3, height: 70, size: 78, youngSize: 0.5, spread: 0.9, droop: 0.35, hang: 1.2, arch: 0.1, petioleWidth: 2, ...o });
+  rosette({ leaf: "begoniaRex", petiole: 1 / 22, count: 7, shoots: 3, height: 70, size: 78, youngSize: 0.5, spread: 0.9, droop: 0.35, hang: 1.2, arch: 0.1, petioleWidth: 2, ...o });
 
 /** Philodendron 'Birkin': un tallo corto con las hojas rayadas apiñadas a lo largo. */
 export const birkin = (o: Preset = {}) =>
-  rosette({ leaf: "birkin", count: 9, along: true, stem: 60, stemWidth: 4, greenStem: true, height: 26, size: 60, spread: 0.9, droop: 0.2, hang: 0.6, petioleWidth: 1.6, ...o });
+  rosette({ leaf: "birkin", petiole: 1 / 26, count: 9, along: true, stem: 60, stemWidth: 4, greenStem: true, height: 26, size: 60, spread: 0.9, droop: 0.2, hang: 0.6, petioleWidth: 1.6, ...o });
 
 /** Peperomia sandía: hojas peltadas plateadas sobre pecíolos que se abren en cúpula. */
 export const peperomia = (o: Preset = {}) =>
-  rosette({ leaf: "peperomia", count: 11, shoots: 5, height: 80, size: 44, youngSize: 0.6, spread: 0.85, droop: 0.3, hang: 1.0, arch: 0.05, petioleWidth: 1.3, ...o });
+  rosette({ leaf: "peperomia", petiole: 1 / 30, count: 11, shoots: 5, height: 80, size: 44, youngSize: 0.6, spread: 0.85, droop: 0.3, hang: 1.0, arch: 0.05, petioleWidth: 1.3, ...o });
 
 /** Coleus: un tallo con hojas opuestas a lo largo, chartreuse y magenta. */
 export const coleus = (o: Preset = {}) =>
-  rosette({ leaf: "coleus", phyllotaxis: "decussate", count: 12, along: true, stem: 110, stemWidth: 3.5, greenStem: true, height: 14, size: 46, spread: 1.3, droop: 0.25, hang: 0.5, petioleWidth: 1.2, ...o });
+  rosette({ leaf: "coleus", petiole: 1 / 28, phyllotaxis: "decussate", count: 12, along: true, stem: 110, stemWidth: 3.5, greenStem: true, height: 14, size: 46, spread: 1.3, droop: 0.25, hang: 0.5, petioleWidth: 1.2, ...o });
 
 /** Syngonium: flechas verdes con crema en las venas, en una mata. */
 export const syngonium = (o: Preset = {}) =>
-  rosette({ leaf: "syngonium", count: 10, shoots: 5, height: 105, size: 56, youngSize: 0.55, spread: 0.75, droop: 0.25, hang: 1.1, arch: 0.15, petioleWidth: 1.3, ...o });
+  rosette({ leaf: "syngonium", petiole: 1 / 32, count: 10, shoots: 5, height: 105, size: 56, youngSize: 0.55, spread: 0.75, droop: 0.25, hang: 1.1, arch: 0.15, petioleWidth: 1.3, ...o });
 
 /** Tradescantia zebrina: tallos que se arquean sobre el borde del macetero, con hojas rayadas de plata. */
 export const tradescantia = (o: Preset = {}) =>
-  rosette({ leaf: "tradescantia", count: 16, shoots: 6, height: 62, size: 30, youngSize: 0.7, spread: 1.2, droop: 0.9, hang: 0.5, arch: 0.1, petioleWidth: 1.1, greenStem: true, ...o });
+  rosette({ leaf: "tradescantia", petiole: 1 / 14, count: 16, shoots: 6, height: 62, size: 30, youngSize: 0.7, spread: 1.2, droop: 0.9, hang: 0.5, arch: 0.1, petioleWidth: 1.1, greenStem: true, ...o });

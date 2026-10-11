@@ -197,6 +197,80 @@ export function bladePose(p: StemPlane, phi: number, toward: Vec3, face: number,
   return [norm(t), norm(n)];
 }
 
+/** Una lámina ya puesta, para que las siguientes no la atraviesen: unión, punta, haz, largo y medio ancho. */
+export interface PlacedBlade { x: number; y: number; z: number; t: Vec3; n: Vec3; L: number; hw: number }
+
+const BLADE_SAMPLES: [number, number][] = [];
+for (const a of [0.12, 0.3, 0.5, 0.7, 0.85, 0.97]) for (const b of [0, 0.5, -0.5, 0.9, -0.9]) BLADE_SAMPLES.push([a, b]);
+
+/** Si la lámina `q` atraviesa a `p`: tiene puntos dentro de la silueta de `p` a uno y otro lado de su plano. */
+function pierces(q: PlacedBlade, p: PlacedBlade): boolean {
+  const w = cross(p.n, p.t), wq = cross(q.n, q.t);
+  let above = false, below = false;
+  for (const [a, b] of BLADE_SAMPLES) {
+    // la silueta como una elipse a lo largo del nervio
+    const half = q.hw * Math.sqrt(Math.max(0, 1 - (2 * a - 1) ** 2));
+    const px = q.x + q.t[0] * a * q.L + wq[0] * b * half - p.x;
+    const py = q.y + q.t[1] * a * q.L + wq[1] * b * half - p.y;
+    const pz = q.z + q.t[2] * a * q.L + wq[2] * b * half - p.z;
+    const u = (px * p.t[0] + py * p.t[1] + pz * p.t[2]) / p.L;
+    if (u <= 0.02 || u >= 1) continue;
+    const v = px * w[0] + py * w[1] + pz * w[2];
+    if (Math.abs(v) > p.hw * Math.sqrt(1 - (2 * u - 1) ** 2)) continue;
+    const d = px * p.n[0] + py * p.n[1] + pz * p.n[2];
+    if (d > 1) above = true; else if (d < -1) below = true;
+    if (above && below) return true;
+  }
+  return false;
+}
+
+/**
+ * Cuántas de las láminas ya puestas atraviesa `q` o la atraviesan. Dos hojas que se cruzan
+ * dejan ver una tira de la de atrás sobre la de adelante: con la punta seca de una Monstera, una
+ * cinta café en zigzag.
+ */
+export function bladeCrossings(q: PlacedBlade, placed: readonly PlacedBlade[]): number {
+  let c = 0;
+  for (const p of placed) {
+    const dx = q.x - p.x, dy = q.y - p.y, dz = q.z - p.z;
+    if (dx * dx + dy * dy + dz * dz > (q.L + p.L) ** 2) continue;
+    if (pierces(q, p) || pierces(p, q)) c++;
+  }
+  return c;
+}
+
+/**
+ * Una lámina que apunta casi hacia quien mira (o hacia la pared) se ve desde la punta: en una
+ * cámara sin perspectiva queda un zigzag de lóbulos sin forma. Se la inclina hacia el plano de la
+ * página hasta que la punta tenga a lo más `m` de z, girando punta y haz juntos.
+ */
+export function limitTip(t: Vec3, n: Vec3, m = 0.6): [Vec3, Vec3] {
+  const tz = t[2];
+  if (Math.abs(tz) <= m) return [t, n];
+  const a = cross(t, [0, 0, 1]);
+  if (len(a) < 1e-6) return [t, n];
+  const ax = norm(a);
+  // un giro positivo sobre t × z lleva la punta hacia +z
+  const th = tz > 0 ? -(Math.acos(m) - Math.acos(tz)) : Math.acos(tz) - Math.acos(-m);
+  return [norm(rotateAxis(t, ax, th)), norm(rotateAxis(n, ax, th))];
+}
+
+/**
+ * Gira la lámina sobre su nervio (la torsión del pecíolo) para que no quede de canto a quien
+ * mira: la normal `n` se lleva hacia +z (o hacia −z, si lo que se ve es el envés, que sigue a la
+ * vista), en `k` del giro que la dejaría de frente y con tope `cap`, en radianes. Lo hace más
+ * cuanto más de canto está: una hoja ya de frente casi no se toca. La punta no cambia.
+ */
+export function faceViewer(t: Vec3, n: Vec3, k = 0.6, cap = 0.8): Vec3 {
+  const c = cross(t, n);
+  // los dos giros que dejan la normal lo más de frente posible: hacia el haz o hacia el envés
+  const up = Math.atan2(c[2], n[2]), down = Math.atan2(-c[2], -n[2]);
+  const th = Math.abs(up) <= Math.abs(down) ? up : down;
+  const edge = 1 - Math.min(1, Math.abs(n[2]) / 0.7);
+  const turn = Math.sign(th) * Math.min(cap, Math.abs(th) * k * (0.35 + 0.65 * edge));
+  return norm(rotateAxis(n, t, turn));
+}
+
 /**
  * El plano de azimut `psi` alrededor de un eje `U` cualquiera (unitario): una fronda que sale
  * de la punta de un tallo inclinado, una vara que sale de otra. `psi` se mide como en
