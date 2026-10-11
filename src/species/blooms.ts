@@ -68,6 +68,12 @@ export interface FloweringOptions {
    * una mata unas se van mientras otras abren. 0,02 es una flor de amapola cada ~40 s.
    */
   bloomSpeed?: number;
+  /**
+   * Otras cabezas en la misma mata: cada vara lleva, con probabilidad `share`, este genoma en vez
+   * del de la especie, con su vara `height` veces más alta y abriendo `open` más tarde (el diente de
+   * león: entre las flores, los relojes, en escapos que se alargan al madurar).
+   */
+  alternates?: { flower: FlowerSpec; share: number; height?: number; open?: number }[];
   colors?: ColorOverride;
   bend?: Partial<BendParams>;
   leafMotion?: Partial<LeafParams>;
@@ -84,9 +90,14 @@ export function flowering(o: FloweringOptions = {}): Species {
   const H = o.height ?? 90, size = o.size ?? 10;
   const lspec = resolveLeaf(o.leaf, "lanceolate");
   const flowerLen = (I.length ?? 0) + (I.pedicel?.[0] ?? 0);
+  const alts = o.alternates ?? [];
+  const altSpecs = alts.map((a) => (o.bloomSpeed && !a.flower.period
+    ? { ...a.flower, period: 1.6 * ((a.flower.open ?? FLOWER_DEFAULTS.open) + (a.flower.last ?? FLOWER_DEFAULTS.last) + (a.flower.wilt ?? FLOWER_DEFAULTS.wilt)) }
+    : a.flower));
+  const tallest = Math.max(1, ...alts.map((a) => a.height ?? 1));
   return {
     kind: "flowering",
-    reach: H * 1.25 + flowerLen + size * 2 + 30,
+    reach: H * tallest * 1.25 + flowerLen + size * 2 + 30,
     depth: o.depth ?? Math.round(Math.max(18, Math.min(60, H * 0.22))),
     bend: { ...DEFAULT_BEND, bend: 0.4, sway: 4.5, swayTrunk: 3, damping: 0.28, stiffness: 1.1, ...o.bend },
     leaf: { ...DEFAULT_LEAF, flutter: 0.3, ...o.leafMotion },
@@ -97,7 +108,7 @@ export function flowering(o: FloweringOptions = {}): Species {
       flowers: o.colors?.flowers ?? p.flowers,
       pollen: o.colors?.pollen ?? p.pollen,
       leaf: lspec,
-      blooms: [spec],
+      blooms: [spec, ...altSpecs],
     }),
     grow(ctx: GrowContext): Grown {
       const r = ctx.rng;
@@ -143,7 +154,10 @@ export function flowering(o: FloweringOptions = {}): Species {
         const psi = (sgn > 0 ? 0 : Math.PI) + sgn * gauss(r, 0.6);
         let side: Vec3 = norm([lat[0] * Math.cos(psi), lat[1] * Math.cos(psi), Math.sin(psi)]);
         if (side[2] < 0 && bz - zMin < 20) side = norm([side[0], side[1], side[2] * 0.3]);
-        const h = H * range(r, 0.82, 1.08) * (ns > 1 ? 1 - 0.12 * Math.abs(off) / Math.max(1, clump) : 1);
+        // la cabeza de esta vara: la de la especie u otra de `alternates`
+        let pick = -1;
+        if (alts.length) for (let u = r(), acc = 0, i = 0; i < alts.length; i++) { acc += alts[i].share; if (u < acc) { pick = i; break; } }
+        const h = (pick >= 0 ? alts[pick].height ?? 1 : 1) * H * range(r, 0.82, 1.08) * (ns > 1 ? 1 - 0.12 * Math.abs(off) / Math.max(1, clump) : 1);
         const segs = Math.max(4, Math.min(12, Math.round(h / 9)));
         const phi = elastica(segs, varied({ lean: Math.abs(o.lean ?? 0.15) + 0.04 * Math.abs(off) / Math.max(1, clump), settle: 0.6, sag: o.sag ?? 0.5, load: head, taper: 0.5, lift: o.lift ?? 0.6, liftFrom: 0.5 }, r));
         const w0 = o.thickness ?? 1.4;
@@ -166,6 +180,7 @@ export function flowering(o: FloweringOptions = {}): Species {
           // las varas abren de a una, pero en una mata de muchas (la lavanda) todas alcanzan a abrir
           open: open0 + Math.min(0.08, 0.36 / ns) * k + gauss(r, 0.02), birth: birth0 + Math.min(0.05, 0.22 / ns) * k, seed: ctx.rng() * 1e9,
         };
+        if (pick >= 0) { target.genome = pick + 1; target.spec = altSpecs[pick]; target.open += alts[pick].open ?? 0; target.birth = Math.min(target.birth + (alts[pick].open ?? 0) * 0.5, target.open - 0.1); }
         growInflorescence(b, cx, top, dirAt(b, top), I, target, r, w0 * 0.55, 1);
       }
       return { skeleton: b.build({ radius: "given" }), pins };

@@ -14,6 +14,8 @@ export { oak, birch, olive, stonePine, cypress, araucaria, quillay, peumo, plane
 export { BARKS, type BarkSpec, type BarkName, type BarkPattern } from "./render/bark";
 export { conifer, fern, type ConiferOptions, type FernOptions } from "./species/conifer";
 export { grass, flowers, type GrassOptions, type FlowersOptions } from "./species/meadow";
+export { poppy, daisy, dandelion, bellflower, cornflower, clover, alstroemeria, ananuca, calceolaria, chagual, pasithea, copihue, wildMeadow, wildSpecies, scaleWild, MEADOWS, type WildFlower, type WildFlowerOptions, type WildMeadowOptions, type MeadowEntry, type CopihueOptions } from "./species/wild";
+export { POPPIES, DAISIES, DANDELIONS, DANDELION, DANDELION_CLOCK, BELLFLOWERS, CORNFLOWERS, CLOVERS, COPIHUES, ALSTROEMERIAS, ANANUCAS, CALCEOLARIAS, PUYAS, PASITHEA, BUTTERCUP, YARROWS, POPPY_SCARLET, repaint } from "./flowers/wild";
 export { vine, type VineOptions } from "./species/vine";
 export { cactus, saguaro, quisco, oldMan, barrel, mammillaria, copiapoa, opuntia, trigona, schlumbergera, type CactusOptions, type CactusForm, type CactusTone } from "./species/cactus";
 export { rosette, monstera, alocasia, calathea, banana, pilea, fiddleLeaf, type RosetteOptions } from "./species/rosette";
@@ -34,7 +36,8 @@ export type { Style } from "./render/canvas";
 export { registerPlantDrawer, registerPotDrawer } from "./render3d/registry";
 export type { PlantDrawer, PotDrawer, Part3D, PotPart, BuildContext3D, Frame3D } from "./render3d/registry";
 export type { LeafLook3D } from "./render3d/leaves3d";
-export { flowering, poppy, bellflower, daisy, type FloweringOptions } from "./species/blooms";
+// poppy, bellflower y daisy salen de species/wild (f3); foxglove, de species/garden (f2)
+export { flowering, type FloweringOptions } from "./species/blooms";
 export { type FlowerSpec, type Whorl, type Organ, type Fate, type Facing, simpleFlower, sepals, stamens, pistil } from "./flowers/spec";
 export { type PetalSpec, type PetalPattern, type Finish, type Hue } from "./flowers/petal";
 export { type InflorescenceSpec, type InflorescenceKind, growInflorescence, placeBloom, scape } from "./flowers/inflorescence";

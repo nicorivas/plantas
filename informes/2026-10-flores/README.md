@@ -13,5 +13,8 @@ de maneras realistas, que se vean realistas y que haya mucha variedad.
   informe, capturas) y su revisión.
 - `fusion-motor.md`: la fusión de `f1-motor` en `main` y los worktrees de `f2-jardin` y
   `f3-silvestres`.
+- `f3-silvestres/`: las silvestres, las chilenas y los prados mezclados (plan, informe, capturas).
+- `f3-silvestres-revision/`: su revisión (el copihue que entraba en la repisa con viento, su rojo
+  en mocha y la capucha del capachito, arreglados).
 
 Cada agente agrega aquí su carpeta o su nota (fusiones, integración, revisión final).

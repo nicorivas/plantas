@@ -43,6 +43,8 @@ export interface InflorescenceSpec {
   sterileTip?: number;
   /** Ramas de una panícula. */
   branches?: number;
+  /** En una panícula, la punta de cada rama sin flores, en fracción del largo de la rama (el chagual: 0,4–0,5). */
+  branchTip?: number;
   /** Medio ángulo del casquete de una umbela, en radianes (por omisión 1,1: una media bola abierta). */
   cap?: number;
   /** El eje florido se endereza hacia arriba: 0 sigue derecho, 1 termina vertical (la espiga que se levanta). */
@@ -274,6 +276,12 @@ export function growInflorescence(
             const fn = segment(b, cx, nn, fd, Math.max(1.5, lerp2(I.pedicel, u, 3) * 0.5), 0.25, tone, t.birth);
             put(fn, fd, orderOf(I.order, (u + v / nb) / (1 + 1 / nb), r), k * 31 + q);
             bd = norm([bd[0] + (U[0] - bd[0]) * 0.15, bd[1] + (U[1] - bd[1]) * 0.15, bd[2] + (U[2] - bd[2]) * 0.15]);
+          }
+          // la punta de la rama sin flores (el chagual: la percha de los pájaros)
+          for (let q = 0, tipLen = I.branchTip ? (Lb * I.branchTip) / (1 - I.branchTip) : 0; tipLen > 1 && q < 3 && bn >= 0; q++) {
+            const nn = segment(b, cx, bn, bd, tipLen / 3, Math.max(0.2, stemRadius * 0.2), tone, t.birth);
+            if (nn < 0) break;
+            bn = nn;
           }
           continue;
         }

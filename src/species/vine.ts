@@ -20,6 +20,8 @@ import { type BendParams, DEFAULT_BEND } from "../physics/bend";
 import { DEFAULT_LEAF, type LeafParams } from "../physics/leaves";
 import { SkeletonBuilder } from "../skeleton";
 import { type LeafName, type LeafSpec, resolveLeaf } from "../leaves/spec";
+import { placeBloom } from "../flowers/inflorescence";
+import type { FlowerSpec } from "../flowers/spec";
 import { type ColorOverride, type GrowContext, type Grown, type Palette, type Pin, SIDE_NORMAL, type Side, type Species, edgePoint } from "./types";
 
 export interface VineOptions {
@@ -45,6 +47,12 @@ export interface VineOptions {
   tendrils?: number;
   /** Flores entre las hojas, de 0 a 1. */
   blossoms?: number;
+  /**
+   * El genoma de esas flores (flowers/spec.ts): cada una cuelga de un pedicelo corto que sale del
+   * borde (el copihue). Sin genoma, la flor de siempre. `flowerSize`, el largo de su pieza mayor.
+   */
+  flower?: FlowerSpec;
+  flowerSize?: number;
   /**
    * Si la tarjeta flota (`data-depth`), cuántas veces la enredadera pasa por el hueco de atrás
    * y reaparece en el borde de enfrente, por cada 300 px de tallo. Por omisión, 1. 0 no la teje.
@@ -86,6 +94,7 @@ export function vine(o: VineOptions = {}): Species {
       flowers: o.colors?.flowers ?? p.flowers,
       pollen: o.colors?.pollen ?? p.pollen,
       leaf: spec,
+      blooms: o.flower ? [o.flower] : undefined,
     }),
     grow(ctx: GrowContext): Grown {
       const A = ctx.anchor;
@@ -143,6 +152,28 @@ export function vine(o: VineOptions = {}): Species {
         const k = b.leaf(node, angle, L, range(r, 0.85, 1.15), Math.floor(r() * 4), Math.min(LAST_LEAF, birth));
         b.leafPose(k, tip, normal);
         return k;
+      };
+
+      // una flor: la de siempre en el nodo, o la del genoma colgando de un pedicelo que sale del
+      // borde hacia afuera y abajo (en el borde de arriba no: colgaría sobre la tarjeta)
+      const blossom = (node: number, side: Side, x: number, y: number, z: number, birth: number) => {
+        if (!o.flower) { b.flower(node, size * 0.45, 5, Math.floor(r() * 6), Math.min(1, birth + 0.1)); return; }
+        if (side === 0) return;
+        const fs = (o.flowerSize ?? size * 1.5) * range(r, 0.85, 1.15), pl = fs * range(r, 1, 1.4);
+        const nrm = SIDE_NORMAL[side];
+        // hacia quien mira lo bastante para que la campana no toque la pared al colgar
+        const d: Vec3 = [nrm[0] * 0.45, nrm[1] * 0.45 + 0.45, 0.8];
+        const l = Math.hypot(d[0], d[1], d[2]);
+        const nx = x + (d[0] / l) * pl, ny = y + (d[1] / l) * pl, nz = Math.max(zLo, z + (d[2] / l) * pl);
+        if (segmentHitsAny3(x, y, z, nx, ny, nz, others, 1)) return;
+        // el pedicelo en tres tramos: la física solo choca los nodos a tres o más tramos de uno
+        // fijo (el borde de la guía lo es), y con uno solo la flor se mecía con el viento hasta
+        // 32 px dentro de la repisa (revisión de f3)
+        let pn = node;
+        for (let q = 1; q <= 3; q++) pn = b.node(x + ((nx - x) * q) / 3, y + ((ny - y) * q) / 3, pn, Math.min(1, birth + 0.04), 0.4, 0, z + ((nz - z) * q) / 3);
+        const open = Math.min(1.3, birth + 0.18);
+        placeBloom(b, { solids: ctx.solids, zMin: zLo + 1, up: [ctx.ux, ctx.uy, 0] }, pn, [d[0] / l, d[1] / l, d[2] / l],
+          { genome: 0, spec: o.flower, size: fs, open, birth: birth + 0.05, seed: r() * 1e9 }, open);
       };
 
       /**
@@ -208,6 +239,8 @@ export function vine(o: VineOptions = {}): Species {
               side = -side;
               const L = size * range(r, 0.7, 1.3) * (1 - 0.25 * u);
               leaf(node, side * range(r, 0.5, 2.4), L, birth + 0.05, range(r, 0.1, 0.6));
+              // las flores con genoma cuelgan hacia abajo también en la pared
+              if (o.flower && o.blossoms && r() < o.blossoms * 0.6) blossom(node, 2, x, y, z, birth);
             }
             // ramas, sobre todo en las guías principales: la mata se abre hacia los lados
             if (s.level < 3 && j > 1 && j < n - 3 && r() < [0.13, 0.1, 0.06][s.level]) {
@@ -249,7 +282,7 @@ export function vine(o: VineOptions = {}): Species {
             const out = -dir * Math.PI / 2;
             const L = size * range(r, 0.7, 1.3) * (1 - 0.3 * u);
             leaf(node, out + (r() - 0.5) * 1.5, L, birth + 0.04, range(r, 0.12, 0.5));
-            if (o.blossoms && r() < o.blossoms) b.flower(node, size * 0.45, 5, Math.floor(r() * 6), Math.min(1, birth + 0.1));
+            if (o.blossoms && r() < o.blossoms) blossom(node, side, x, y, z, birth);
           }
           if (side === 2 && r() < (o.strands ?? 0.22)) strand(node, x, y, z, birth);
           if ((side === 1 || side === 3) && r() < (o.drape ?? 0)) strand(node, x, y, z, birth);
@@ -292,6 +325,7 @@ export function vine(o: VineOptions = {}): Species {
           const birth = Math.min(1, birth0 + 0.25 * u);
           parent = b.node(nx, ny, parent, birth, 0.75 * (1 - 0.6 * u) + 0.2, 0, nz);
           x = nx; y = ny; z = nz;
+          if (o.flower && o.blossoms && j > 2 && r() < o.blossoms * 0.3) blossom(parent, 2, x, y, z, birth);
           if (r() < 0.8 && !insideAny(x, y, floatingAll, -size * 0.3)) {
             // las hojas de la guía, alternas, con la cara hacia afuera y la punta hacia abajo; hasta
             // la punta (más chicas, pero no migas: con 5 px la guía se leía como un alambre pelado)

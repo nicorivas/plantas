@@ -52,6 +52,11 @@ export interface PetalPattern {
   /** La punta de otro color: la antera de un estambre, la punta de una lígula. Color y desde dónde. */
   tip?: Hue;
   tipFrom?: number;
+  /**
+   * Los puntos también en la cara de afuera: en una bolsa cerrada (el capachito) lo que se ve es el
+   * envés, y sin esto los puntos quedarían adentro.
+   */
+  outside?: boolean;
 }
 
 export interface PetalSpec {

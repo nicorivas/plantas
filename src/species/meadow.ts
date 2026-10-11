@@ -228,7 +228,7 @@ export function flowers(o: FlowersOptions = {}): Species {
 }
 
 /** Recorre el tramo del borde y llama a `fn` con cada punto de nacimiento. */
-function eachAlongEdge(ctx: GrowContext, density: number, fn: (t: number, x: number, y: number) => void) {
+export function eachAlongEdge(ctx: GrowContext, density: number, fn: (t: number, x: number, y: number) => void) {
   const A = ctx.anchor;
   if (!A) { fn(ctx.at, ctx.x, ctx.y); return; }
   const len = ctx.side % 2 === 0 ? A.w : A.h;
@@ -246,7 +246,7 @@ function eachAlongEdge(ctx: GrowContext, density: number, fn: (t: number, x: num
  * cara de atrás del soporte) hasta `lo + k·alto`, sorteada pareja. Con k = 0, un plano (`flat`),
  * en la z de la ubicación.
  */
-function bandOf(ctx: GrowContext, height: number, k: number) {
+export function bandOf(ctx: GrowContext, height: number, k: number) {
   const back = ctx.anchor?.back ?? 0, lo = back + 2;
   if (k <= 0) return { lo: Math.min(lo, ctx.z), hi: ctx.z, flat: true, at: () => ctx.z };
   const hi = Math.max(lo + 4, lo + k * height);
@@ -272,7 +272,7 @@ function tOf(ctx: GrowContext, x: number, y: number, t: number) {
  * la pared lo llevaría detrás de `zMin`, se abre menos hacia ella. El grosor se afina hacia la
  * punta. Se corta si topa con un sólido. Devuelve los nodos que creó.
  */
-function stalk(
+export function stalk(
   b: SkeletonBuilder, ctx: GrowContext, from: number, x: number, y: number, z: number, h: number, phi: Float64Array,
   psi: number, zMin: number, thick: number, tone: number, birth0: number, turn = 0,
 ): number[] {

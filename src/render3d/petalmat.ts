@@ -216,7 +216,9 @@ function patchPetal(shader: WebGLProgramParametersWithUniforms, U: PetalUniforms
       vPhi = (position.y * 2.0 - 1.0) * 3.14159265 / secs * 1.04 + 6.2831853 * floor(aBody.z + 0.5) / secs;
       // el anillo de flores abiertas de un disco: avanza de afuera adentro mientras la flor dura
       float ring = clamp((uClock - aTime.x) / max(1e-3, aTime.y + 0.7 * aTime.z), 0.0, 1.0);
-      vStage = vec3(gE, gW, ring);`);
+      // se seca lo que tiene destino (pétalos, lo que cae); lo que queda (el disco, la cápsula, los
+      // sépalos, las florecitas de arriba de un trébol) no se pone pardo: lo mismo que el 2D
+      vStage = vec3(gE, floor(aTime2.y + 1e-3) > 0.5 ? gW : 0.0, ring);`);
   shader.fragmentShader = shader.fragmentShader
     .replace("#include <common>", `#include <common>
       uniform float uAlpha; uniform vec3 uWilted; uniform vec3 uSun; uniform vec3 uStem;
