@@ -66,6 +66,9 @@ export interface VineOptions {
   leafMotion?: Partial<LeafParams>;
 }
 
+/** El último nacimiento de una hoja: se abre en 0,12 de crecimiento, así que a 1 ya está entera. */
+const LAST_LEAF = 0.88;
+
 export function vine(o: VineOptions = {}): Species {
   const step = 6;
   const spec = resolveLeaf(o.leaf, "ivy");
@@ -135,7 +138,9 @@ export function vine(o: VineOptions = {}): Species {
         // sin cargarla toda hacia el sol: de frente a él una hoja devuelve 1,9 veces su color y la
         // hiedra se veía escarchada; repartidas, unas dan al sol y otras no, y el mosaico se lee
         const normal: Vec3 = [gauss(r, 0.38) - 0.05, gauss(r, 0.38) - 0.12, 1];
-        const k = b.leaf(node, angle, L, range(r, 0.85, 1.15), Math.floor(r() * 4), Math.min(1, birth));
+        // la hoja se abre en los 0,12 de crecimiento que siguen a su nacimiento (los dos dibujos): una
+        // nacida en 1 no llegaba a abrirse nunca, y las guías tardías quedaban como alambres pelados
+        const k = b.leaf(node, angle, L, range(r, 0.85, 1.15), Math.floor(r() * 4), Math.min(LAST_LEAF, birth));
         b.leafPose(k, tip, normal);
         return k;
       };

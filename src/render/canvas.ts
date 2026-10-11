@@ -507,20 +507,32 @@ export class Renderer {
       // la hoja suelta se describe por su centro; el trazo empieza en su base
       const bx = f.x[i] - ca * L * 0.5, by = f.y[i] - sa * L * 0.5;
       const sh = shades(col, g.spec as LeafSpec, palette);
+      // detrás de una tarjeta que flota (más cerca de la pared que su cara de atrás), la tarjeta
+      // la tapa: sin recorte se dibujaba encima de su texto
+      const behind = this.floating.length ? this.behind(f.x[i], f.y[i], f.z[i], f.len[i]) : null;
+      if (behind) {
+        const P = new Path2D(), [x0, y0, x1, y1] = this.port;
+        P.rect(x0 - 10, y0 - 10, x1 - x0 + 20, y1 - y0 + 20);
+        for (const b of behind) P.rect(b.x, b.y, b.w, b.h);
+        c.save();
+        c.clip(P, "evenodd");
+      }
       if (g.detailed && L >= (g.flesh ? 2 : DETAIL_PX * 0.7)) {
         c.globalAlpha = Math.max(0, Math.min(1, f.alpha[i]));
         drawDetailed(c, this.view, g, sh, sh.vein, bx, by, a, L, 1, ws, f.isUnder(i), style === "ink", this.dpr);
         c.setTransform(this.view);
         c.globalAlpha = 1;
+        if (behind) c.restore();
         continue;
       }
       const key = f.isUnder(i) ? sh.under : sh.blade;
-      if (f.alpha[i] < 1) {
+      if (f.alpha[i] < 1 || behind) {
         const p = new Path2D();
         if (g.line) emitNeedle(p, g, bx, by, ca, sa, L); else emitLeaf(p, g, bx, by, ca, sa, L, ws);
-        c.globalAlpha = Math.max(0, f.alpha[i]);
+        c.globalAlpha = Math.max(0, Math.min(1, f.alpha[i]));
         this.paint(p, key, g, style);
         c.globalAlpha = 1;
+        if (behind) c.restore();
         continue;
       }
       let p = full.get(key + (g.line ? "|" : ""));
@@ -533,6 +545,16 @@ export class Renderer {
       if (line) { c.strokeStyle = col; c.lineWidth = 1.2; c.stroke(p); }
       else this.paint(p, col, null, style);
     }
+  }
+
+  /** Las tarjetas que flotan delante de una hoja suelta en (x, y, z), o null si ninguna la tapa. */
+  private behind(x: number, y: number, z: number, len: number): Box[] | null {
+    let out: Box[] | null = null;
+    for (const b of this.floating) {
+      if (z >= b.back! || x < b.x - len || x > b.x + b.w + len || y < b.y - len || y > b.y + b.h + len) continue;
+      (out ??= []).push(b);
+    }
+    return out;
   }
 
   private paint(p: Path2D, color: string, g: LeafGeom | null, style: Style) {

@@ -180,8 +180,10 @@ export function fern(o: FernOptions = {}): Species {
           const p = Math.pow(Math.sin(Math.PI * Math.pow(u, 0.85)), 0.9);
           const len2 = (L * pinna * p + 2.5) * (crozier ? (c > 0 ? 0.25 : 0.6) : 1);
           const tilt = (1.05 - 0.35 * u) * (c > 0 ? 0.5 : 1);
-          const k1 = b.leaf(node, tilt, len2, range(r, 0.85, 1.1), tone, birth);
-          const k2 = b.leaf(node, -tilt, len2, range(r, 0.85, 1.1), tone, birth);
+          // una pinna se abre en 0,12 de crecimiento: nacida en 1, la punta de un báculo no se abría nunca
+          const lb = Math.min(0.88, birth);
+          const k1 = b.leaf(node, tilt, len2, range(r, 0.85, 1.1), tone, lb);
+          const k2 = b.leaf(node, -tilt, len2, range(r, 0.85, 1.1), tone, lb);
           if (flat) continue;
           // la orientación de las dos pinnas: en la lámina, a `tilt` del raquis
           let tx = X - b.x(prev), ty = Y - b.y(prev), tz = Z - b.z(prev);

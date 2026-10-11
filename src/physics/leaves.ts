@@ -151,6 +151,7 @@ export class LeafModel {
       const i3 = i * 3;
       if (!Number.isNaN(S.tip[i3])) {
         for (let k = 0; k < 3; k++) { this.tip0[i3 + k] = S.tip[i3 + k]; this.normal0[i3 + k] = S.normal[i3 + k]; }
+        this.press(i, m.z[S.node[i]]);
         continue;
       }
       const k = S.node[i];
@@ -161,6 +162,17 @@ export class LeafModel {
       // n = cos(roll)·z − sin(roll)·perp: la hoja girada sobre su nervio, como el ancho de 2D
       this.normal0[i3] = Math.sin(r0) * s; this.normal0[i3 + 1] = -Math.sin(r0) * c; this.normal0[i3 + 2] = Math.cos(r0);
     }
+  }
+
+  /**
+   * Una hoja cuyo reposo la mete detrás de la pared (una pinna de una fronda que se va hacia
+   * ella, una hoja de hiedra pegada al muro e inclinada: hasta 6 px) se aplasta contra ella. Se
+   * achica la z de su punta y de su ancho hasta que quede delante: en la página se ve igual, y
+   * es lo que hace una hoja real que topa con un muro.
+   */
+  private press(i: number, z0: number) {
+    const g = this.geoms[i];
+    if (g) squash(this.tip0, this.normal0, i * 3, this.flip[i] || 1, g.probes, this.set.length[i], z0);
   }
 
   /**
@@ -181,6 +193,9 @@ export class LeafModel {
     // volteada en z: la punta se refleja en el plano de la pared y la normal se lleva con ella
     // (n' = −M·n, así el ancho w' = M·w y la hoja es el espejo exacto de la de antes)
     if (this.tuck[i] < 0) { t[2] = -t[2]; n[0] = -n[0]; n[1] = -n[1]; }
+    // el viento la tuerce sobre su nervio: pegada al muro, un borde se iba detrás de él
+    const g = this.geoms[i], bz = m.z[k], L = this.set.length[i];
+    if (g && bz < L * g.reach) squash(t, n, 0, this.flip[i] || 1, g.probes, L, bz);
     const f = this.flip[i], w = this.bw;
     w[0] = f * (n[1] * t[2] - n[2] * t[1]); w[1] = f * (n[2] * t[0] - n[0] * t[2]); w[2] = f * (n[0] * t[1] - n[1] * t[0]);
     this.normal[i3] = n[0]; this.normal[i3 + 1] = n[1]; this.normal[i3 + 2] = n[2];
@@ -312,7 +327,8 @@ export class LeafModel {
         if (p < bestM) { bestM = p; bestA = a; if (p === 0) break; }
       }
     }
-    if (bestM >= least) return leastA;
+    // y que el volteo no la lleve detrás de la pared
+    if (bestM >= least || wallDepth(bz, L, t, w, g.probes, -1) > wallDepth(bz, L, t, w, g.probes, 1) + 0.5) return leastA;
     this.tuck[i] = -this.tuck[i];
     const N = this.normal, i3 = i * 3;
     t[2] = -t[2]; w[2] = -w[2]; N[i3] = -N[i3]; N[i3 + 1] = -N[i3 + 1];
@@ -426,6 +442,53 @@ function blockedLeaf(
   return sum;
 }
 
+/**
+ * Si la hoja (punta `t`, normal `n`, desde `o`) con su unión a `z0` de la pared pasa detrás de
+ * ella, la aplasta contra el muro: achica la z de la punta y del ancho hasta que quede delante y
+ * rehace la normal. En la página se ve casi igual; es lo que hace una hoja que topa con un muro.
+ */
+function squash(t: Float32Array, n: Float32Array, o: number, f: number, probes: Float32Array, L: number, z0: number) {
+  const tx = t[o], ty = t[o + 1], tz = t[o + 2];
+  const nx = n[o], ny = n[o + 1], nz = n[o + 2];
+  const wx = f * (ny * tz - nz * ty), wy = f * (nz * tx - nx * tz), wz = f * (nx * ty - ny * tx);
+  let low = 0;
+  for (let p = 0; p < probes.length; p += 2) low = Math.min(low, (probes[p] * tz + probes[p + 1] * wz) * L);
+  const room = Math.max(0, z0 - 0.5);
+  if (low >= -room) return;
+  // la z de la punta y del ancho se multiplican por s (así lo más bajo queda en −room, exacto) y
+  // lo que se ve en la página se estira para que sigan unitarios y perpendiculares
+  const s = (0.98 * room) / -low;
+  const Tz = tz * s, Wz = wz * s;
+  let hx = tx, hy = ty, h = Math.hypot(hx, hy);
+  // una punta que iba derecho al muro: se tiende hacia donde apuntaba su ancho, girado
+  if (h < 1e-4) { hx = -wy; hy = wx; h = Math.hypot(hx, hy) || 1; if (h < 1e-4) { hx = 0; hy = -1; h = 1; } }
+  hx /= h; hy /= h;
+  const kt = Math.sqrt(Math.max(0, 1 - Tz * Tz));
+  const Tx = hx * kt, Ty = hy * kt;
+  // el ancho: perpendicular a la punta, con su z ya fija; del lado en que estaba
+  const a = kt > 1e-6 ? -(Wz * Tz) / kt : 0;
+  const b2 = 1 - Wz * Wz - a * a;
+  const sb = (-hy * wx + hx * wy) >= 0 ? 1 : -1;
+  const b = sb * Math.sqrt(Math.max(0, b2));
+  let Wx = a * hx - b * hy, Wy = a * hy + b * hx;
+  const l = Math.hypot(Wx, Wy, Wz) || 1;
+  Wx /= l; Wy /= l;
+  const WZ = Wz / l;
+  t[o] = Tx; t[o + 1] = Ty; t[o + 2] = Tz;
+  // w = f·(n × t), así que n = f·(t × w)
+  n[o] = f * (Ty * WZ - Tz * Wy); n[o + 1] = f * (Tz * Wx - Tx * WZ); n[o + 2] = f * (Tx * Wy - Ty * Wx);
+}
+
+/** Cuánto pasa la hoja detrás de la pared (z < 0), sumado por sonda; con `zs` −1, volteada en z. */
+function wallDepth(bz: number, L: number, t: ArrayLike<number>, w: ArrayLike<number>, probes: Float32Array, zs = 1) {
+  let sum = 0;
+  for (let p = 0; p < probes.length; p += 2) {
+    const z = bz + zs * (probes[p] * L * t[2] + probes[p + 1] * L * w[2]);
+    if (z < 0) sum -= z;
+  }
+  return sum;
+}
+
 /* ─── las que caen ──────────────────────────────────────────────────────────── */
 
 export interface FallParams {
@@ -448,6 +511,10 @@ export interface FallParams {
 export const DEFAULT_FALL: FallParams = { fall: 55, drift: 70, sway: 38, linger: 40, max: 700, tumble: 0.35, depth: 260 };
 
 const FREE = 0, RESTING = 1, DEAD = 2;
+/** El medio ancho de la lámina de una hoja que cae sin forma, en fracción de su medio largo. */
+const BLADE_W = 0.35;
+const BLADE = new Float64Array(12);
+const NO_CIRCLES: readonly Circle[] = [];
 
 /**
  * Las hojas que caen, en 3D. Cada una baja en un plano vertical de azimut `psi` que gira lento
@@ -517,6 +584,8 @@ export class FallingLeaves {
   /** Apoyada en el piso de la página. */
   readonly floor: Uint8Array;
   private tmp = new Float32Array(3);
+  private nb = 0;
+  private collect = (x: number, y: number, z: number) => { BLADE[this.nb++] = x; BLADE[this.nb++] = y; BLADE[this.nb++] = z; };
 
   /** `rand` existe para las pruebas: con semilla, una falla se puede repetir. */
   constructor(public params: FallParams, private rand: () => number = Math.random) {
@@ -686,6 +755,7 @@ export class FallingLeaves {
           this.vz[i] = -Math.abs(this.vz[i]) * 0.3;
         }
       }
+      if (this.state[i] === FREE) this.clearBlade(i, rad, solids);
       if (floorY !== null && this.y[i] > floorY - rad) {
         this.y[i] = floorY - rad;
         this.state[i] = RESTING; this.floor[i] = 1; this.age[i] = 0;
@@ -720,6 +790,61 @@ export class FallingLeaves {
     this.tip[i3] = th * hx - ta * hz; this.tip[i3 + 1] = -tu; this.tip[i3 + 2] = th * hz + ta * hx;
     this.normal[i3] = nh * hx - na * hz; this.normal[i3 + 1] = -nu; this.normal[i3 + 2] = nh * hz + na * hx;
     this.project(i);
+  }
+
+  /**
+   * Las sondas de la lámina de la hoja i: la punta, la base y los dos bordes, en 3D. El centro
+   * solo no alcanza: una hoja de 16 px de canto metía su punta 5 px en una tarjeta, por delante
+   * de su texto.
+   */
+  probes(i: number, fn: (x: number, y: number, z: number) => void) {
+    const i3 = i * 3, L = this.len[i], f = this.flip[i];
+    const tx = this.tip[i3], ty = this.tip[i3 + 1], tz = this.tip[i3 + 2];
+    const nx = this.normal[i3], ny = this.normal[i3 + 1], nz = this.normal[i3 + 2];
+    const wx = f * (ny * tz - nz * ty), wy = f * (nz * tx - nx * tz), wz = f * (nx * ty - ny * tx);
+    // la base: la hoja suelta se describe por su centro
+    const x = this.x[i] - tx * L * 0.5, y = this.y[i] - ty * L * 0.5, z = this.z[i] - tz * L * 0.5;
+    fn(x, y, z);
+    // las de la hoja que colgaba (en unidades de su largo, desde la base): la punta y lo más
+    // ancho de cada lado (las del medio y del contorno no agregan mucho y serían 700 hojas más)
+    const g = this.geom[i], P = g?.probes;
+    if (P && P.length >= 8) {
+      for (let q = 0; q < 8; q += q ? 2 : 4) fn(x + (P[q] * tx + P[q + 1] * wx) * L, y + (P[q] * ty + P[q + 1] * wy) * L, z + (P[q] * tz + P[q + 1] * wz) * L);
+      return;
+    }
+    const wh = L * 0.5 * BLADE_W;
+    fn(x + tx * L, y + ty * L, z + tz * L);
+    fn(this.x[i] + wx * wh, this.y[i] + wy * wh, this.z[i] + wz * wh);
+    fn(this.x[i] - wx * wh, this.y[i] - wy * wh, this.z[i] - wz * wh);
+  }
+
+  /**
+   * Saca la lámina de una hoja libre de los sólidos y de la pared, moviendo la hoja entera. Si
+   * lo que la saca es la cara de arriba de un sólido mientras baja, se apoya en él.
+   */
+  private clearBlade(i: number, rad: number, solids: readonly Solid[]) {
+    const P = BLADE, x0 = this.x[i], y0 = this.y[i], z0 = this.z[i], L = this.len[i];
+    // lejos de todo (y de la pared), la lámina tampoco toca nada: casi todas las que caen
+    if (z0 > L && !near(x0, y0, L, solids, NO_CIRCLES)) return;
+    this.nb = 0;
+    this.probes(i, this.collect);
+    for (let q = 0; q < this.nb; q += 3) {
+      // la sonda, ya corrida por lo que movieron las anteriores
+      const px = P[q] + this.x[i] - x0, py = P[q + 1] + this.y[i] - y0, pz = P[q + 2] + this.z[i] - z0;
+      if (!pushOut3(px, py, pz, 0.5, solids, NO_CIRCLES, 0)) continue;
+      const k = PUSHED3.k;
+      this.x[i] += PUSHED3.x - px; this.y[i] += PUSHED3.y - py; this.z[i] += PUSHED3.z - pz;
+      if (k < 0) continue;
+      if (PUSHED3.axis === 1 && PUSHED3.sign < 0 && this.vy[i] >= 0) {
+        // apoyada por la punta: se echa sobre la cara de arriba, con el centro donde lo pone el centro
+        this.y[i] = solids[k].y - rad;
+        this.land(i, solids[k]);
+        return;
+      }
+      if (PUSHED3.axis === 0) this.vx[i] = PUSHED3.sign * Math.abs(this.vx[i]) * 0.3;
+      else if (PUSHED3.axis === 1) this.vy[i] = Math.abs(this.vy[i]) * 0.2;
+      else this.vz[i] = PUSHED3.sign * Math.abs(this.vz[i]) * 0.3;
+    }
   }
 
   /** La proyección de la hoja i en la página, para el dibujo 2D. */

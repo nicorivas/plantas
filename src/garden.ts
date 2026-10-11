@@ -278,9 +278,14 @@ export class Garden {
       for (let i = 0; i < L.count; i++) if (v.leaves.attached[i]) v.leaves.probes(i, bend, probe);
     }
     const f = this.falling;
+    // la lámina de las que caen, no solo su centro: de canto, la punta asomaba por delante de una tarjeta
+    const fall = (x: number, y: number, z: number) => {
+      for (const s of S) out.falling = Math.max(out.falling, penetration3(x, y, z, s, 0));
+    };
     for (let i = 0; i < f.count; i++) {
       if (f.isDead(i)) continue;
-      for (const s of S) out.falling = Math.max(out.falling, penetration3(f.x[i], f.y[i], f.z[i], s, 0));
+      fall(f.x[i], f.y[i], f.z[i]);
+      if (!f.isResting(i)) f.probes(i, fall);
     }
     return out;
   }

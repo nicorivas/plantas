@@ -107,7 +107,13 @@ Lo que hay que saber del modelo (está repartido en `README.md` «En 3D: el mode
    queda de frente en el plano de su planta. La física la gira en la página (alrededor de z) hasta
    que sus sondas salen de los sólidos; si ningún giro la saca (una hoja que nace detrás de una
    tarjeta que flota inclinada hacia quien mira entra por la cara de atrás a cualquier giro), la
-   voltea en z, hacia la pared (`LeafModel.tuck`, b3-guias). Aun así, mejor no ponerla ahí.
+   voltea en z, hacia la pared (`LeafModel.tuck`, b3-guias). Aun así, mejor no ponerla ahí. Una
+   hoja cuya orientación la lleva detrás de la pared (una pinna de una fronda que se va hacia ella,
+   una hoja de hiedra pegada al muro que el viento tuerce) se aplasta contra el muro: la z de su
+   punta y de su ancho se achica hasta que quede delante (`squash`, en reposo y en cada cuadro).
+   **El nacimiento de una hoja no pasa de 0,88**: los dos dibujos la abren en los 0,12 de
+   crecimiento que siguen, y una nacida en 1 no se ve nunca (en `guias.html`, una de cada cinco
+   hojas de la hiedra).
 5. **Copa.** Si la especie es una masa (un arbusto, una mata densa), que llene `skeleton.crown`:
    de ahí salen las normales esféricas, el interior oscuro y el sol a través de la copa.
 6. **Aspecto.** `LeafLook3D` (abajo): hoy sale de tres rasgos del genoma; la tabla por genoma es
@@ -294,6 +300,10 @@ acepta su `finish` y pinta una textura sobre las mismas uv.
   adelante (`Tracked.front`) que recibe la sombra de las plantas. Una hoja que cae y se echa sobre
   ella queda a lo sumo en esa cara (`FallingLeaves.land`): más adelante, su sombra caía sobre el texto
   de la tarjeta, y el prisma se lo taparía. De frente y sin perspectiva, cambiar su z no la mueve.
+  Una hoja que cae choca con su lámina y no solo con su centro (`FallingLeaves.probes`: la base, la
+  punta y lo más ancho de cada lado, y `penetration()` las mide): de canto, su punta asomaba 5 px
+  por delante de una tarjeta, sobre su texto. En 2D, la que cae por el hueco de una tarjeta que
+  flota se recorta con ella (antes se dibujaba encima).
 
 ## 7. Cómo se prueba
 
