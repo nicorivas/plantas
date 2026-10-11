@@ -18,7 +18,11 @@ export function fromTable(id: TreeId) {
   return (o: TreeOptions = {}): Species => tree({ ...base, ...o, bend: { ...base.bend, ...o.bend } });
 }
 
-/** Roble (Quercus robur): copa ancha decurrente, ramas en S, corteza de surcos hondos. H/D 28. */
+/**
+ * Roble (Quercus robur): copa ancha decurrente, corteza de surcos hondos. H/D 28. Las ramas madre
+ * salen casi horizontales y suben en la punta, con un giro de 90° entre una y la siguiente:
+ * calibrado con 19 robles escaneados (tree-table.ts).
+ */
 export const oak = fromTable("oak");
 /** Abedul (Betula pendula): esbelto, con líder casi hasta arriba, ramitas colgantes y corteza blanca. H/D 38. */
 export const birch = fromTable("birch");
@@ -40,7 +44,7 @@ export const quillay = fromTable("quillay");
 export const peumo = fromTable("peumo");
 /** Plátano oriental (Platanus orientalis): copa grande redonda, corteza que se descascara en parches. H/D 30. */
 export const planeTree = fromTable("planeTree");
-/** Haya (Fagus sylvatica): corteza lisa y gris, copa ovalada con líder. H/D 32. */
+/** Haya (Fagus sylvatica): corteza lisa y gris, copa ovalada con líder. H/D 32. Ramas calibradas con 15 hayas escaneadas (tree-table.ts). */
 export const beech = fromTable("beech");
 /**
  * Secuoya costera (Sequoia sempervirens), un gigante: 2.400 px por omisión. Cono angosto

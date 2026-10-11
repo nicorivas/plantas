@@ -101,6 +101,10 @@ const HOT = "Hallé, Oldeman y Tomlinson 1978, Tropical Trees and Forests (https
 const BC2007 = "Barthélémy y Caraglio 2007, Plant architecture (https://pmc.ncbi.nlm.nih.gov/articles/PMC2802949/)";
 const PR2000 = "Prusinkiewicz y Remphrey 2000, tabla de modelos (https://www.algorithmicbotany.org/papers/catm.tree2000.pdf)";
 const WP1995 = "Weber y Penn 1995, apéndice (https://courses.cs.duke.edu/fall02/cps124/resources/p119-weber.pdf)";
+const WYTHAM = "Calders y otros 2022, Wytham Woods: 19 Quercus robur escaneados con láser y reconstruidos con TreeQSM (https://zenodo.org/records/7307956)";
+const DEMOL = "Demol y otros 2021: 15 Fagus sylvatica de Bélgica escaneados con láser y reconstruidos con TreeQSM (https://zenodo.org/records/4557401)";
+/** Calibrado: el valor que, en el generador, da la arquitectura medida (informes/2026-10-11-tabla-de-arboles/informe.md). */
+const meas = (ref: string, note: string): Source => ({ confidence: "measured", ref, note });
 const ELOY = "Eloy 2011: 1,8 < Δ < 2,3 (https://arxiv.org/pdf/1105.2591)";
 const est = (note?: string): Source => ({ confidence: "estimate", note });
 const src = (ref: string, note?: string): Source => ({ confidence: "source", ref, note });
@@ -135,14 +139,18 @@ export const TREES = {
   oak: {
     id: "oak", name: "Roble", latin: "Quercus robur", generator: "tree",
     architecture: { model: "Rauh", trunk: "monopodial", axes: "orthotropic", growth: "rhythmic", flowering: "lateral", adult: "decurrent", tier: 1 },
-    form: { crown: "spreading", bole: 0.16, angles: [66, 24], scaffolds: 7, droop: 0.75, upturn: 0.65, zigzag: 0.12, slender: 28 },
+    // calibrado con robles escaneados (antes: ángulos 66° y 24°, caída 0,75, vuelta 0,65, giro 137,5°)
+    form: { crown: "spreading", bole: 0.16, angles: [92, 65], scaffolds: 7, divergence: 90, droop: 0, upturn: 1.45, zigzag: 0.12, slender: 28 },
     look: { height: 360, width: 400, leafAngles: LEAF_ANGLES.oak, bark: "oak", leaf: "oak", leafSize: 18 },
     sources: {
       ...FORM_EST, model: gen(HOT, "p. 227: «probablemente la mayoría de las especies de Quercus tienen este modelo»; PR2000 también"),
       trunk: gen(HOT, "definición de Rauh, p. 221"), axes: gen(HOT, "p. 221"), growth: gen(HOT, "p. 221"), flowering: gen(HOT, "p. 221: flor siempre lateral"),
       adult: src(HOT, "p. 226: «casi imposible encontrar un fresno, roble o arce que siga exacto el modelo»: el adulto se bifurca y reitera"), tier: gen(HOT, "p. 221"),
-      angles: est("Weber y Penn dan 60° abajo y 12° arriba para el roble negro de California"),
-      slender: src(WP1995, "roble negro de California: Ratio 0,015 → H/D 28"),
+      angles: meas(WYTHAM, "da ramas madre a 64° del tronco abajo y 69° arriba; los robles medidos, 67° y 81° (antes 40° y 71°)"),
+      divergence: meas(WYTHAM, "da 85° entre ramas madre seguidas; los medidos, 92° (antes 130°)"),
+      droop: meas(WYTHAM, "con la vuelta: las puntas de las ramas madre suben 17°; las medidas, 19° (antes bajaban 26°). Son robles de arboleda: uno solitario puede tener las bajas más caídas"),
+      upturn: meas(WYTHAM, "ver `droop`; en el borde de la búsqueda (hasta 1,45)"),
+      slender: src(WP1995, "roble negro de California: Ratio 0,015 → H/D 28; los de Wytham dan 33 (27–40)"),
     },
   },
   birch: {
@@ -259,7 +267,8 @@ export const TREES = {
   beech: {
     id: "beech", name: "Haya", latin: "Fagus sylvatica", generator: "tree",
     architecture: { model: "Troll", trunk: "sympodial", axes: "plagiotropic", growth: "rhythmic", flowering: "lateral", adult: "excurrent", tier: 1 },
-    form: { crown: "round", bole: 0.2, angles: [70, 40], scaffolds: 9, droop: 0.55, upturn: 0.4, zigzag: 0.1, slender: 32 },
+    // calibrado con hayas escaneadas (antes: ángulos 70° y 40°, caída 0,55, vuelta 0,4, giro 137,5°)
+    form: { crown: "round", bole: 0.2, angles: [85, 50], scaffolds: 9, divergence: 90, droop: 0, upturn: 1.45, zigzag: 0.1, slender: 32 },
     look: {
       height: 380, width: 300, leafAngles: LEAF_ANGLES.beech, phyllotaxis: 180, bark: "beech", leaf: "serrate", leafSize: 9, density: 1.8,
       // las ramitas en planos horizontales, con las hojas en dos filas: los pisos del haya
@@ -268,7 +277,14 @@ export const TREES = {
     sources: {
       ...FORM_EST, model: src(HOT, "p. 250, en la lista de Troll: «Fagus sylvatica L., beech, Europe, Rauh 1939a»; Letort y otros (https://arxiv.org/pdf/1010.5145)"),
       trunk: src(HOT, "definición de Troll, p. 242: el tronco se arma superponiendo ejes"), axes: src(HOT, "p. 242: todos los ejes plagiótropos, la base se endereza después"),
-      growth: est(), flowering: est(), adult: est("copa ovalada con líder"), tier: est(), slender: est(),
+      growth: est(), flowering: est(), adult: est("copa ovalada con líder"), tier: est(),
+      angles: meas(DEMOL, "da ramas madre a 67° del tronco abajo y 49° arriba; las hayas medidas, 65° y 42° (antes 62° y 44°)"),
+      divergence: meas(DEMOL, "da 93° entre ramas madre seguidas; las medidas, 97° (antes 131°)"),
+      droop: meas(DEMOL, "con la vuelta: las puntas suben 12°; las medidas, 23° (antes bajaban 7°)"),
+      upturn: meas(DEMOL, "ver `droop`; en el borde de la búsqueda (hasta 1,45)"),
+      bole: est("las hayas medidas crecieron en bosque: fuste de 0,46 del alto y copa angosta (0,19 del alto); esto es una de jardín"),
+      crown: est("ver `bole`"),
+      slender: est("las hayas medidas, de bosque, dan 68; una de jardín, crecida sola, es mucho menos esbelta"),
     },
   },
   sequoia: {

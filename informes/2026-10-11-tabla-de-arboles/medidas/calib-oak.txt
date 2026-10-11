@@ -1,0 +1,18 @@
+oak: 19 árboles reales; error antes 5.91, después 5.91 con {}
+widthRatio    real 0.31 (0.26–0.35)  antes 0.74  después 0.74
+bole          real 0.16 (0.14–0.26)  antes 0.20  después 0.20
+angleLow      real 67 (58–73)  antes 64  después 64  ← se calibra
+angleHigh     real 81 (67–91)  antes 69  después 69  ← se calibra
+divergence    real 92 (82–105)  antes 85  después 85  ← se calibra
+tipElevation  real 19 (16–37)  antes 17  después 17  ← se calibra
+dominance     real 1.99 (1.64–2.30)  antes 1.83  después 1.83  ← se calibra
+order2Angle   real 71 (66–78)  antes 80  después 80  ← se calibra
+order2Ratio   real 0.15 (0.13–0.19)  antes 0.27  después 0.27  ← se calibra
+leonardo      real 3.23 (3.06–3.38)  antes 2.30  después 2.30
+areaRatio     real 1.70 (1.66–1.72)  antes 1.09  después 1.09
+slender       real 33 (27–40)  antes 28  después 28
+length0       real 0.13 (0.11–0.16)  antes 0.69  después 0.69
+length1       real 0.16 (0.14–0.27)  antes 0.72  después 0.72
+length2       real 0.17 (0.14–0.22)  antes 0.37  después 0.37
+shape0        real 0.86 (0.64–1.02)  antes 0.94  después 0.94  ← se calibra
+shape2        real 0.99 (0.70–1.44)  antes 0.58  después 0.58  ← se calibra

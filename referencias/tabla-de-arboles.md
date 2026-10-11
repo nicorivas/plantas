@@ -30,7 +30,7 @@ Fuste: fracción del alto sin ramas. Ángulos: de las ramas madre con el tronco,
 
 | Árbol | Generador | Copa | Fuste | Ángulos | Niveles | Caída | Vuelta | Zigzag | Esbeltez | Leonardo |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Roble | `tree()` | extendida ○ | 0,16 ○ | 66° / 24° ○ | 7 ○ | 0,75 ○ | 0,65 ○ | 0,12 | 28 ◐ | — |
+| Roble | `tree()` | extendida ○ | 0,16 ○ | 92° / 65° ● | 7 ○ | 0 ● | 1,45 ● | 0,12 | 28 ◐ | — |
 | Abedul | `tree()` | llama ○ | 0,2 ○ | 55° / 30° ○ | 10 ○ | 0,5 ○ | 0,2 ○ | — | 38 ○ | — |
 | Olivo | `tree()` | extendida ○ | 0,3 ○ | 58° / 34° ○ | 5 ○ | 0,35 ○ | 0,5 ○ | 0,14 | 9 ○ | 1,8 |
 | Pino piñonero | `tree()` | sombrilla ○ | 0,58 ○ | 52° / 36° ○ | 4 ○ | 0,2 ○ | 0,35 ○ | — | 33 ○ | — |
@@ -39,7 +39,7 @@ Fuste: fracción del alto sin ramas. Ángulos: de las ramas madre con el tronco,
 | Quillay | `tree()` | redonda ○ | 0,15 ○ | 62° / 36° ○ | 6 ○ | 0,5 ○ | 0,1 ○ | — | 22 ○ | — |
 | Peumo | `tree()` | redonda ○ | 0,22 ○ | 56° / 30° ○ | 7 ○ | 0,4 ○ | 0,5 ○ | — | 26 ○ | — |
 | Plátano oriental | `tree()` | redonda ○ | 0,24 ○ | 64° / 30° ○ | 7 ○ | 0,55 ○ | 0,5 ○ | — | 30 ○ | — |
-| Haya | `tree()` | redonda ○ | 0,2 ○ | 70° / 40° ○ | 9 ○ | 0,55 ○ | 0,4 ○ | 0,1 | 32 ○ | — |
+| Haya | `tree()` | redonda ○ | 0,2 ○ | 85° / 50° ● | 9 ○ | 0 ● | 1,45 ● | 0,1 | 32 ○ | — |
 | Secuoya costera | `tree()` | cónica ○ | 0,42 ○ | 104° / 72° ○ | 30 ○ | 0,7 ○ | 0,8 ○ | 0,04 | 24 ○ | 1,85 |
 | Fresno de montaña | `tree()` | redonda ○ | 0,62 ○ | 48° / 28° ○ | 6 ○ | 0,5 ○ | 0,5 ○ | 0,08 | 35 ○ | 2,1 |
 | Sauce llorón | `tree()` | llorona ○ | 0,18 ○ | 50° / 30° ○ | 6 ○ | 0,45 ○ | -0,4 ○ | — | 25 ○ | 2,7 |
@@ -49,9 +49,11 @@ Fuste: fracción del alto sin ramas. Ángulos: de las ramas madre con el tronco,
 
 ## Fuentes y notas
 
-**Roble** (*Quercus robur*): 8 de 17 valores con fuente.
+**Roble** (*Quercus robur*): 12 de 18 valores con fuente.
 
-- `angles` ○ — Weber y Penn dan 60° abajo y 12° arriba para el roble negro de California
+- `angles` ● Calders y otros 2022, Wytham Woods: 19 Quercus robur escaneados con láser y reconstruidos con TreeQSM (https://zenodo.org/records/7307956) — da ramas madre a 64° del tronco abajo y 69° arriba; los robles medidos, 67° y 81° (antes 40° y 71°)
+- `droop` ● Calders y otros 2022, Wytham Woods: 19 Quercus robur escaneados con láser y reconstruidos con TreeQSM (https://zenodo.org/records/7307956) — con la vuelta: las puntas de las ramas madre suben 17°; las medidas, 19° (antes bajaban 26°). Son robles de arboleda: uno solitario puede tener las bajas más caídas
+- `upturn` ● Calders y otros 2022, Wytham Woods: 19 Quercus robur escaneados con láser y reconstruidos con TreeQSM (https://zenodo.org/records/7307956) — ver `droop`; en el borde de la búsqueda (hasta 1,45)
 - `model` ◔ Hallé, Oldeman y Tomlinson 1978, Tropical Trees and Forests (https://horizon.documentation.ird.fr/exl-doc/pleins_textes/divers20-09/09318.pdf) — p. 227: «probablemente la mayoría de las especies de Quercus tienen este modelo»; PR2000 también
 - `trunk` ◔ Hallé, Oldeman y Tomlinson 1978, Tropical Trees and Forests (https://horizon.documentation.ird.fr/exl-doc/pleins_textes/divers20-09/09318.pdf) — definición de Rauh, p. 221
 - `axes` ◔ Hallé, Oldeman y Tomlinson 1978, Tropical Trees and Forests (https://horizon.documentation.ird.fr/exl-doc/pleins_textes/divers20-09/09318.pdf) — p. 221
@@ -59,7 +61,8 @@ Fuste: fracción del alto sin ramas. Ángulos: de las ramas madre con el tronco,
 - `flowering` ◔ Hallé, Oldeman y Tomlinson 1978, Tropical Trees and Forests (https://horizon.documentation.ird.fr/exl-doc/pleins_textes/divers20-09/09318.pdf) — p. 221: flor siempre lateral
 - `adult` ◐ Hallé, Oldeman y Tomlinson 1978, Tropical Trees and Forests (https://horizon.documentation.ird.fr/exl-doc/pleins_textes/divers20-09/09318.pdf) — p. 226: «casi imposible encontrar un fresno, roble o arce que siga exacto el modelo»: el adulto se bifurca y reitera
 - `tier` ◔ Hallé, Oldeman y Tomlinson 1978, Tropical Trees and Forests (https://horizon.documentation.ird.fr/exl-doc/pleins_textes/divers20-09/09318.pdf) — p. 221
-- `slender` ◐ Weber y Penn 1995, apéndice (https://courses.cs.duke.edu/fall02/cps124/resources/p119-weber.pdf) — roble negro de California: Ratio 0,015 → H/D 28
+- `divergence` ● Calders y otros 2022, Wytham Woods: 19 Quercus robur escaneados con láser y reconstruidos con TreeQSM (https://zenodo.org/records/7307956) — da 85° entre ramas madre seguidas; los medidos, 92° (antes 130°)
+- `slender` ◐ Weber y Penn 1995, apéndice (https://courses.cs.duke.edu/fall02/cps124/resources/p119-weber.pdf) — roble negro de California: Ratio 0,015 → H/D 28; los de Wytham dan 33 (27–40)
 
 **Abedul** (*Betula pendula*): 1 de 17 valores con fuente.
 
@@ -118,12 +121,19 @@ Fuste: fracción del alto sin ramas. Ángulos: de las ramas madre con el tronco,
 - `model` ○ — el estudio es Caraglio y Edelin 1990 (Bull. Soc. Bot. Fr. 137: 279–291), que no se pudo leer
 - `trunk` ◔ Barthélémy y Caraglio 2007, Plant architecture (https://pmc.ncbi.nlm.nih.gov/articles/PMC2802949/) — fig. 18C: simpódico, porque la punta del brote muere
 
-**Haya** (*Fagus sylvatica*): 3 de 17 valores con fuente.
+**Haya** (*Fagus sylvatica*): 7 de 18 valores con fuente.
 
+- `crown` ○ — ver `bole`
+- `bole` ○ — las hayas medidas crecieron en bosque: fuste de 0,46 del alto y copa angosta (0,19 del alto); esto es una de jardín
+- `angles` ● Demol y otros 2021: 15 Fagus sylvatica de Bélgica escaneados con láser y reconstruidos con TreeQSM (https://zenodo.org/records/4557401) — da ramas madre a 67° del tronco abajo y 49° arriba; las hayas medidas, 65° y 42° (antes 62° y 44°)
+- `droop` ● Demol y otros 2021: 15 Fagus sylvatica de Bélgica escaneados con láser y reconstruidos con TreeQSM (https://zenodo.org/records/4557401) — con la vuelta: las puntas suben 12°; las medidas, 23° (antes bajaban 7°)
+- `upturn` ● Demol y otros 2021: 15 Fagus sylvatica de Bélgica escaneados con láser y reconstruidos con TreeQSM (https://zenodo.org/records/4557401) — ver `droop`; en el borde de la búsqueda (hasta 1,45)
 - `model` ◐ Hallé, Oldeman y Tomlinson 1978, Tropical Trees and Forests (https://horizon.documentation.ird.fr/exl-doc/pleins_textes/divers20-09/09318.pdf) — p. 250, en la lista de Troll: «Fagus sylvatica L., beech, Europe, Rauh 1939a»; Letort y otros (https://arxiv.org/pdf/1010.5145)
 - `trunk` ◐ Hallé, Oldeman y Tomlinson 1978, Tropical Trees and Forests (https://horizon.documentation.ird.fr/exl-doc/pleins_textes/divers20-09/09318.pdf) — definición de Troll, p. 242: el tronco se arma superponiendo ejes
 - `axes` ◐ Hallé, Oldeman y Tomlinson 1978, Tropical Trees and Forests (https://horizon.documentation.ird.fr/exl-doc/pleins_textes/divers20-09/09318.pdf) — p. 242: todos los ejes plagiótropos, la base se endereza después
 - `adult` ○ — copa ovalada con líder
+- `divergence` ● Demol y otros 2021: 15 Fagus sylvatica de Bélgica escaneados con láser y reconstruidos con TreeQSM (https://zenodo.org/records/4557401) — da 93° entre ramas madre seguidas; las medidas, 97° (antes 131°)
+- `slender` ○ — las hayas medidas, de bosque, dan 68; una de jardín, crecida sola, es mucho menos esbelta
 
 **Secuoya costera** (*Sequoia sempervirens*): 4 de 18 valores con fuente.
 
