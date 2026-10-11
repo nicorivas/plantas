@@ -1,6 +1,6 @@
 /* Los dibujos 3D de los cuerpos: el cactus (body3d.ts) sube su cuerpo y sus instancias a
- * three.js. Cuatro mallas por planta (cuerpo, esferas, pétalos y espinas) y tres más en la
- * pasada de sombras (las espinas no dan sombra: medio px no se ve en la pared).
+ * three.js. Cinco mallas por planta (cuerpo, esferas, puntos, pétalos y espinas) y tres más en la
+ * pasada de sombras (las espinas y los puntos no dan sombra: medio px no se ve en la pared).
  */
 
 import {
@@ -40,13 +40,15 @@ export const petalShape = (x: number, y: number): [number, number, number] => {
   return [x, yy, 1.4 * yy * yy - 0.35 * x * x];
 };
 
-let SHARED: { sphere: BufferGeometry; petal: BufferGeometry; ribbon: BufferGeometry } | null = null;
+let SHARED: { sphere: BufferGeometry; dot: BufferGeometry; petal: BufferGeometry; ribbon: BufferGeometry } | null = null;
 function shared() {
   if (!SHARED) {
-    const s = new SphereGeometry(1, 10, 7);
+    const s = new SphereGeometry(1, 8, 5);
     // la malla unitaria va con x a lo largo: la esfera de three tiene los polos en y
     s.rotateZ(Math.PI / 2);
-    SHARED = { sphere: s, petal: grid(5, 4, petalShape), ribbon: grid(3, 1) };
+    const d = new SphereGeometry(1, 6, 3);
+    d.rotateZ(Math.PI / 2);
+    SHARED = { sphere: s, dot: d, petal: grid(5, 4, petalShape), ribbon: grid(3, 1) };
   }
   return SHARED;
 }
@@ -103,6 +105,7 @@ export class CactusMesh implements Part3D {
     }
     const S = shared();
     if (G.blobs.count) this.object.add(instanced(S.sphere, G.blobs, "solid", this.U, true));
+    if (G.dots.count) this.object.add(instanced(S.dot, G.dots, "solid", this.U, false));
     if (G.petals.count) this.object.add(instanced(S.petal, G.petals, "solid", this.U, true));
     if (G.ribbons.count) this.object.add(instanced(S.ribbon, G.ribbons, "ribbon", this.U, false));
   }
@@ -120,7 +123,7 @@ export class CactusMesh implements Part3D {
       if (!(o instanceof Mesh)) return;
       // las geometrías unitarias son compartidas: solo se sueltan sus instancias
       const g = o.geometry as BufferGeometry;
-      if (g !== S?.sphere && g !== S?.petal && g !== S?.ribbon) g.dispose();
+      if (g !== S?.sphere && g !== S?.dot && g !== S?.petal && g !== S?.ribbon) g.dispose();
       (o.material as Material).dispose();
       (o.customDepthMaterial as Material | undefined)?.dispose();
     });

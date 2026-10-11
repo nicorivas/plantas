@@ -102,11 +102,15 @@ const KINDS = {
     pars: "attribute float aPart; attribute vec3 aOff; attribute vec3 aAxis; attribute vec3 aScale;",
     pos: `partXf(aPart);
       vec3 dq = qrot(gQ, aAxis);
-      vec3 acr = cross(dq, vec3(0.0, 0.0, 1.0));
+      // z × eje: así la cara de la cinta mira a quien mira (dq × acr ≈ +z). Al revés quedaba de
+      // espaldas y, con dos caras, three le daba vuelta la normal: espinas grises, sin sol
+      vec3 acr = cross(vec3(0.0, 0.0, 1.0), dq);
       acr = dot(acr, acr) < 1e-4 ? vec3(1.0, 0.0, 0.0) : normalize(acr);
       // en página, después de girar: la cinta se arma ya en el mundo de la parte
-      vec3 lp = vec3(0.0); vec3 ln = vec3(0.0, 0.0, 1.0);
-      vec3 rib = dq * aScale.x * position.x + acr * aScale.y * position.y * (1.0 - 0.8 * position.x)
+      // la normal, entre quien mira y el sol: una espina es fina y deja pasar la luz; de frente
+      // pura se veía gris al lado del 2D
+      vec3 lp = vec3(0.0); vec3 ln = normalize(vec3(-0.3, -0.35, 1.0));
+      vec3 rib = dq * aScale.x * position.x + acr * aScale.y * position.y * (1.0 - 0.55 * position.x)
         + vec3(0.0, aScale.z * position.x * position.x, 0.0);`,
   },
 } as const;

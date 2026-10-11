@@ -55,8 +55,10 @@ export interface PartInstances {
 export interface CactusGeometry {
   parts: Rigid[];
   body: PartMesh;
-  /** Esferas estiradas: areolas, lana, tubérculos, frutos, estambres, el tubo de la flor. */
+  /** Esferas estiradas: tubérculos, frutos, estambres, el tubo de la flor (dan sombra). */
   blobs: PartInstances;
+  /** Las esferas chicas (lana, areolas, gloquidios): sin sombra y con menos caras. */
+  dots: PartInstances;
   /** Pétalos curvos: tépalos y hojitas. */
   petals: PartInstances;
   /** Cintas: espinas y pelo. */
@@ -75,9 +77,21 @@ export class InstanceList {
   get count() {
     return this.a[0].length;
   }
-  build(): PartInstances {
-    const [p, o, x, u, s, c] = this.a.map((v) => Float32Array.from(v));
-    return { count: p.length, part: p, off: o, axis: x, up: u, scale: s, color: c };
+  build(keep: (i: number) => boolean = () => true): PartInstances {
+    const [P, O, X, U, S, C] = this.a;
+    const k: number[] = [];
+    for (let i = 0; i < P.length; i++) if (keep(i)) k.push(i);
+    const pick = (v: number[], w: number) => {
+      const out = new Float32Array(k.length * w);
+      k.forEach((i, j) => { for (let q = 0; q < w; q++) out[j * w + q] = v[i * w + q]; });
+      return out;
+    };
+    return { count: k.length, part: pick(P, 1), off: pick(O, 3), axis: pick(X, 3), up: pick(U, 3), scale: pick(S, 3), color: pick(C, 3) };
+  }
+  /** El tamaño mayor de la instancia i. */
+  size(i: number) {
+    const s = this.a[4];
+    return Math.max(s[i * 3], s[i * 3 + 1], s[i * 3 + 2]);
   }
 }
 
@@ -247,11 +261,17 @@ function emitGrid(c: Ctx, part: number, P: V3[], N: V3[], C: V3[], rings: number
  */
 function ribbed(c: Ctx, k: number, part: BodyPart, pts: V3[], pw: number[], r: Rng) {
   const S = c.look.style, Col = c.look.colors;
-  const A = axis3(pts, pw, 1.5);
+  // los anillos, cada pocos px: un tallo grueso es casi recto entre anillos; los segmentos de la
+  // trigona piden al menos seis por segmento
+  const wm = Math.max(...pw);
+  let ds = Math.max(1.5, Math.min(4, wm / 5));
+  if (S.segment > 0) ds = Math.min(ds, S.segment / 6);
+  const A = axis3(pts, pw, ds);
   const N = part.ribs, d = N > 0 ? part.depth : 0;
   // crestas anchas y valles en V (saguaro); con costillas hondas y pocas, crestas afiladas (trigona)
   const q = d > 0.3 ? 1.6 : 0.75;
-  const M = N > 0 ? Math.max(24, Math.min(168, N * 7)) : 28;
+  // alrededor: cuatro a seis vértices por costilla y no más de uno cada ~0,8 px de perímetro
+  const M = N > 0 ? Math.min(144, N * 6, Math.max(N * 4, Math.ceil((2 * Math.PI * wm) / 0.8))) : Math.max(12, Math.min(40, Math.ceil((2 * Math.PI * wm) / 1.2)));
   const n = A.n;
   const W = A.w.map((w, j) => {
     if (S.segment <= 0) return w;
@@ -317,7 +337,8 @@ function ribbed(c: Ctx, k: number, part: BodyPart, pts: V3[], pw: number[], r: R
     const t = a.s / top;
     const fresh = part.crown ? smooth(0.6, 0.95, t) : 0.2;
     const col = c.rgb(mix(Col.spineOld, Col.spineNew, Math.round(Math.min(1, fresh + (r() - 0.5) * 0.3) * 4) / 4));
-    const go = (along: number, around: number, out: number, len: number, wd = S.spineWidth) =>
+    // una cinta de menos de ~0,7 px casi no cubre píxeles y se ve más oscura que el trazo del 2D
+    const go = (along: number, around: number, out: number, len: number, wd = Math.max(0.7, S.spineWidth * 1.15)) =>
       c.ribbons.push(k, add([1, p], [0.2, Er]), norm(add([along, T], [around, Et], [out, Er])), [0, 0, 0], [len, wd, 0], col);
     for (let i = 0; i < S.radial; i++) {
       const al = (i * Math.PI * 2) / S.radial + r() * 0.5;
@@ -328,7 +349,7 @@ function ribbed(c: Ctx, k: number, part: BodyPart, pts: V3[], pw: number[], r: R
     if (S.hair > 0 && t > 0.14) {
       for (let i = 0; i < 3; i++) {
         const len = S.hair * wmax * (0.5 + 0.7 * r()) * Math.min(1, (t - 0.1) * 4);
-        c.ribbons.push(k, p, norm(add([-0.45, T], [(r() - 0.5) * 1.2, Et], [0.85, Er])), [0, 0, 0], [len, 0.6, len * 0.35], wool);
+        c.ribbons.push(k, p, norm(add([-0.45, T], [(r() - 0.5) * 1.2, Et], [0.85, Er])), [0, 0, 0], [len, 0.9, len * 0.35], wool);
       }
     }
     // la lana, sobre la base de las espinas; más en la corona
@@ -481,7 +502,7 @@ function flat(c: Ctx, k: number, part: BodyPart, b: V3, e: V3, r: Rng) {
             const sc = c.rgb(mix(Col.spineOld, Col.spineNew, 0.6 * (1 - part.age)));
             for (let g = 0; g < m; g++) {
               const al = (r() - 0.5) * 2.6;
-              c.ribbons.push(k, p, norm(add([Math.cos(al) * 0.7, T], [Math.sin(al) * 0.8, Wd], [0.55, nn])), [0, 0, 0], [S.radialLength * (0.6 + 0.6 * r()), S.spineWidth, 0], sc);
+              c.ribbons.push(k, p, norm(add([Math.cos(al) * 0.7, T], [Math.sin(al) * 0.8, Wd], [0.55, nn])), [0, 0, 0], [S.radialLength * (0.6 + 0.6 * r()), Math.max(0.7, S.spineWidth * 1.15), 0], sc);
             }
           }
           // las paletas nuevas traen hojitas cónicas
@@ -508,6 +529,9 @@ function flat(c: Ctx, k: number, part: BodyPart, b: V3, e: V3, r: Rng) {
   }
 }
 
+/** Bajo este radio (px) una esfera es un punto: sin sombra y con menos caras. */
+export const DOT = 2;
+
 /** Las partes rígidas de un cuerpo: base, punta y cuándo crecen (lo mismo que el 2D). */
 export function rigidParts(sk: Skeleton, data: BodyData): Rigid[] {
   return data.parts.map((p) => {
@@ -529,7 +553,9 @@ export function buildCactus(sk: Skeleton, look: BodyLook, rgb: ToRGB): CactusGeo
     if (part.kind === "ribbed") ribbed(c, k, part, part.nodes.map(loc), part.nodes.map((i) => data.w[i]), r);
     else flat(c, k, part, loc(b), loc(part.nodes[part.nodes.length - 1]), r);
   });
-  return { parts, body: c.M.build(), blobs: c.blobs.build(), petals: c.petals.build(), ribbons: c.ribbons.build() };
+  // una esfera de menos de ~2 px no da una sombra que se vea en la pared; sí cuesta en la pasada de sombras
+  const big = (i: number) => c.blobs.size(i) >= DOT;
+  return { parts, body: c.M.build(), blobs: c.blobs.build(big), dots: c.blobs.build((i) => !big(i)), petals: c.petals.build(), ribbons: c.ribbons.build() };
 }
 
 /**

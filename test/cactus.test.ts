@@ -105,8 +105,9 @@ describe("cactus", () => {
       expect(arms.length).toBeGreaterThan(0);
       for (const a of arms) {
         const n = a.nodes, base = n[0], tip = n[n.length - 1];
-        // la punta queda lejos del tallo: el codo la dejó paralela
-        expect(Math.abs(sk.x[tip] - sk.x[base])).toBeGreaterThan(22 + 0.74 * 22);
+        // la punta queda lejos del tallo: el codo la dejó paralela. En 3D el brazo sale en
+        // azimut: la distancia se reparte entre el costado y la profundidad
+        expect(Math.hypot(sk.x[tip] - sk.x[base], sk.z[tip] - sk.z[base])).toBeGreaterThan(22 + 0.74 * 22);
         // sube (en Y, no en T); el caído por la helada no tiene corona y cuelga
         if (a.crown) { expect(sk.y[tip]).toBeLessThan(sk.y[base] - 20); up++; }
         else { expect(sk.y[tip]).toBeGreaterThan(sk.y[base] + 10); frost++; }

@@ -646,7 +646,7 @@ function growFlat(B: BodyBuilder, o: Resolved, hanging: boolean) {
       parent: p.T, from: k, x: bx, y: by, ang: cAng, // una paleta hija madura casi del tamaño de la madre: las de una tuna son parejas, apenas
       // menores arriba. Encadenar 0,7–0,9 por generación la volvía una culebra que se afina
       L: hanging ? p.L * range(r, 0.9, 1.08) : o.segment * range(r, 0.8, 1) * Math.max(0.74, 1 - 0.055 * (p.gen + 1)), gen: p.gen + 1,
-      z: p.z + (r() < 0.5 ? 1 : -1) * range(r, 0.3, 0.7), side: p.side, facing: hanging ? gauss(r, 0.55) : p.facing * 0.3 + gauss(r, 0.4), zz,
+      z: p.z + (r() < 0.5 ? 1 : -1) * range(r, 0.3, 0.7), side: p.side, facing: hanging ? gauss(r, 0.55) : p.facing * 0.3 + gauss(r, 0.55), zz,
     });
   };
   let made = 0, refills = 0;
@@ -691,7 +691,9 @@ function growFlat(B: BodyBuilder, o: Resolved, hanging: boolean) {
     const zq = Math.max(q.zz, (ctx.anchor?.back ?? 0) + hw * Math.abs(Math.sin(facing)) + hw * 0.16 + 1);
     const J = q.parent < 0
       ? B.node(q.x, q.y, -1, 0, 1, 1.5, 0, zq)
-      : B.node(q.x + jx * 1.5, q.y + jy * 1.5, q.parent, birth, 0.7, 1.5, 1, zq);
+      // la unión, a la profundidad de la madre: el salto en z lo da la paleta, no la unión. Una
+      // unión que apunta hacia quien mira no se puede mecer de lado (el viento la gira sobre y)
+      : B.node(q.x + jx * 1.5, q.y + jy * 1.5, q.parent, birth, 0.7, 1.5, 1, B.b.z(q.parent));
     if (q.parent < 0) B.pins.push({ node: J, side: ctx.side, t: ctx.anchor ? (ctx.side % 2 === 0 ? (q.x - ctx.anchor.x) / ctx.anchor.w : (q.y - ctx.anchor.y) / ctx.anchor.h) : ctx.at, off: 0 });
     const M = B.node(mx, my, J, birth + 0.04, 4, vis, vis * 0.9, zq);
     const T = B.node(tx, ty, M, birth + 0.08, 4, vis * 0.5, vis * 0.45, zq);
@@ -744,7 +746,7 @@ export function cactus(o: CactusOptions = {}): Species {
     depth,
     // casi rígidos: un columnar gira unas centésimas de radián con viento sostenido; en las
     // paletas y los eslabones cede la unión (su grosor estructural es el más delgado)
-    bend: { ...DEFAULT_BEND, bend: form === "hanging" ? 0.22 : form === "pads" ? 0.08 : 0.025, sway: flat ? 4.5 : 7, swayTrunk: flat ? 3 : 4, damping: 0.45, stiffness: flat ? 2 : 1, ...o.bend },
+    bend: { ...DEFAULT_BEND, bend: form === "hanging" ? 0.35 : form === "pads" ? 0.08 : 0.025, sway: flat ? 4.5 : 7, swayTrunk: flat ? 3 : 4, damping: 0.45, stiffness: flat ? 2 : 1, ...o.bend },
     leaf: { ...DEFAULT_LEAF },
     look: (p: Palette) => ({
       stems: [p.stem], leaves: p.leaves, flowers: p.flowers, pollen: p.pollen,
