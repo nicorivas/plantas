@@ -55,8 +55,8 @@ Un árbol templado sigue su modelo solo de joven; de adulto lo reitera desde yem
 TreeQSM, con su topología completa (el padre de cada cilindro, la rama y su orden). Licencia CC-BY 4.0.
 - **Roble:** 19 *Quercus robur* vivos de Wytham Woods (Calders y otros 2022,
   https://zenodo.org/records/7307956). Del zip de 39 GB se sacaron solo los 19 más chicos, una
-  corrida por árbol, unos 160 MB, por rangos (`tools/rget.py` de la sesión: una solicitud por
-  archivo). Se dejó fuera el árbol 225, quebrado: 10,9 m de alto con un DAP de 0,66 m y solo 9
+  corrida por árbol, unos 160 MB, por rangos (`rget.py`, aquí: una solicitud por archivo; `rzip.py`
+  lista el zip). Se dejó fuera el árbol 225, quebrado: 10,9 m de alto con un DAP de 0,66 m y solo 9
   ramas madre.
 - **Haya:** 15 *Fagus sylvatica* de Bélgica (Demol y otros 2021, https://zenodo.org/records/4557401),
   3 MB.
@@ -144,5 +144,7 @@ con la vista de costado). `medidas/`: la comparación de los árboles calibrados
 
 **Para repetirlo:**
 
+    python3 informes/2026-10-11-tabla-de-arboles/rzip.py <url del zip> list > lista.txt
+    python3 informes/2026-10-11-tabla-de-arboles/rget.py <url del zip> <carpeta> <nombres dentro del zip>
     python3 informes/2026-10-11-tabla-de-arboles/qsm_a_json.py <roble.json> <archivos .mat>
     CALIB=<carpeta> CALIB_ARBOL=oak CALIB_DATOS=<roble.json> [CALIB_BUSCAR=1] npx vitest run test/zz-calibrar.test.ts
