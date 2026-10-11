@@ -10,7 +10,7 @@
 import { mix } from "../core/color";
 import { rng } from "../core/rng";
 import type { Palette } from "../species/types";
-import { hue } from "./colors";
+import { PARTS, hue } from "./colors";
 import { headReach, layoutFlower, pieceNow, piecePoint, toPage } from "./geometry";
 import { type Hue, type PetalSpec, petalOutline } from "./petal";
 import type { FlowerSpec, Whorl } from "./spec";
@@ -165,14 +165,16 @@ const SUN = (() => { const v = [-0.5, -0.62, 0.6], l = Math.hypot(v[0], v[1], v[
  * la página), en un cuadrado de medio lado `half` centrado en (cx, cy), abierta (`e` = 1) o en
  * botón (0): cada pieza en una malla chica, de atrás hacia adelante, con una luz sencilla. Es la
  * tarjeta de una flor que se ve chica (menos de ~28 px de dispositivo). Devuelve el alcance de la
- * cabeza en unidades del tamaño de la flor (para escalar la tarjeta).
+ * cabeza en unidades del tamaño de la flor (para escalar la tarjeta). Con `w` (de 0 a 1), marchita:
+ * las piezas que se marchitan, caídas y hacia el pardo de `PARTS.wilted` (el 2D no tiene sombreador).
  */
-export function paintCard(c: Ctx2D, spec: FlowerSpec, p: Palette, cx: number, cy: number, half: number, theta: number, e: number): number {
+export function paintCard(c: Ctx2D, spec: FlowerSpec, p: Palette, cx: number, cy: number, half: number, theta: number, e: number, w = 0): number {
   const axis = [0, -Math.sin(theta), Math.cos(theta)] as [number, number, number];
   const pieces = layoutFlower(spec, 1, axis, 7);
   const reach = headReach(pieces);
   const s = (half * 0.92) / Math.max(1e-6, reach);
-  const st = { grow: 1, e, w: 0, nod: 0 };
+  const st = { grow: 1, e, w, nod: 0 };
+  const wilted = hue(PARTS.wilted, p);
   const now = { L: 0, r0: 0, ab: 0, curl: 0, reflex: 0, alpha: 1 };
   const quads: { z: number; pts: number[]; col: string }[] = [];
   const NV = 5, NU = 3;
@@ -205,6 +207,7 @@ export function paintCard(c: Ctx2D, spec: FlowerSpec, p: Palette, cx: number, cy
       else if (inside && pat.eye && v < (pat.eyeTo ?? 0.2)) col = hue(pat.eye, p);
       else if (inside && pat.claw && v < (pat.clawTo ?? 0.3)) col = mix(hue(pat.claw, p), col, v / (pat.clawTo ?? 0.3));
       if (pat.tip && v > (pat.tipFrom ?? 0.8)) col = hue(pat.tip, p);
+      if (w > 0 && P.fate !== 0) col = mix(col, wilted, 0.7 * w);
       const lit = 0.62 + 0.5 * Math.max(0, nx * SUN[0] + ny * SUN[1] + nz * SUN[2]);
       const k = Math.min(1.25, lit);
       col = k >= 1 ? mix(col, "#ffffff", (k - 1) * 0.5) : mix(col, "#000000", 1 - k);

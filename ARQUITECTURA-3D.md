@@ -493,6 +493,20 @@ export const tulip = (o = {}) => flowering({ flower: TULIP, stems: [1, 3], heigh
   pone sus genomas en `look.blooms` y llama a `b.bloom(node, genome, size, birth, open, reach, axis?)`
   o, para una inflorescencia entera, a `growInflorescence(b, cx, top, dir, I, target, rng)`. `reach`
   es `unitReach(spec) * size`: la esfera de la cabeza que la física deja libre (`setClearance`).
+- **La mata** (`FloweringOptions`): `stems` (varas, o un rango), `height` (hasta la
+  inflorescencia), `size`, `lean`; el cabeceo por peso con `sag` (cuánto cede la vara), `load`
+  (cuánto pesa la cabeza, en pesos de la vara; por omisión crece con el área de la flor) y `lift`
+  (cuánto vuelve la punta hacia la luz): un girasol es `load` alto y `lift` bajo. Las hojas, con
+  `leaf` (un `LeafSpec` o un nombre de `LEAVES`: `elliptic`, `ovate`, `obovate`, `lanceolate`,
+  `cordate`, `orbicular`, `serrate`, `willow`, `pinna`, `strap`, `needle`… no hay `linear`: para una
+  hoja angosta, `strap` o `willow`), `basal` (roseta) y `stemLeaves` con `stemLeafSize`. Una
+  variedad de color es el mismo genoma con otro `color` en sus verticilos
+  (`{ ...TULIP, whorls: TULIP.whorls.map(…) }`); en mocha cuidar que no salga rosado lo que es
+  rojo (la paleta no tiene rojo oscuro).
+- **El orden de apertura** sale de la posición: 0 es abajo en un eje (racimo, espiga, panícula,
+  corimbo: lo de abajo es también lo de afuera del techo) y el borde en una umbela; `order: "up"` u
+  `"out"` abren eso primero, `"down"` al revés. Los botones aparecen con su tramo del eje (el ápice
+  los arma mientras se alarga) y abren cuando les toca. Lo prueba `flores-revision.test.ts`.
 - **La flor de siempre** (`b.flower(node, size, petals, tone, birth)`) sigue andando: el motor la
   traduce a `simpleFlower(petals, look.flowers[tone], look.pollen)`, que abre rápido y no se marchita.
 

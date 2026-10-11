@@ -103,7 +103,11 @@ export function placeBloom(b: SkeletonBuilder, cx: InflorescenceContext, node: n
   const r = rng(t.seed ^ 0xa715);
   const f = axis ?? facingAxis(t.spec.face, dir, t.spec.droop);
   const a: Vec3 = norm([f[0] + gauss(r, 0.12), f[1] + gauss(r, 0.08), f[2] + gauss(r, 0.12)]);
-  const birth = t.birth + (open - t.open) * 0.5;
+  // el botón aparece, a más tardar, poco después de su tramo del eje: el ápice arma los botones
+  // mientras el eje se alarga (la dedalera no es una vara pelada que después se llena)
+  let appear = 0;
+  for (let k = node, q = 0; k >= 0 && q < 4; k = b.parentOf(k), q++) appear = Math.max(appear, b.birthOf(k));
+  const birth = Math.min(t.birth + (open - t.open) * 0.5, appear + 0.04);
   const petals = t.spec.whorls.find((w) => w.organ === "petal" || w.organ === "tepal" || w.organ === "ligule")?.count ?? 5;
   return b.bloom(node, t.genome, size, birth, open, reach * size + 0.5, a, petals);
 }
@@ -201,7 +205,8 @@ export function growInflorescence(
         if (d[2] < 0 && b.z(hub) + d[2] * Lp < cx.zMin + 2) d = norm([d[0], d[1], Math.max(d[2], -0.2)]);
         const len = (ball ? Lp * 0.5 : Lp) * (1 + gauss(r, 0.06));
         const node = segment(b, cx, hub, d, len, Math.max(0.25, stemRadius * 0.35), tone, t.birth);
-        put(node, d, orderOf(I.order ?? (ball ? "random" : "out"), polar / cap, r), k, ball ? d : undefined);
+        // la posición va de 0 afuera (el borde del casquete) a 1 al centro: «out» abre el borde primero
+        put(node, d, orderOf(I.order ?? (ball ? "random" : "out"), 1 - polar / cap, r), k, ball ? d : undefined);
       }
       break;
     }

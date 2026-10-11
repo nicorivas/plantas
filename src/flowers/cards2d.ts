@@ -17,15 +17,15 @@ type Img = { canvas: HTMLCanvasElement | OffscreenCanvas; reach: number };
 const cache = new WeakMap<FlowerSpec, Map<string, Img>>();
 
 /** La tarjeta de un genoma en una paleta, una vista y abierta o en botón (cacheada). */
-function card(spec: FlowerSpec, v: PlantView, view: number, open: boolean): Img {
+function card(spec: FlowerSpec, v: PlantView, view: number, open: boolean, wilted = false): Img {
   let m = cache.get(spec);
   if (!m) { m = new Map(); cache.set(spec, m); }
-  const key = `${v.palette.name}|${view}|${open ? 1 : 0}`;
+  const key = `${v.palette.name}|${view}|${open ? 1 : 0}|${wilted ? 1 : 0}`;
   let img = m.get(key);
   if (!img) {
     const cv = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(CELL, CELL) : Object.assign(document.createElement("canvas"), { width: CELL, height: CELL });
     const c = cv.getContext("2d") as CanvasRenderingContext2D;
-    const reach = paintCard(c, spec, v.palette, CELL / 2, CELL / 2, CELL / 2, CARD_VIEWS[view], open ? 1 : 0);
+    const reach = paintCard(c, spec, v.palette, CELL / 2, CELL / 2, CELL / 2, CARD_VIEWS[view], open ? 1 : 0, wilted ? 1 : 0);
     img = { canvas: cv, reach };
     m.set(key, img);
   }
@@ -61,7 +61,8 @@ export function drawBlooms2D(c: CanvasRenderingContext2D, v: PlantView, here: (k
     const la = Math.hypot(ax[0], ax[1]);
     let up = la > 0.08 ? Math.atan2(ax[1], ax[0]) : -Math.PI / 2;
     up += turn + nod;
-    const img = card(spec, v, cardView(ax), st.e > 0.5);
+    // marchita, su propia tarjeta (pardo y caída): sin ella, en 2D una flor seca seguía fresca
+    const img = card(spec, v, cardView(ax), st.e > 0.5, st.w > 0.5);
     const scale = (0.35 + 0.65 * st.grow) * (0.7 + 0.3 * st.e) * (1 - 0.25 * st.w);
     const half = ((img.reach * F.size[j]) / 0.92) * scale;
     const fade = spec.fate === "drop" ? 1 - Math.min(1, Math.max(0, (st.w - 0.55) / 0.45)) : 1;

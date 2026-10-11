@@ -530,6 +530,12 @@ export function shadowBelow(plants: Frame["plants"], solids: readonly Solid[], t
     const bottom = s.y + s.h;
     let reach = 0;
     for (let i = 0; i < B.n; i++) if (B.y[i] <= s.y + 1) reach = Math.max(reach, B.y[i] + ky * (B.z[i] + 6) - bottom);
+    // una hoja larga o una cabeza de flor llega más lejos de su nodo que 6 px: la roseta basal de
+    // una mata con flores (hojas de 45 px casi horizontales, que se curvan hacia abajo) daba su
+    // mancha bajo el suelo. Tapar de más no se ve: el sólido, como prisma, ya le hace sombra ahí
+    const L = v.sk?.leaves, F = v.sk?.flowers;
+    if (L) for (let i = 0; i < L.count; i++) { const k = L.node[i]; if (B.y[k] <= s.y + 1) reach = Math.max(reach, B.y[k] + 0.5 * L.length[i] + ky * (B.z[k] + L.length[i]) - bottom); }
+    if (F) for (let i = 0; i < F.count; i++) { const k = F.node[i], R = F.reach[i]; if (B.y[k] <= s.y + 1) reach = Math.max(reach, B.y[k] + R + ky * (B.z[k] + R) - bottom); }
     if (pf.pot) reach = Math.max(reach, by + ky * (pf.pot.z + pf.pot.box.w / 2) - bottom);
     if (reach > 0) out.set(s, Math.max(out.get(s) ?? 0, reach / ky));
   }
