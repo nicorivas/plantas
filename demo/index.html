@@ -381,7 +381,14 @@
   }
   addEventListener("hashchange", mostrar);
   // «Las flores del vivero» abre el vivero filtrado por la familia de flores
-  $("ver-flores").addEventListener("click", () => { estado.familia = "flores"; guardar(); if (viveroListo) { pintarEstado(); filtrar(); resembrarCatalogoPlantas(); } });
+  // (y, si en la vitrina había otra cosa, una flor: se llegaba a las flores con una Monstera a la vista)
+  $("ver-flores").addEventListener("click", () => {
+    estado.familia = "flores";
+    const otra = planta(estado.planta).fam !== "flores";
+    if (otra) Object.assign(estado, { planta: "tulipan", semilla: 1, variedad: "", colgar: false });
+    guardar();
+    if (viveroListo) { pintarEstado(); filtrar(); resembrarCatalogoPlantas(); if (otra) { resembrarEscaparate(); resembrarCatalogoMacetas(); } }
+  });
 
   $("viento").addEventListener("input", (e) => { g.wind.strength = +e.target.value; });
   $("soltar").addEventListener("click", () => g.shed(scrollX + innerWidth / 2, scrollY + innerHeight / 2, Math.max(innerWidth, innerHeight), 0.35));

@@ -597,6 +597,11 @@ trae `.varieties` (`wildSpecies`, la misma forma que `gardenSpecies` de f2). Se 
 - El racimo pone una flor por nodo: una espiga de lavanda de 100 flores son 100 nodos (aguanta, pero
   la física paga: en el macizo de la demo la lavanda tiene 685 nodos, la que más). Para inflorescencias
   de flores de 1 a 3 px, mejor la tarjeta de la inflorescencia entera (flores-especies.md §5.6).
+- De la revisión final: un árbol con `blossoms` y genoma (el cerezo) florece en corimbos de 2 a 5
+  flores en su pedicelo, pero con la copa entera de hojas adultas no se ve en flor: falta una fase
+  (flor antes que hoja, la hoja joven y bronceada). El anthurium de flor no está; los cactus siguen
+  con sus flores de `body3d.ts`. Las hojas de la vara (`flowering()`) nacen detrás del ápice, con su
+  nudo, para que la vara no suba pelada.
 - De las pistas de especies: la boca de dragón se ve abierta; el capachito es una bola con capucha;
   la rosa, la dalia y la peonía con folíolos sueltos, la cala sin hoja sagitada; el trébol y el diente
   de león del prado con hojas de pasto; en 2D, los estambres y el pistilo de las flores grandes como

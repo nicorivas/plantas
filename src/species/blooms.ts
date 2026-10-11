@@ -177,7 +177,10 @@ export function flowering(o: FloweringOptions = {}): Species {
           const pDir = branchDir(h3, range(r, 0.7, 1.0), q * 2.39996 + r());
           const [tp, nm] = aimLeaf(r, h3, pDir, aim);
           const L = leafL * (o.stemLeafSize ?? 0.55) * (1 - 0.3 * q / Math.max(1, nsl)) * range(r, 0.85, 1.1);
-          const leaf = b.leaf(at, signedAngle(h3, tp), L, range(r, 0.8, 1.05), Math.floor(r() * 4), birth0 * 0.6 + 0.1 * q);
+          // nace poco después de su nudo: la hoja se despliega detrás del ápice mientras la vara
+          // sube (con un reloj fijo por orden, las de arriba de un girasol nacían con la vara ya
+          // alta y la vara subía pelada)
+          const leaf = b.leaf(at, signedAngle(h3, tp), L, range(r, 0.8, 1.05), Math.floor(r() * 4), Math.min(birth0, b.birthOf(at) + 0.03));
           b.leafPose(leaf, tp, nm);
         }
         const top = nodes[nodes.length - 1];

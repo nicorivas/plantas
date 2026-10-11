@@ -889,7 +889,11 @@ cada pista):
   dalia) salen como cuadros claros. Una enredadera sobre una tarjeta que se mueve rápido mete sus hojas
   en ella mientras se mueve (el copihue, hasta 19 px): por eso su tarjeta de la demo es fija. De
   criterio, para Nico: los rojos en mocha (amapola, añañuca, copihue, rosa) y las cabezas agrandadas
-  respecto de la planta para que se lean en la página.
+  respecto de la planta para que se lean en la página. De la revisión final
+  (`informes/2026-10-flores/revision-final/revision.md`): **el cerezo no se ve en flor** (sus flores,
+  ahora en corimbos, quedan bajo una copa de hojas adultas: un cerezo florece antes que la hoja); el
+  anthurium de flor (*A. andraeanum*, espata y espádice) no está; los cactus siguen con sus flores de
+  antes; el centro de la rosa se ve hundido.
 - **Cactus y suculentas.** La GPU de `cactus.html` a DPR 2 es 7 ms; las espinas de la base y alguna
   flor se dibujan 1 a 3 px sobre su sólido (como en 2D); faltan los dientes del aloe y del agave; las
   suculentas en 2D se ven más espinudas que en `2d-final`.

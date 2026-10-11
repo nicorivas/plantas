@@ -595,8 +595,21 @@ export function foliate(b: SkeletonBuilder, r: Rng, o: FoliateOptions): Foliage 
       add(0.65 + gauss(r, 0.1), phi0 + 3.3 + gauss(r, 0.2), 0.9);
       if (o.blossoms > 0 && r() < o.blossoms) {
         const sz = o.size * range(r, 0.45, 0.65), born = Math.min(1, birth + 0.08);
-        if (o.bloom) b.bloom(i, 0, sz, born - 0.08, born, unitReach(o.bloom) * sz + 0.5, undefined, 5);
-        else b.flower(i, sz, 5, Math.floor(r() * 4), born);
+        if (o.bloom) {
+          // un corimbo colgante de 2 a 5 flores (3–4 casi siempre), cada una en su pedicelo de 1 a
+          // 1,8 veces la flor, abierto alrededor de la punta y hacia abajo (flores-especies.md, el
+          // cerezo). Con una flor suelta por punta, un cerezo de 290 px tenía 30 flores y se veía verde
+          const nf = 2 + Math.min(3, Math.floor(range(r, 0.6, 3.4)));
+          const down: Vec3 = [-up[0], -up[1], 0];
+          const reach = unitReach(o.bloom) * sz + 0.5;
+          for (let q = 0; q < nf; q++) {
+            const pet = branchDir(H, range(r, 0.55, 1.15), phi0 + (q * Math.PI * 2) / nf + gauss(r, 0.3));
+            const d = norm([pet[0] + down[0] * 0.55, pet[1] + down[1] * 0.55, Math.abs(pet[2]) * 0.6 + 0.15]);
+            const L = sz * range(r, 1, 1.8);
+            const pn = b.node(X + d[0] * L, Y + d[1] * L, i, born - 0.08, 0.3, 0, Math.max(2, Z + d[2] * L));
+            b.bloom(pn, 0, sz * range(r, 0.9, 1.08), born - 0.08, born + 0.025 * q, reach, undefined, 5);
+          }
+        } else b.flower(i, sz, 5, Math.floor(r() * 4), born);
       }
       continue;
     }

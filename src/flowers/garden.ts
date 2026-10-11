@@ -110,13 +110,15 @@ export const ROSE: FlowerSpec = {
       petal: rosePetal({ cup: 0.9, reflex: 1.1, curl: 0.2 }) },
     { organ: "petal", count: 10, spiral: true, length: 0.85, radius: 0.1, height: 0.03, angle: [0.08, 0.72, 0.4], budLength: 0.88, budCurl: 0.3, color: ROSE_RED,
       petal: rosePetal({ cup: 1.3, reflex: 0.7 }) },
-    { organ: "petal", count: 12, spiral: true, length: 0.62, radius: 0.05, height: 0.08, angle: [0.05, 0.3, 0.4], budLength: 0.92, budCurl: 0.2, color: ROSE_RED,
+    // los de adentro, casi cerrados: desde afuera se les ve el envés, que va del color de la flor
+    // (sacado del pigmento salía pálido y el centro se veía como una burbuja de vidrio)
+    { organ: "petal", count: 12, spiral: true, length: 0.62, radius: 0.05, height: 0.08, angle: [0.05, 0.3, 0.4], budLength: 0.92, budCurl: 0.2, color: ROSE_RED, back: ROSE_RED,
       petal: rosePetal({ cup: 1.6, aspect: 1.1, reflex: 0.2, pigment: 0.6 }) },
   ],
 };
 
 const roseVariety = (name: string, color: Hue, claw?: Hue) =>
-  recolor(ROSE, name, (w) => (corolla(w) ? { color, pattern: claw ? { claw, clawTo: 0.22 } : undefined } : undefined));
+  recolor(ROSE, name, (w) => (corolla(w) ? { color, back: w.back && color, pattern: claw ? { claw, clawTo: 0.22 } : undefined } : undefined));
 
 /** Rosa mosqueta (Rosa rubiginosa), la silvestre de Chile: 5 pétalos rosados de base blanca, muchos estambres amarillos. */
 export const ROSEHIP: FlowerSpec = {
@@ -138,7 +140,7 @@ export const ROSES: Record<string, FlowerSpec> = {
   yellow: roseVariety("rosa amarilla", two((c) => mix(c.yellow, c.peach, 0.45), (c) => mix(c.yellow, c.base, 0.15)), two((c) => mix(c.yellow, c.text, 0.3), (c) => c.yellow)),
   white: roseVariety("rosa blanca", PARTS.white, two((c) => mix(c.yellow, c.text, 0.6), (c) => mix(c.yellow, c.base, 0.75))),
   // 'Peace': crema con el borde rosado
-  peace: recolor(ROSE, "rosa Peace", (w) => (corolla(w) ? { color: two((c) => mix(c.yellow, c.rosewater, 0.5), (c) => mix(c.yellow, c.base, 0.45)), pattern: { edge: two((c) => c.pink, (c) => mix(c.pink, c.red, 0.3)), edgeWidth: 0.16 } } : undefined)),
+  peace: recolor(ROSE, "rosa Peace", (w) => (corolla(w) ? { color: two((c) => mix(c.yellow, c.rosewater, 0.5), (c) => mix(c.yellow, c.base, 0.45)), back: w.back && two((c) => mix(c.yellow, c.rosewater, 0.5), (c) => mix(c.yellow, c.base, 0.45)), pattern: { edge: two((c) => c.pink, (c) => mix(c.pink, c.red, 0.3)), edgeWidth: 0.16 } } : undefined)),
   wild: ROSEHIP,
 };
 

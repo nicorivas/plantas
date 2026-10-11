@@ -26,4 +26,8 @@ de maneras realistas, que se vean realistas y que haya mucha variedad.
   dos pistas juntado, el `README.md` y `ARQUITECTURA-3D.md` al día; medidas (`integracion/medir/`, con
   la penetración de las flores) y capturas (`integracion/capturas/`).
 
+- `revision-final/`: la revisión final con ojos nuevos contra los tres pedidos de Nico (`revision.md` y
+  `capturas/`): la vara que subía pelada, el cerezo en corimbos (que todavía no se ve en flor), el
+  envés de los pétalos de adentro de la rosa y el enlace a las flores del vivero; lo que queda.
+
 Cada agente agrega aquí su carpeta o su nota (fusiones, integración, revisión final).
