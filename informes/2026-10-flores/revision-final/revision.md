@@ -170,3 +170,10 @@ Suite: **680 pasan, 1 omitida** (677 antes, más las 3 nuevas); `npm run check` 
   sección de la demo en mocha en 3D y en 2D; los cactus.
 - `capturas/rosa-cerezo-antes-despues.jpg`: las rosas antes y después del envés; el cerezo antes,
   después y en el vivero en latte.
+
+## Avisos
+
+Dos «Corregida» a Plants, con enlaces al vite de Nico (5281, que sirve `main`): la rosa
+(`20261011071837-b2203094`) y la vara con hojas del girasol y de toda `flowering()`
+(`20261011071839-db6dbe34`). El cerezo no lo avisé: cambió poco a la vista. Mi vite (5396) y la sesión
+`revision-flores` quedaron cerrados.
