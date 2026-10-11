@@ -321,29 +321,45 @@ export function growRosette(o: RosetteOptions, ctx: GrowContext, b: SkeletonBuil
     const towardDown = Math.sign(-uy * Math.cos(tipDir) + ux * Math.sin(tipDir)) || side;
     const maturity = unfurling ? 0 : Math.max(0, Math.min(1, (o.maturity ?? 0.8) * (0.2 + 1.0 * age) + gauss(r, 0.08)));
     const arch = unfurling ? 0 : towardDown * (o.arch ?? 0.3) * (0.4 + 0.6 * age) * range(r, 0.8, 1.2);
-    const leaf = b.leaf(node, towardDown * drop, L, unfurling ? 0.2 : range(r, 0.9, 1.1), Math.floor(r() * 4), Math.min(1, birth0 + 0.15), age, maturity, arch);
-    if (flat) continue;
+    // el ancho y el tono, en el mismo orden de siempre (la semilla da la misma planta)
+    const wid = unfurling ? 0.2 : range(r, 0.9, 1.1), tone = Math.floor(r() * 4);
+    const birthL = Math.min(1, birth0 + 0.15);
+    if (flat) { b.leaf(node, towardDown * drop, L, wid, tone, birthL, age, maturity, arch); continue; }
     // la pose libre de sólidos que no atraviesa las láminas ya puestas: si la pedida cruza alguna,
     // se prueba girada sobre el nervio o más o menos caída
-    let [tip, nrm, free] = clearPose(x, y, z, L, hw, ctx.solids, (f) => blade(pl, ang(phiEnd, f)), behind);
-    if (free && placed.length) {
-      let most = bladeCrossings({ x, y, z, t: tip, n: nrm, L, hw }, placed);
-      for (let c = 0; c < TRIES.length && most > 0; c++) {
-        const [dt, dd] = TRIES[c];
-        const [t2, n2, ok] = clearPose(x, y, z, L, hw, ctx.solids, (f) => blade(pl, ang(phiEnd + dd, f), dt), behind);
-        if (!ok) continue;
-        const m = bladeCrossings({ x, y, z, t: t2, n: n2, L, hw }, placed);
-        if (m < most) { most = m; tip = t2; nrm = n2; }
+    const poseOf = (Ls: number): [Vec3, Vec3, boolean] => {
+      const hs = Ls * aspect * 0.5;
+      let [tip, nrm, free] = clearPose(x, y, z, Ls, hs, ctx.solids, (f) => blade(pl, ang(phiEnd, f)), behind);
+      if (free && placed.length) {
+        let most = bladeCrossings({ x, y, z, t: tip, n: nrm, L: Ls, hw: hs }, placed);
+        for (let c = 0; c < TRIES.length && most > 0; c++) {
+          const [dt, dd] = TRIES[c];
+          const [t2, n2, ok] = clearPose(x, y, z, Ls, hs, ctx.solids, (f) => blade(pl, ang(phiEnd + dd, f), dt), behind);
+          if (!ok) continue;
+          const m = bladeCrossings({ x, y, z, t: t2, n: n2, L: Ls, hw: hs }, placed);
+          if (m < most) { most = m; tip = t2; nrm = n2; }
+        }
       }
+      // una hoja acorralada contra el borde: de frente en la página, como en 2D
+      if (!free) {
+        const flatPl = stemPlane(ux, uy, side > 0 ? 0 : Math.PI);
+        [tip, nrm, free] = clearPose(x, y, z, Ls, hs, ctx.solids, (f) => [planeDir(flatPl, ang(phiEnd, f)), [0, 0, 1]], behind);
+      }
+      return [tip, nrm, free];
+    };
+    // si ni así queda libre, más chica (una hoja nueva en un pecíolo corto, junto al borde del
+    // macetero); y si tampoco, no sale: la física solo la gira alrededor de z y una peltada metida
+    // en su macetero no salía (peperomia, semilla 105 del lab: 9,5 px)
+    let Lf = L, [tip, nrm, free] = poseOf(L);
+    for (const k of [0.75, 0.55]) {
+      if (free) break;
+      Lf = L * k;
+      [tip, nrm, free] = poseOf(Lf);
     }
-    // una hoja acorralada contra el borde: de frente en la página, como en 2D, donde la física
-    // sí la saca girando
-    if (!free) {
-      const flatPl = stemPlane(ux, uy, side > 0 ? 0 : Math.PI);
-      [tip, nrm] = clearPose(x, y, z, L, hw, ctx.solids, (f) => [planeDir(flatPl, ang(phiEnd, f)), [0, 0, 1]], behind);
-    }
+    if (!free) continue;
+    const leaf = b.leaf(node, towardDown * drop, Lf, wid, tone, birthL, age, maturity, arch);
     b.leafPose(leaf, tip, nrm);
-    placed.push({ x, y, z, t: tip, n: nrm, L, hw });
+    placed.push({ x, y, z, t: tip, n: nrm, L: Lf, hw: Lf * aspect * 0.5 });
   }
   return shoots;
 }

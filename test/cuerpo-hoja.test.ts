@@ -7,7 +7,9 @@ import type { Box } from "../src/core/geom";
 import { type Vec3, cross, dot, len } from "../src/core/quat";
 import { LEAVES, type LeafSpec } from "../src/leaves/spec";
 import { LEAF_THICK_MAX, leafLayers, leafLook3D, leafThickness } from "../src/render3d/leaves3d";
+import { leafMaterials, leafUniforms } from "../src/render3d/materials";
 import { leafGrid } from "../src/render3d/plant3d";
+import { ShaderLib, Texture } from "three";
 import { type PlacedBlade, bladeCrossings, faceViewer, limitTip } from "../src/species/elastica";
 import { alocasia, anthurium, banana, calathea, monstera, peperomia, pilea, syngonium } from "../src/species/rosette";
 import type { Species } from "../src/species/types";
@@ -129,5 +131,17 @@ describe("pecíolos con el grosor de su lámina", () => {
       expect(2 * top, `hoja ${i}`).toBeGreaterThan(L.length[i] / 40);
       expect(base, `hoja ${i}`).toBeGreaterThan(top * 1.2);
     }
+  });
+});
+
+describe("el canto en el sombreador", () => {
+  it("una hoja sin grosor (una sola capa) no pinta su envés como canto", () => {
+    // con una capa (z = 1) el envés cumplía «capa > −0,98» y salía pintado como canto: sin la
+    // normal de la copa, sin contraluz y con el color del haz, en todas las hojas de los árboles
+    const { material } = leafMaterials(leafUniforms(), new Texture());
+    const sh = { uniforms: {}, vertexShader: ShaderLib.lambert.vertexShader, fragmentShader: ShaderLib.lambert.fragmentShader };
+    material.onBeforeCompile(sh as never, undefined as never);
+    expect(sh.fragmentShader).toMatch(/gRim = uThick > 0\.0 &&/);
+    expect(sh.fragmentShader).toMatch(/uniform float uThick;/);
   });
 });

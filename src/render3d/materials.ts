@@ -283,14 +283,15 @@ function patchLeaf(shader: WebGLProgramParametersWithUniforms, U: LeafUniforms, 
       // la normal de la copa en este punto: el gradiente del elipsoide (página → vista)
       vSphere = normalize(normalMatrix * normalize((gPos - uCrownC) / (uCrownR * uCrownR)));`);
   shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", `#include <common>\n${DITHER_GLSL}\n${LEAF_VARYINGS}\nuniform vec3 uTransmit;\nuniform float uTranslucency;\nuniform vec3 uSun;\nuniform float uGloss;\nuniform float uSheen;\nuniform float uWax;\nvec3 gLeafN;\nfloat gHaz;\nfloat gRim;`)
+    .replace("#include <common>", `#include <common>\n${DITHER_GLSL}\n${LEAF_VARYINGS}\nuniform vec3 uTransmit;\nuniform float uTranslucency;\nuniform vec3 uSun;\nuniform float uGloss;\nuniform float uSheen;\nuniform float uWax;\nuniform float uThick;\nvec3 gLeafN;\nfloat gHaz;\nfloat gRim;`)
     .replace("#include <map_fragment>", `
       if (dither(gl_FragCoord.xy) > uAlpha * vMisc.w) discard;
       // de haz o de envés: la cara que se ve, con el espejo de la hoja
       bool haz = gl_FrontFacing == (vFlip > 0.0);
       // el canto: las capas de adentro, y la de afuera vista desde el otro lado (asoma bajo la
-      // cara de canto); con una sola capa (z = 1) no hay canto
-      gRim = (haz ? vLayer < 0.98 : vLayer > -0.98) ? 1.0 : 0.0;
+      // cara de canto). Con una sola capa (z = 1, uThick = 0) no hay canto: sin esta guarda, el
+      // envés de toda hoja sin grosor (las de los árboles) se pintaba como canto
+      gRim = uThick > 0.0 && (haz ? vLayer < 0.98 : vLayer > -0.98) ? 1.0 : 0.0;
       vec2 uvL = haz ? vMapUv : vUvB;
       if (gRim > 0.5) uvL = vMapUv;
       vec4 leafTexel = texture2D(map, uvL);

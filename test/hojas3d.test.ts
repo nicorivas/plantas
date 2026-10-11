@@ -143,3 +143,26 @@ describe("el aspecto de cada genoma en 3D", () => {
     expect(leafLook3D(LEAVES.oak, true, 10).gloss).toBeGreaterThanOrEqual(0);
   });
 });
+
+describe("una lámina sin pose libre", () => {
+  it("una peltada junto al borde de su macetero no queda metida en él: sale más chica o no sale (peperomia, semilla 89)", () => {
+    // en el lab (peperomia, semilla 105) una hoja vieja quedaba con lo de detrás de la unión
+    // 9,5 px dentro de su macetero, y la física no la sacaba: solo la gira alrededor de z
+    const pot: Box = { x: 600, y: 760, w: 62, h: 56 };
+    const S = [GROUND, pot];
+    const sk = growIn(peperomia(), { ...context(pot, 0, 0.5, S, 89), z: 31 }).grown.skeleton;
+    const L = sk.leaves, behind = LEAVES.peperomia.peltate ?? 0;
+    let posed = 0;
+    for (let i = 0; i < L.count; i++) {
+      const t = [L.tip[i * 3], L.tip[i * 3 + 1], L.tip[i * 3 + 2]];
+      if (Number.isNaN(t[0])) continue;
+      posed++;
+      const k = L.node[i], len = L.length[i];
+      for (const a of [1, 0.55, -behind]) {
+        const z = Math.max(0, sk.z[k] + t[2] * a * len);
+        expect(insideAny3(sk.x[k] + t[0] * a * len, sk.y[k] + t[1] * a * len, z, S, 1), `hoja ${i}, ${a}`).toBe(false);
+      }
+    }
+    expect(posed).toBeGreaterThan(6);
+  });
+});
