@@ -2,7 +2,9 @@
 
 Nico decidió llevar la librería a 3D con three.js: luz real con la paleta, plantas que pueden
 pasar por detrás de las tarjetas, y el trabajo en workflows sobre este repo. El estado 2D quedó
-en el tag `2d-final`.
+en el tag `2d-final`. Al 11-oct están hechas la tanda A (la base) y la tanda B (las especies, su
+fusión y la integración); falta la revisión final de la tanda B y la tanda C (los shaders). Para
+ver dónde quedó: `integracion/integracion.md`.
 
 - `encargo.md`: lo que todos los agentes leen: lo que dijo Nico, el contrato con el DOM, cómo se
   ve, cómo crece, dónde se trabaja y las tandas.
@@ -41,3 +43,9 @@ Cada agente agrega aquí su carpeta con su plan, su informe o su revisión.
   cómo se resolvieron, el arreglo de las hojas que caen entre letras, las medidas de todas las
   páginas y lo que queda para la integración), `capturas/` (hojas de contacto de `main` en mocha y
   latte) y `medir/` (`medir.sh` por página, `quien.js` y `caen.js` para encontrar qué penetra).
+- `integracion/`: la integración de la tanda B en `main` (11-oct): `integracion.md` (las páginas
+  pulidas y medidas en los dos temas y a 390 px, lo que se arregló: las hojas tardías que no se
+  abrían, la hoja acorralada del pothos de la landing, las plantas que se armaban al entrar con el
+  scroll, `flota.html` en un teléfono; los documentos al día y lo que queda), `capturas/` (hojas de
+  contacto de las páginas en mocha, latte y a 390 px, y el catálogo del vivero) y `medir/`
+  (`medir.sh` con ancho, y `cpu.sh`/`cpu.js` para la CPU sin el costo de medir la penetración).

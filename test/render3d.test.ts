@@ -33,7 +33,7 @@ function view(sp: Species, palette = mocha): PlantView {
   const leaves = new LeafModel(sk.leaves, { ...DEFAULT_LEAF }, rng(1), look.leaf.roll);
   dressLeaves(leaves, look, palette, 3);
   leaves.pose(model, -Math.PI / 2, [], []);
-  return { sk, bend: model, leaves, look, palette, progress: 1, alpha: 1, upAngle: -Math.PI / 2, zRange: [0, 0] };
+  return { sk, bend: model, leaves, look, palette, progress: 1, opening: 1.12, alpha: 1, upAngle: -Math.PI / 2, zRange: [0, 0] };
 }
 
 const OAK = view(oak({ height: 300 }));
@@ -249,7 +249,7 @@ describe("las hojas como instancias", () => {
       expect(I.norm[i * 3 + 2]).toBe(OAK.leaves.normal[i * 3 + 2]);
     }
     // a medio crecer, las hojas que no nacieron no tienen largo; una suelta tampoco
-    updateLeafInstances(I, { ...OAK, progress: 0 }, 10);
+    updateLeafInstances(I, { ...OAK, progress: 0, opening: 0 }, 10);
     let none = 0;
     for (let i = 0; i < I.leaves; i++) if (I.base[i * 4 + 3] === 0) none++;
     expect(none).toBeGreaterThan(I.leaves * 0.9);

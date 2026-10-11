@@ -16,6 +16,17 @@ import type { Skeleton } from "./skeleton";
 import { fitClusters, freeRadius } from "./species/twigs";
 import { type GrowContext, type Look, type Palette, SIDES, SIDE_NORMAL, type Side, type SideName, type Species, edgePoint } from "./species/types";
 
+/** Hasta dónde sigue el reloj de las hojas al terminar de crecer: una nacida en 1 se abre entera. */
+export const OPEN_END = 1.12;
+
+/**
+ * El reloj con que se abren las hojas (`PlantView.opening`) a la fracción `t` de `growTime`:
+ * el crecimiento mientras dura y, al terminar, sigue hasta `OPEN_END` en 0,4 de `growTime`.
+ */
+export function openingAt(t: number, progress: number, growTime: number): number {
+  return growTime <= 0 ? OPEN_END : progress + clamp((t - 1) * 0.3, 0, OPEN_END - 1);
+}
+
 export interface Placement {
   /** El elemento donde nace: un selector o el elemento mismo. */
   on: Element | string;
@@ -57,6 +68,12 @@ export interface PlantView {
   look: Look;
   palette: Palette;
   progress: number;
+  /**
+   * El reloj con que se abren las hojas: `progress` mientras crece y, al terminar, 0,12 más en
+   * 0,4 de `growTime`. Una hoja se abre en los 0,12 que siguen a su nacimiento, así que sin esto
+   * las tardías (nacidas cerca de 1, en las puntas) quedaban a medio abrir o sin abrirse nunca.
+   */
+  opening: number;
   alpha: number;
   upAngle: number;
   /** Lo más atrás y lo más adelante de la planta en este cuadro (z de sus nodos). */
@@ -219,6 +236,7 @@ export class Plant {
     this.view = {
       sk, bend, leaves, look, palette: this.palette,
       progress: instant ? 1 : 0,
+      opening: instant ? OPEN_END : 0,
       alpha: this.ghost ? 0 : 1,
       upAngle: Math.atan2(this.up[1], this.up[0]),
       zRange: [0, 0],
@@ -302,6 +320,7 @@ export class Plant {
     if (!v) return;
     const t = (time - this.startAt) / Math.max(1e-3, this.growTime);
     v.progress = this.growTime <= 0 ? 1 : clamp(1 - Math.pow(1 - clamp(t, 0, 1), 2.2), 0, 1);
+    v.opening = openingAt(t, v.progress, this.growTime);
     if (this.ghost) {
       this.ghost.alpha = Math.max(0, this.ghost.alpha - dt / 0.6);
       v.alpha = Math.min(1, v.alpha + dt / 0.6);

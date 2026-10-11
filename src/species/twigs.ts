@@ -185,7 +185,7 @@ const V = new Float32Array(3), T = new Float32Array(3), N = new Float32Array(3);
 export function clusterProbes(v: PlantView, fn: (x: number, y: number, z: number) => void, solids?: readonly Box[]) {
   const C: ClusterSet | undefined = v.sk.clusters;
   if (!C) return;
-  const B = v.bend, q = B.q, g = v.progress;
+  const B = v.bend, q = B.q, g = v.opening;
   // un racimo cabe en su esfera: si la esfera no toca ningún prisma, ninguna de sus hojas entra
   // (con 40.000 hojas de racimo en la demo, medirlas todas costaba 100 ms)
   let near: Uint8Array | null = null;

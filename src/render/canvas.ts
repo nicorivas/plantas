@@ -352,7 +352,7 @@ export class Renderer {
     const { leaves: M, look, bend } = v;
     M.project2D();
     const S = M.set, spec = look.leaf;
-    const g = v.progress;
+    const g = v.opening;
     const fills = new Map<string, Path2D>();
     const lights = new Map<string, Path2D>();
     const needles = new Map<string, Path2D>();
@@ -371,7 +371,7 @@ export class Renderer {
       const geom = M.geoms[i];
       if (!geom) continue;
       // escorzada: una hoja que apunta hacia quien mira (o hacia la pared) se ve más corta
-      const L = S.length[i] * s * M.fore[i];
+      const L = S.length[i] * s * M.shown[i] * M.fore[i];
       // t5: las carnosas van siempre de a una (orden de pintura de la roseta)
       if (geom.detailed && L >= (geom.flesh ? 2 : DETAIL_PX * 0.7)) { big.push(i); continue; }
       const k = S.node[i], a = M.angle[i], ws = M.ws[i];
@@ -409,7 +409,7 @@ export class Renderer {
         if (regrown < 1) s *= Math.max(0, regrown);
         const k = S.node[i];
         drawDetailed(c, this.view, M.geoms[i], shades(M.colors[i], spec, v.palette), stem,
-          bend.x[k], bend.y[k], M.angle[i], S.length[i] * M.fore[i], s, M.ws[i], M.under[i] === 1, style === "ink", this.dpr);
+          bend.x[k], bend.y[k], M.angle[i], S.length[i] * M.shown[i] * M.fore[i], s, M.ws[i], M.under[i] === 1, style === "ink", this.dpr);
       }
       c.setTransform(this.view);
     }

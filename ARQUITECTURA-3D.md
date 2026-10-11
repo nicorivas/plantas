@@ -1,9 +1,12 @@
 # Arquitectura del 3D
 
 Los contratos que usan las tandas que portan especies, cuerpos (cactus, suculentas) y maceteros
-al renderizador 3D. Lo escribió el agente del renderizador (tanda A, punto 3); el detalle de
-cómo se llegó a esto está en `informes/2026-10-08-3d/render/informe.md`, y el porqué de cada
-técnica en `referencias/render-3d.md` (los § de abajo son de ahí).
+al renderizador 3D. Lo escribió el agente del renderizador (tanda A, punto 3) y lo puso al día la
+integración de la tanda B (11-oct-2026) con lo que trajeron las cuatro pistas: los racimos de los
+árboles, el grosor de las hojas, el cuerpo de los cactus y de las suculentas y la piel de los
+maceteros. El detalle de cómo se llegó a esto está en `informes/2026-10-08-3d/render/informe.md`
+y en los informes de cada pista; el porqué de cada técnica, en `referencias/render-3d.md` (los §
+de abajo son de ahí).
 
 Para empezar: `demo/comparar.html` (el mismo árbol en 2D y en 3D), `demo/flota.html` (una tarjeta
 que flota con un árbol que pasa por detrás) y `src/render3d/`, que se lee en este orden:
@@ -35,6 +38,7 @@ interface Frame {
   falling: FallingLeaves;
   palette: Palette; time: number; style: Style;
   keep?: ReadonlySet<object>;        // los esqueletos y maceteros de todas las plantas vivas, se vean o no
+  warm?: readonly PlantFrame[];      // las vivas que no se ven, de la más cercana a la más lejana
 }
 ```
 
@@ -45,6 +49,15 @@ dibujo 2D en un lienzo encima (§5). Una parte que no se usa en 180 cuadros y no
 se desarma (`dispose`): una planta que volvió a crecer deja su malla vieja. Una planta viva que
 salió de la ventana se conserva (armarla de nuevo al volver con el scroll costaba un cuadro de
 14 ms). Las plantas a menos de 200 px de la ventana también se dibujan: su sombra entra.
+
+**Armar de antemano** (integración). Armar una planta al entrar con el scroll costaba un cuadro de
+10 a 21 ms en el vivero, casi todo en `render()`: texturas nuevas (atlas, corteza, piel del
+macetero) y programas nuevos. Ahora, en un cuadro cuyo dibujo tardó menos de `WARM_UNDER` (4 ms),
+el renderizador arma escondida la primera planta (o macetero) de `warm` que no tiene sus partes,
+sube sus texturas (`initTexture`) y compila sus programas en paralelo (`compileAsync`). Con eso el
+vivero con 3.000 px de scroll pasó de p99 18 ms a 7,3. Los programas de la pasada de sombras
+(`customDepthMaterial`) no se compilan así: quedan cuadros de 7 a 9 ms la primera vez que aparece
+una especie nueva.
 
 `stats()` agrega `renderer`, `gpuMs` (consulta de tiempo de GPU, `EXT_disjoint_timer_query_webgl2`,
 −1 si no hay), `drawCalls` (con la pasada de sombras) y `fallback` (plantas dibujadas en 2D).
@@ -65,7 +78,9 @@ omisión (ramas + hojas + flores) dibuja cualquier especie que no sea un cuerpo.
 | `leaves.tip, normal` (reposo) | `leafPose()` | La orientación de la hoja en 3D. Sin ella (NaN), la hoja queda en el plano de su planta, como en 2D: se ve de frente, con luz |
 | `crown` | Árbol y arbusto | Normales esféricas, oscurecer el interior, el sol a través de la copa (§2–§3). Sin copa se usa un elipsoide alrededor de las hojas con un fondo mínimo |
 | `flowers` | `flower()` | Instancias en el mismo atlas (una celda por color), mirando hacia donde apunta su vara, llevada hacia quien mira; la corola es una taza (doblez 0,3 y curvatura 0,75), no un disco |
-| `body` + `look.body` | Cactus | **No hay dibujo 3D todavía**: la planta entera va al 2D (§5) |
+| `body` + `look.body` | Cactus | El cuerpo de costillas en estrella, areolas, espinas, lana y flores (`CactusMesh`, §5). Cada parte (tallo, brazo, paleta, eslabón) es rígida y gira con la cuerda de su eje |
+| `clusters` (`ClusterSet`) | Árboles, arbusto, conífera (`clusters` en las opciones; `species/twigs.ts`) | Racimos: ramitas de 5 a 24 hojas que viajan rígidas con la pose de su nodo, dibujadas como instancias aparte (`clusters.ts`). No se simulan ni caen; cada racimo cabe en una esfera de radio `radius` que la física mantiene libre de todo prisma (`fitClusters` la ciñe a las hojas vestidas). Son lo que hace que una copa sea una masa (§4) |
+| `look.leaf.fleshy` | Suculentas | La hoja carnosa en malla (`succulent3d.ts`, §5): ya no es una lámina |
 | `look.bark` | Árboles con corteza | La baldosa de corteza (`bark3d.ts`) y el ensanche del pie (`spec.flare`) |
 | `look.leaf` (el genoma) | `leaves/spec.ts` | El atlas y el aspecto 3D de omisión (`leafLook3D`) |
 | `look.blades` | Pasto, flores con pasto | Desde qué tono los tallos son hojas planas: cintas dobladas en V en vez de tubos (`grass3d.ts`, abajo) |
@@ -77,11 +92,23 @@ hace (un cuerpo, una hoja carnosa con grosor), se registra un dibujo (§5).
 
 **El aspecto 3D de las hojas** (`LeafLook3D`, `leaves3d.ts`): `fold` (doblez en V por el nervio,
 radianes por mitad), `curl` (giro total de la punta; negativo, cae), `translucency` (0,6 fina,
-0,3 de cuero, 0,1 carnosa) y `round` (cuánto se mezcla su normal con la de la copa: 0,78 en una
-copa, 0,3 en hojas grandes que se leen solas, 0 carnosas). `leafLook3D(spec, crowned, meanLength)`
-da lo de omisión desde el genoma; quien usa la librería lo cambia por planta con
-`new Garden({ look3D: (view) => ({ fold: 0.1 }) })`. Una tabla por genoma es de la tanda B (el
-lugar natural es un campo opcional en `LeafSpec`, leído por `leafLook3D`).
+0,3 de cuero, 0,1 carnosa), `round` (cuánto se mezcla su normal con la de la copa: 0,78 en una
+copa, 0,3 en hojas grandes que se leen solas, 0 carnosas), `gloss` (brillo del haz), `sheen`
+(terciopelo), `wax` (cera del envés), `thickness` (grosor en el nervio, en fracción del largo, con
+tope de `LEAF_THICK_MAX` = 3,2 px) y `cup` (la sección curvada a lo ancho: + taza, − lomo).
+`leafLook3D(spec, crowned, meanLength)` da lo de omisión desde el genoma y la tabla por genoma
+(`GENOME_LOOK3D`, `leaves/look3d.ts`, b2-hojas); quien usa la librería lo cambia por planta con
+`new Garden({ look3D: (view) => ({ fold: 0.1 }) })`.
+
+**Hojas con cuerpo** (b2-hojas, pedido de Nico el 10-oct: «las hojas se ven muy delgadas»). Con
+`thickness` > 0 la malla de cada hoja se repite en capas, del haz al envés (`leafGrid(sx, sy,
+layers)`, una capa cada ~1,5 px de dispositivo, de 2 a 4), corridas por la normal; de canto, las
+de adentro se pintan como canto (la mezcla del haz y el envés, más clara, sin brillo ni
+contraluz). En la pasada de sombras y en las hojas de frente (|n·z| > 0,95) las capas de adentro se
+juntan en un punto: el grosor casi no cuesta GPU. Las copas de los árboles van sin grosor (hojas de
+2 a 20 px), y una hoja sin capas no tiene canto. **El grosor agranda el dibujo hasta 1,6 px por lado
+respecto de lo que la física probó**; medido en píxeles no tapó texto, pero si alguna vez se ve, el
+arreglo es que las sondas de las hojas con capas usen ese margen.
 
 ### Portar una especie, paso a paso
 
@@ -111,17 +138,33 @@ Lo que hay que saber del modelo (está repartido en `README.md` «En 3D: el mode
    hoja cuya orientación la lleva detrás de la pared (una pinna de una fronda que se va hacia ella,
    una hoja de hiedra pegada al muro que el viento tuerce) se aplasta contra el muro: la z de su
    punta y de su ancho se achica hasta que quede delante (`squash`, en reposo y en cada cuadro).
-   **El nacimiento de una hoja no pasa de 0,88**: los dos dibujos la abren en los 0,12 de
-   crecimiento que siguen, y una nacida en 1 no se ve nunca (en `guias.html`, una de cada cinco
-   hojas de la hiedra).
+   **Una hoja se abre en los 0,12 de crecimiento que siguen a su nacimiento**, con el reloj de las
+   hojas de la planta (`PlantView.opening`): el crecimiento mientras dura y, al terminar, 0,12 más
+   en 0,4 de `growTime` (integración). Antes los dibujos usaban `progress`, que se detiene en 1, y
+   una hoja nacida en 1 no se veía nunca (una de cada cinco de la hiedra de `guias.html`; 192 de la
+   conífera, cientos a medio abrir en el abedul). La hiedra, el pothos y el helecho, además, no
+   pasan de 0,88 (b3-guias).
+   **Para que no se vean de canto ni se crucen** (b2-hojas, `species/elastica.ts`): `faceViewer`
+   gira la lámina sobre su nervio hacia quien mira, más cuanto más de canto está (la torsión del
+   pecíolo); `limitTip` inclina hacia la página una lámina que apunta casi hacia quien mira (desde
+   la punta, en una cámara sin perspectiva, era un zigzag); `bladeCrossings` cuenta cuántas láminas
+   ya puestas atraviesa una nueva, para probar otras poses. En los racimos hace lo mismo
+   `faceViewer` de `species/twigs.ts` (|n·z| ≥ 0,42).
+   **Una hoja acorralada se encoge** (integración, `LeafModel.shown`): si ni girando en la página ni
+   volteada en z sus sondas quedan libres (una hoja cuyo nodo quedó a 1 px de una letra, entre otras
+   dos), se acorta lo justo para no entrar, al instante, y vuelve a abrirse de a poco cuando hay
+   lugar. Los dos dibujos multiplican su largo por `shown`, y `penetration()` mide con él. Era el
+   pothos de la barra de la landing (3 a 5,5 px dentro del título con scroll).
 5. **Copa.** Si la especie es una masa (un arbusto, una mata densa), que llene `skeleton.crown`:
    de ahí salen las normales esféricas, el interior oscuro y el sol a través de la copa.
-6. **Aspecto.** `LeafLook3D` (abajo): hoy sale de tres rasgos del genoma; la tabla por genoma es
-   de la tanda B.
+6. **Aspecto.** `LeafLook3D` (arriba): sale del genoma y de la tabla `GENOME_LOOK3D`; una especie
+   nueva con un genoma nuevo agrega ahí su fila (brillo, terciopelo, cera, grosor, taza).
 7. **Cuánta hoja.** El 3D solo se ve más real que el 2D cuando el follaje es una masa. Con poca
    hoja la luz no tiene qué modelar: el roble de `comparar.html` con `leafSize` 10 cubría el 30 %
    de la elipse de su copa y se veía igual que en 2D; con 18, el 48 %, y ahí se lee el lado del sol,
-   el interior y la sombra (`informes/2026-10-08-3d/revision-base/revision.md`). Medir la cobertura
+   el interior y la sombra (`informes/2026-10-08-3d/revision-base/revision.md`). En un árbol eso lo
+   dan los racimos (`clusters.fullness`: el área de hojas sobre la elipse de la copa; 5 da ~70 %).
+   Medir la cobertura
    con `medir/` del renderizador y mirarla de frente y de costado.
 8. **Pruebas.** Las de `test/tres-d.test.ts` son el molde: la planta delante de la pared, con
    fondo, dentro de su volumen; nada dentro de un prisma; si pasa por detrás de una tarjeta que
@@ -134,7 +177,7 @@ Lo que hay que saber del modelo (está repartido en `README.md` «En 3D: el mode
 
 Una planta son tres mallas (`PlantMesh`, `plant3d.ts`): ramas, hojas y flores (instancias) y
 las hojas que cayeron de ella; cuatro llamadas de dibujo con la pasada de sombras (las caídas,
-solo cuando hay). Todo lo que se arma es **puro** (arreglos, sin three.js) y se prueba en node;
+solo cuando hay). Un árbol con racimos suma una cuarta malla (`clusterMesh`, dos llamadas más). Todo lo que se arma es **puro** (arreglos, sin three.js) y se prueba en node;
 `plant3d.ts` solo lo sube.
 
 **La pose en una textura** (`pose.ts`). Una `DataTexture` RGBA32F por planta, `POSE_W` = 512
@@ -191,6 +234,13 @@ chicas) centrado en 0,5 con alfa a cobertura, mezcla la normal con la de la copa
 de espaldas) y suma el contraluz con la normal propia de la hoja. La pasada de sombras usa
 `customDepthMaterial` con el mismo vértice y el atlas con prueba alfa.
 
+**Racimos** (`clusters.ts`, b1-arboles). Una instancia por hoja de racimo, con la unión, la punta y
+la normal en el marco de su nodo; `patchRig` agrega al vértice del material de las hojas un paso
+que las lleva con `nodePos`/`nodeRot` (la pose de la textura), así que no cuestan CPU por cuadro. Se
+abren con el reloj de las hojas (`uOpening`). Usan las uniformes de las hojas de su planta con una
+sola capa (sin grosor) y un poco más de redondez de copa (`round` + 0,08). 30.500 hojas de racimo
+en los cuatro árboles de `comparar.html` cuestan ~0,8 ms de GPU.
+
 **Pasto** (`grass3d.ts`, `buildBlades(sk, from)`). Si `look.blades` existe, `plant3d.ts` arma las
 ramas con `buildBlades` en vez de `buildTubes`: los mismos atributos y el mismo sombreador (de dos
 caras), con anillos de tres vértices. Una cadena cuyo primer tramo tiene tono `from` o más es una
@@ -233,31 +283,47 @@ registerPlantDrawer(d): () => void;          // devuelve cómo quitarlo
 
 Reglas: los registrados después van primero; si uno es `exclusive`, es el único; si ninguno acepta,
 **la planta entera se dibuja en 2D** en un lienzo encima del 3D (`stats().fallback` las cuenta).
-Así nada deja de verse mientras se porta: hoy los cactus van por ahí.
+Desde la tanda B ninguna especie de la librería va por ahí: `fallback` da 0 en todas las páginas.
 
-Un cuerpo de cactus, en la tanda B, sería:
+`Frame3D` lleva además los sólidos del cuadro (`solids`, b4-volumenes), para un dibujo que tenga que
+ceñirse a ellos (abajo).
 
-```ts
-registerPlantDrawer({
-  name: "cactus", exclusive: true,
-  accepts: (v) => !!(v.look.body && v.sk.body),
-  build: (v, ctx) => new CactusMesh(v, ctx),   // costillas en estrella por sección, areolas y espinas por instancias
-});
-```
+Los dibujos registrados (`builtin.ts`):
 
-con `CactusMesh` que lee la pose igual que las ramas (`POSE_GLSL`, `nodePos`, `nodeRot`) y arma su
-malla en reposo con una función pura probada en node. Para que reciba y dé sombra:
-`castShadow`, `receiveShadow` y un `customDepthMaterial` con el mismo vértice si el vértice se
-mueve en el sombreador. Sus flores y frutos pueden ser otra parte (`exclusive: false`) o ir dentro.
+| Dibujo | Acepta | Qué arma |
+|---|---|---|
+| `CactusMesh` (`bodies.ts`, armado puro en `body3d.ts`) | `v.look.body && v.sk.body`, exclusivo | Cada parte rígida (tallo, brazo, paleta, eslabón) una vez en reposo: sección en estrella `r(θ) = R·(1 − d·(1 − |cos(Nθ/2)|^q))` con oclusión en los valles, areolas, lana y pelo como esferas por instancias, espinas como cintas que miran a quien mira, flores en embudo. En cada cuadro solo gira con la cuerda de su eje y crece desde su base (`poseParts`, una textura de partes que lee el sombreador, `rigid.ts`) |
+| `FleshyPart` (`succulent3d.ts`) | `isFleshy(v)`: hojas carnosas y no cuerpo | La hoja carnosa como malla por instancias: la silueta del genoma a lo largo, la cara de arriba casi plana y la quilla abajo, grosor `thick` × ancho (redonda desde 0,7: perla, cola de burro, Lithops). Pruina, punta roja, borde del jade, ventanas, bandas y manchas en el sombreador. Los tallos, la vara y las flores van con el dibujo de omisión, sin las hojas |
+| El de omisión (`plant3d.ts`) | Todo lo demás | Ramas, hojas, flores, racimos y las caídas (§4) |
+
+**Un dibujo que agranda la hoja más allá de sus sondas tiene que ceñirse** a los sólidos. La física
+prueba cada hoja como una lámina recta; el agave le suma grosor y la curva del nervio, y una hoja
+casi horizontal sobre una repisa entraba 11 px en ella con `penetration()` en 0. `fitFleshy` mide en
+la CPU, contra `Frame3D.solids`, cuánto entrarían el grosor y la curva de cada hoja cercana a un
+sólido y los achata hacia el plano probado lo justo (por bisección); las demás no cambian. Es el
+ejemplo a seguir.
+
+Para que una parte reciba y dé sombra: `castShadow`, `receiveShadow` y un `customDepthMaterial` con
+el mismo vértice si el vértice se mueve en el sombreador.
 
 **Maceteros.** Lo mismo con `registerPotDrawer({ name, accepts(pv), build(pv, palette, ctx) })` y
-una `PotPart` (`object`, `update(pv, f)`, `dispose`). El de omisión (`builtin.ts`) gira la silueta
-de 2D (`potProfile`: `geom.half` de la boca al fondo, el borde con `rimH`/`rimOut`, el labio, la
-pared de adentro y la tierra hundida) con `lathe` (6 lados el hexágono, 4 el cajón y la bandeja,
-40 lo demás), con color por vértice desde `potColors`, más el plato y las patas (`potBase`) y las
-cuerdas de un macetero colgado. Se coloca con el eje en (centro de `pv.box`, `pv.z`) y la boca en
-`pv.box.y`. Una terminación con dibujo (esmalte, motas, tablas, mimbre) es un `PotDrawer` que
-acepta su `finish` y pinta una textura sobre las mismas uv.
+una `PotPart` (`object`, `update(pv, f)`, `dispose`). El de la librería (`PotMesh`, `potmesh.ts`, de
+b4-volumenes) gira la silueta de 2D (`potProfile`: `geom.half` de la boca al fondo, el borde con
+`rimH`/`rimOut`, el labio, la pared de adentro y la tierra) con `lathe` (6 lados el hexágono, 4 el
+cajón y la bandeja, 40 lo demás), más el plato y las patas (`potBase`), los 22 canales del
+acanalado en la geometría, y la red, el nudo y la borla de un macetero colgado. Se coloca con el eje
+en (centro de `pv.box`, `pv.z`) y la boca en `pv.box.y`.
+
+- **La piel es el dibujo del 2D**: `paintPotSkin` (`pot.ts`) es `paintPot` sin las franjas de luz ni
+  la boca, proyectada de frente sobre el cuerpo (u, v son la x y la y del vértice en el dibujo). Así
+  las 16 terminaciones salen idénticas a las del 2D y la luz la pone la escena.
+- **La boca a la vista**: con la cámara de frente una boca horizontal se ve de canto. El macetero se
+  deforma como el 2D lo dibuja, `y' = y + k·z·(1 − y/H)` (lo de adelante baja, lo de atrás sube, el
+  fondo queda en su repisa), y la tierra se inclina 0,6 de eso para que nada de lo que nace en ella
+  flote.
+- **Brillo** de Blinn hacia la cámara (`potGloss`): esmaltes, cobre (del color de la piel) y algo la
+  piedra. **El vidrio** es una cáscara aparte, transparente, sin escribir profundidad y sin sombra,
+  con la tierra por capas adentro (`paintGlassInside`) y el labio de la abertura.
 
 ## 6. Luz, sombras y tarjetas que flotan
 
@@ -313,8 +379,11 @@ acepta su `finish` y pinta una textura sobre las mismas uv.
   variantes y que las celdas no se pisen, el sangrado, las instancias (rangos, tinte 1 en la
   variante, la orientación de la física, crecer y soltarse), el camino del sol por la copa, los
   maceteros cerrados con normales hacia afuera, la baldosa de corteza determinista y el registro
-  (un cactus cae al 2D; uno exclusivo deja fuera a los demás). Un dibujo nuevo trae lo mismo para
-  lo suyo: una función pura que arma la malla y su prueba.
+  (lo que nadie sabe dibujar cae al 2D; uno exclusivo deja fuera a los demás). Un dibujo nuevo trae
+  lo mismo para lo suyo: una función pura que arma la malla y su prueba. Los de la tanda B:
+  `racimos.test.ts` (b1), `hojas3d.test.ts` y `cuerpo-hoja.test.ts` (b2), `guias.test.ts` y
+  `revision-b3.test.ts` (b3), `cuerpos3d.test.ts`, `macetas3d.test.ts` y `suculentas3d.test.ts` (b4),
+  e `integracion3d.test.ts` (el reloj de las hojas y la hoja acorralada).
 - **En el navegador, con la GPU real**: `agent-browser --session <s> --args
   "--use-gl=angle,--use-angle=metal,--enable-gpu,--ignore-gpu-blocklist" open URL` (sin eso no hay
   WebGL). Toda página acepta `?renderer=2d|3d`. Mirar en los dos temas (`set media dark|light`, o
@@ -323,22 +392,25 @@ acepta su `finish` y pinta una textura sobre las mismas uv.
   especie.
 - **Medir**: `stats()` (`frameMs` CPU, `gpuMs`, `drawCalls`, `fallback`) y `penetration()` en 0,
   quieta y con scroll. Presupuesto: bajo ~8 ms de CPU por cuadro en el M2 en la demo, el vivero, la
-  landing y el gigante con scroll. El informe del renderizador tiene la tabla de hoy y el script
-  que la saca.
+  landing y el gigante con scroll. La tabla de hoy está en `informes/2026-10-08-3d/integracion/
+  integracion.md`, con los scripts que la sacan (`integracion/medir/medir.sh`, y `cpu.sh` para la
+  CPU sin el costo de llamar a `penetration()` entre cuadros, que tarda de 1 a 30 ms y hace que el
+  cuadro siguiente pague dos pasos de física).
 
 ## 8. Lo que todavía no está
 
-- Cuerpos de cactus y suculentas carnosas con grosor (van al 2D o como hojas planas con luz).
-- Terminaciones de maceteros (esmalte, motas, tablas): hoy el color plano de su terminación.
-- Una tabla `LeafLook3D` por genoma; hoy sale de tres rasgos del genoma.
 - El viento en el sombreador (el aleteo lo hace la física, en la CPU) y la penumbra que crece con
   la distancia a la pared (PCSS, §9): la sombra es igual de suave a cualquier z.
 - Perder el contexto WebGL no se recupera (el jardín deja de dibujar).
-- `three` va dentro de `dist/plantas.js` (1.040 kB, 266 kB comprimido): la página publicada
+- `three` va dentro de `dist/plantas.js` (1.168 kB, 306 kB comprimido): la página publicada
   necesita un archivo solo. Para npm convendría dejarlo afuera (`external`) con una segunda salida.
-- **La masa del follaje, por especie.** Solo el roble se recalibró (`leafSize` 10 → 18) para que
-  `comparar.html` muestre lo que el 3D hace con una copa llena. Los otros árboles con hojas chicas
-  (abedul 8, quillay 8, peumo 9, haya 9) y `tree()` sin preset (`H/34`) siguen ralos: copas de
-  confeti en las que la luz no tiene masa que modelar. Es de la pista de árboles.
 - Los tubos gruesos pueden entrar en un sólido más de lo que la física ve (paso 3 de «Portar una
-  especie»).
+  especie»). b1 midió los anillos dibujados contra cada prisma (`b1-arboles/medir/anillos.js`) y da
+  0 en el gigante, la demo, la landing y `flota.html`, pero la garantía no existe.
+- **El doblado 3D cede ~0,6 de lo que cede el plano** para la misma cadena (`physics/bend.ts`, lo
+  encontró b4 y lo compensó en la Schlumbergera, `bend` 0,22 → 0,35). Nadie lo verificó ni lo
+  corrigió en general: puede afectar a toda especie que pasó del camino plano al 3D.
+- Las hojas de los racimos no responden al puntero ni caen (se mueven con su rama).
+- Las espinas de la base de un cactus y las flores de la Schlumbergera pueden dibujarse 1 a 3 px
+  sobre el sólido en que se apoyan (igual que en 2D): les falta ceñirse como `fitFleshy`.
+- La compilación de los programas de sombras (`customDepthMaterial`) al armar de antemano (§2).

@@ -124,7 +124,11 @@
     .cuidados { grid-template-columns: minmax(0, 1fr); }
     .cuidado + .cuidado { border-left: 0; border-top: 1px solid var(--linea); }
   }
-  @media (max-width: 560px) { .productos { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 560px) {
+    .productos { grid-template-columns: minmax(0, 1fr); }
+    /* el pothos de la barra cuelga a la derecha: el antetítulo se corta antes de llegar a él */
+    .portada .etiqueta { display: block; max-width: 60%; }
+  }
   @media (prefers-reduced-motion: reduce) { .producto { transition: none; } .producto:hover { transform: none; } }
 </style>
 </head>

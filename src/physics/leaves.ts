@@ -78,6 +78,13 @@ export class LeafModel {
    * saca. 1, como creció.
    */
   readonly tuck: Int8Array;
+  /**
+   * Cuánto de su largo muestra la hoja: 1, entera. Menos si quedó acorralada sin salida (ni
+   * girando en la página ni volteada en z: una hoja cuyo nodo quedó a 1 px de una letra, junto a
+   * la que no cabe a ningún giro). Se encoge lo justo para no entrar, al instante, y vuelve a
+   * abrirse de a poco cuando hay lugar. Los dos dibujos y `penetration()` la leen.
+   */
+  readonly shown: Float32Array;
   /** Orientación de reposo (de a tres): punta y normal del haz. La arma `rest()`. */
   readonly tip0: Float32Array;
   readonly normal0: Float32Array;
@@ -112,6 +119,7 @@ export class LeafModel {
     this.under = new Uint8Array(n);
     this.flip = new Int8Array(n);
     this.tuck = new Int8Array(n).fill(1);
+    this.shown = new Float32Array(n).fill(1);
     this.tip0 = new Float32Array(n * 3);
     this.normal0 = new Float32Array(n * 3);
     this.tip = new Float32Array(n * 3);
@@ -303,16 +311,16 @@ export class LeafModel {
    */
   private resolve(i: number, bx: number, by: number, bz: number, phi: number, boxes: readonly Box[], circles: readonly Circle[]): number {
     const g = this.geoms[i], L = this.set.length[i];
-    if (!g || !(boxes.length || circles.length) || !near(bx, by, L * g.reach, boxes, circles)) return phi;
+    if (!g || !(boxes.length || circles.length) || !near(bx, by, L * g.reach, boxes, circles)) return this.unfold(i, phi);
     const t = this.bt, w = this.bw;
-    if (blockedLeaf(bx, by, bz, phi, L, t, w, g.probes, boxes, circles) === 0) return phi;
+    if (blockedLeaf(bx, by, bz, phi, L, t, w, g.probes, boxes, circles) === 0) return this.unfold(i, phi);
     let least = Infinity, leastA = phi;
     for (let q = 1; q <= 26; q++) {
       const d = q * 0.12;
       const p1 = blockedLeaf(bx, by, bz, phi + d, L, t, w, g.probes, boxes, circles);
-      if (p1 === 0) return phi + d;
+      if (p1 === 0) return this.unfold(i, phi + d);
       const p2 = blockedLeaf(bx, by, bz, phi - d, L, t, w, g.probes, boxes, circles);
-      if (p2 === 0) return phi - d;
+      if (p2 === 0) return this.unfold(i, phi - d);
       if (p1 < least) { least = p1; leastA = phi + d; }
       if (p2 < least) { least = p2; leastA = phi - d; }
     }
@@ -328,11 +336,40 @@ export class LeafModel {
       }
     }
     // y que el volteo no la lleve detrás de la pared
-    if (bestM >= least || wallDepth(bz, L, t, w, g.probes, -1) > wallDepth(bz, L, t, w, g.probes, 1) + 0.5) return leastA;
+    if (bestM >= least || wallDepth(bz, L, t, w, g.probes, -1) > wallDepth(bz, L, t, w, g.probes, 1) + 0.5) {
+      this.shrink(i, bx, by, bz, leastA, L, g.probes, boxes, circles, 1);
+      return leastA;
+    }
+    if (bestM > 0) this.shrink(i, bx, by, bz, bestA, L, g.probes, boxes, circles, -1);
+    else this.unfold(i, 0);
     this.tuck[i] = -this.tuck[i];
     const N = this.normal, i3 = i * 3;
     t[2] = -t[2]; w[2] = -w[2]; N[i3] = -N[i3]; N[i3 + 1] = -N[i3 + 1];
     return bestA;
+  }
+
+  /** La hoja tiene lugar entera: vuelve a abrirse de a poco (en ~0,5 s), si se había encogido. */
+  private unfold(i: number, a: number): number {
+    if (this.shown[i] < 1) this.shown[i] = Math.min(1, this.shown[i] + 0.035);
+    return a;
+  }
+
+  /**
+   * Acorralada sin salida (a ningún giro ni volteo sus sondas quedan libres): el largo más grande
+   * con el que no entra en nada, por bisección. Se encoge al instante y no crece más rápido de lo
+   * que `unfold` la abre, para que no titile entre un cuadro y otro.
+   */
+  private shrink(
+    i: number, bx: number, by: number, bz: number, a: number, L: number, probes: Float32Array,
+    boxes: readonly Box[], circles: readonly Circle[], zs: number,
+  ) {
+    const t = this.bt, w = this.bw;
+    let lo = 0, hi = 1;
+    for (let q = 0; q < 9; q++) {
+      const mid = (lo + hi) / 2;
+      if (blockedLeaf(bx, by, bz, a, L * mid, t, w, probes, boxes, circles, zs) === 0) lo = mid; else hi = mid;
+    }
+    this.shown[i] = Math.min(lo, this.shown[i] + 0.035);
   }
 
   /**
@@ -359,7 +396,7 @@ export class LeafModel {
   probes(i: number, m: BendModel, fn: (x: number, y: number, z: number) => void) {
     const g = this.geoms[i];
     if (!g) return;
-    const k = this.set.node[i], L = this.set.length[i], i3 = i * 3, f = this.flip[i];
+    const k = this.set.node[i], L = this.set.length[i] * this.shown[i], i3 = i * 3, f = this.flip[i];
     const tx = this.tip[i3], ty = this.tip[i3 + 1], tz = this.tip[i3 + 2];
     const nx = this.normal[i3], ny = this.normal[i3 + 1], nz = this.normal[i3 + 2];
     const wx = f * (ny * tz - nz * ty), wy = f * (nz * tx - nx * tz), wz = f * (nx * ty - ny * tx);

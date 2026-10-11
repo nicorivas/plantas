@@ -240,14 +240,14 @@ export function fitFleshy(I: FleshyInstances, sec: FleshySection, solids: readon
 
 /** Lo de cada cuadro: dónde está la base (y cuánto creció) y hacia dónde apunta, de la física. */
 export function updateFleshyInstances(I: FleshyInstances, v: PlantView, time: number) {
-  const S = v.sk.leaves, M = v.leaves, B = v.bend, g = v.progress;
+  const S = v.sk.leaves, M = v.leaves, B = v.bend, g = v.opening;
   for (let i = 0; i < I.count; i++) {
     const k = S.node[i], i4 = i * 4, i3 = i * 3;
     let s = Math.min(1, Math.max(0, (g - S.birth[i]) / 0.12));
     const regrown = (time - M.bornAt[i]) / 2.5;
     if (regrown < 1) s *= Math.max(0, regrown);
     if (!M.attached[i]) s = 0;
-    I.base[i4] = B.x[k]; I.base[i4 + 1] = B.y[k]; I.base[i4 + 2] = B.z[k]; I.base[i4 + 3] = S.length[i] * s;
+    I.base[i4] = B.x[k]; I.base[i4 + 1] = B.y[k]; I.base[i4 + 2] = B.z[k]; I.base[i4 + 3] = S.length[i] * s * M.shown[i];
     I.tip[i3] = M.tip[i3]; I.tip[i3 + 1] = M.tip[i3 + 1]; I.tip[i3 + 2] = M.tip[i3 + 2];
     I.norm[i3] = M.normal[i3]; I.norm[i3 + 1] = M.normal[i3 + 1]; I.norm[i3 + 2] = M.normal[i3 + 2];
   }

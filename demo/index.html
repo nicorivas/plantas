@@ -80,6 +80,7 @@
   .encabezado h2 { margin: 0 0 4px; font: 400 26px/1.2 var(--display); }
   .encabezado p { margin: 0; color: var(--tenue); max-width: 46em; }
   .encabezado .acciones { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .encabezado code, .pie code { font: 13px/1 var(--mono); }
   .medida { font: 12px/1.4 var(--mono); color: var(--tenue); font-variant-numeric: tabular-nums; }
 
   .escena { position: relative; height: 580px; border: 1px solid var(--linea); background: var(--fondo); overflow: hidden; }
@@ -273,7 +274,17 @@
       </div>
     </section>
 
-    <p class="pie">Todo es HTML: las plantas crecen en un lienzo encima de la página y leen las cajas de sus elementos en cada cuadro. <a href="#vivero">Elige una planta en el vivero</a>.</p>
+    <section class="seccion" aria-labelledby="t-tres">
+      <div class="encabezado">
+        <div>
+          <h2 id="t-tres">En 3D: por detrás de lo que flota</h2>
+          <p>Las plantas son volúmenes con luz y sombra, y dan sombra en la página. Una tarjeta con <code>data-depth</code> flota delante de la pared: la hiedra trepa por el hueco de atrás y reaparece arriba, y las guías del pothos cuelgan por detrás. Nada queda delante del texto. Y el mismo árbol, en 2D y en 3D, lado a lado.</p>
+        </div>
+        <div class="acciones"><a class="boton" href="flota.html">Tarjetas que flotan</a><a class="boton" href="comparar.html">2D y 3D lado a lado</a></div>
+      </div>
+    </section>
+
+    <p class="pie">Todo es HTML: las plantas crecen en un lienzo WebGL encima de la página (three.js; con <code>?renderer=2d</code>, en el lienzo 2D de antes) y leen las cajas de sus elementos en cada cuadro. <a href="#vivero">Elige una planta en el vivero</a>.</p>
   </div>
 
   <div id="vista-vivero" hidden>

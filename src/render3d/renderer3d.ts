@@ -15,7 +15,7 @@
 
 import {
   BufferAttribute, BufferGeometry, CanvasTexture, DirectionalLight, DoubleSide, Group, HemisphereLight, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicMaterial,
-  OrthographicCamera, PCFShadowMap, PlaneGeometry, RepeatWrapping, SRGBColorSpace, Scene, ShadowMaterial, type Texture, Vector3,
+  type Object3D, OrthographicCamera, PCFShadowMap, PlaneGeometry, RepeatWrapping, SRGBColorSpace, Scene, ShadowMaterial, type Texture, Vector3,
   WebGLRenderer,
 } from "three";
 import type { Box } from "../core/geom";
@@ -58,6 +58,12 @@ export interface Frame {
    * 14 ms el arce de la demo, un cuadro perdido).
    */
   keep?: ReadonlySet<object>;
+  /**
+   * Las plantas vivas que no se ven, de la más cercana a la ventana a la más lejana. En un cuadro
+   * holgado se arma una (atlas, corteza, mallas, su macetero) antes de que entre con el scroll:
+   * armarla al entrar costaba un cuadro de 10 a 30 ms (el vivero con scroll, p99 30 ms).
+   */
+  warm?: readonly PlantFrame[];
 }
 
 export interface Renderer3DOptions {
@@ -89,6 +95,9 @@ export function webgl2Available(): boolean {
     return false;
   }
 }
+
+/** Bajo cuántos ms de dibujo en el cuadro se arma de antemano una planta que todavía no se ve. */
+const WARM_UNDER = 4;
 
 interface PlantEntry { parts: Part3D[]; idle: number; }
 interface PotEntry { part: PotPart; idle: number; key: string; }
@@ -217,6 +226,7 @@ export class Renderer3D {
   }
 
   draw(f: Frame) {
+    const t0 = performance.now();
     const R = this.renderer, W = this.w, H = this.h;
     this.setLight(f.palette);
     R.info.reset();
@@ -262,6 +272,42 @@ export class Renderer3D {
     this.info0 = { calls: R.info.render.calls, triangles: R.info.render.triangles, gpuMs: g?.last ?? -1, fallback: fallback.length };
     this.drawFallback(fallback, f);
     this.collect(f.keep);
+    if (f.warm?.length && performance.now() - t0 < WARM_UNDER) this.warmOne(f.warm, f.palette);
+  }
+
+  /**
+   * Arma, escondida, la primera planta (o macetero) de `warm` que todavía no tiene sus partes, y
+   * deja en la GPU lo que el primer cuadro en que se vea pagaría: sus texturas (atlas, corteza,
+   * piel del macetero) y sus programas (en paralelo, si el navegador puede). En el vivero con
+   * scroll eran cuadros de 10 a 21 ms, todos en `render()`, con texturas y programas nuevos.
+   */
+  private warmOne(warm: readonly PlantFrame[], palette: Palette) {
+    for (const pf of warm) {
+      if (pf.view.alpha > 0 && !this.plants.has(pf.view.sk)) {
+        const e = this.plantEntry(pf.view);
+        if (e) for (const p of e.parts) this.preload(p.object);
+        return;
+      }
+      if (pf.pot && !this.pots.has(pf.pot.geom)) {
+        this.potPart(pf.pot, palette);
+        this.preload(this.pots.get(pf.pot.geom)!.part.object);
+        return;
+      }
+    }
+  }
+
+  private preload(o: Object3D) {
+    o.visible = false;
+    const R = this.renderer, seen = new Set<Texture>();
+    o.traverse((m) => {
+      const mesh = m as Mesh;
+      for (const mat of [mesh.material, mesh.customDepthMaterial].flat()) {
+        if (!mat) continue;
+        for (const v of Object.values(mat)) if ((v as Texture)?.isTexture && !seen.has(v as Texture)) { seen.add(v as Texture); R.initTexture(v as Texture); }
+      }
+    });
+    // los programas, con las luces de la escena (KHR_parallel_shader_compile: no bloquea el cuadro)
+    R.compileAsync(o, this.camera, this.scene).catch(() => {});
   }
 
   /** Las partes 3D de una planta, armadas la primera vez; null si nadie la sabe dibujar. */

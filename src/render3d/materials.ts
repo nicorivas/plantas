@@ -85,13 +85,15 @@ void branchPose(out vec3 pos, out vec3 nrm) {
 export interface BranchUniforms {
   uPose: IUniform<Texture | null>;
   uProgress: IUniform<number>;
+  /** El reloj con que se abren las hojas (`PlantView.opening`): el de los racimos. */
+  uOpening: IUniform<number>;
   uAlpha: IUniform<number>;
   uStems: IUniform<Color[]>;
 }
 
 export function branchUniforms(): BranchUniforms {
   return {
-    uPose: { value: null }, uProgress: { value: 1 }, uAlpha: { value: 1 },
+    uPose: { value: null }, uProgress: { value: 1 }, uOpening: { value: 1.12 }, uAlpha: { value: 1 },
     uStems: { value: Array.from({ length: 8 }, () => new Color(0x808080)) },
   };
 }

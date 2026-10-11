@@ -8,6 +8,15 @@ Si el layout cambia, las plantas vuelven a crecer con otra forma. Cada hoja es �
 de un genoma (una Monstera, un arce, un banano), con su propia asimetría, su edad y su daño.
 Las plantas de interior pueden ir en maceteros, apoyados sobre un elemento o colgando de él.
 
+**Desde el 11 de octubre de 2026 la librería dibuja en 3D** (three.js, WebGL2): las plantas son
+volúmenes con luz de la paleta y dan sombra en la página, las copas de los árboles son masas de
+racimos, cada hoja tiene su orientación y su grosor, los cactus y las suculentas son cuerpos, y una
+tarjeta que flota delante de la pared (`data-depth`) deja pasar ramas, enredaderas y hojas por
+detrás. El 2D de antes sigue como respaldo (`renderer: "2d"`, o sin WebGL2) y dibuja la proyección
+del mismo modelo 3D. Cómo se hizo, en `informes/2026-10-08-3d/` (empezar por su `README.md`); los
+contratos para portar una especie, en `ARQUITECTURA-3D.md`. El estado 2D quedó en el tag
+`2d-final`.
+
 Hay 65 especies con nombre: árboles con su corteza y su arquitectura (un roble, un abedul, un
 quillay, y gigantes de más de una pantalla de alto), plantas de interior con tallos que se
 arquean, hojas de color con las venas en contraste, cactus con costillas y espinas, y
@@ -42,8 +51,8 @@ choca letra por letra, y por omisión los que tengan `data-letters`. Cada planta
 borde de un elemento (`on`): en qué borde (`edge`, por omisión arriba), en qué punto de ese
 borde (`at`, de 0 a 1) y hacia dónde crece (`grow`, por omisión hacia afuera del borde).
 
-El jardín pone un solo `<canvas>` fijo sobre la ventana, con `pointer-events: none`: la
-página sigue funcionando debajo y el texto sigue siendo texto. Un sólido con `data-depth`
+El jardín pone un solo `<canvas>` (WebGL2) fijo sobre la ventana, transparente y con
+`pointer-events: none`: la página sigue funcionando debajo y el texto sigue siendo texto. Un sólido con `data-depth`
 flota delante de la pared y deja pasar las plantas por detrás (ver «En 3D: el modelo»).
 
 ## En 3D: el modelo
@@ -60,7 +69,7 @@ renderizador; el 3D (three.js) se escribe aparte.
 | Dónde nace | Cada planta nace a una profundidad (`z` en la ubicación): un macetero se apoya con su fondo contra la pared (su eje queda a medio ancho); un árbol, cerca de la pared y con la copa apartada; una enredadera, pegada (4 px); lo demás, a 16 px (`DEFAULT_Z`). En una tarjeta que flota, todo se cuenta desde su cara de atrás |
 | Árbol y arbusto | Crecen en volumen: el tronco se inclina hacia afuera (como mucho ~12°), las ramas madre salen con su azimut real alrededor de él, los atractores llenan una copa aplastada contra la pared (`depth`: 0,6 de su ancho, con tope de 180 px de medio fondo), la colonización y el peso trabajan en 3D, y una rama puede pasar por el hueco de una tarjeta que flota. La luz, la arquitectura, la alometría y las cortezas son las de antes |
 | Hojas | Cada hoja tiene orientación: hacia dónde apunta la punta y hacia dónde mira el haz. Salen alrededor de su ramita por la filotaxis (137,5°, o 180° en el haya) y se giran hacia la luz de una página, que viene de arriba y de adelante (la pared tapa la mitad del cielo), con la inclinación de su especie (`leafAngles`: la beta de De Wit con los datos de Chianucci 2018; `LEAF_ANGLES`) |
-| El resto | Las demás especies crecen en el plano de su base, como en 2D (`new SkeletonBuilder(ctx.z)`), y se doblan en él al costo de 2D. Les toca su profundidad propia en la tanda B |
+| El resto | Desde la tanda B cada familia tiene su profundidad propia: las rosetas y el follaje reparten sus brotes a lo hondo de la tierra y giran cada lámina hacia la luz y hacia quien mira; el pasto va en macollos con fondo; la hiedra y el pothos se separan de lo que abrazan y pasan por el hueco de una tarjeta que flota; el helecho gira sus frondas alrededor de la corona; los cactus sacan sus brazos en azimut; las suculentas son rosetas en espiral áurea de verdad. Lo que sigue en un plano (`depth: 0` en el pasto y el helecho, las hojas de las flores) se dobla en él al costo de 2D |
 | Doblado | Dos grados de libertad por segmento, alrededor de dos ejes perpendiculares a él; la misma flexibilidad normalizada, así que `bend` se sigue leyendo en radianes. El viento sopla sobre todo en x, con algo de z. La pose de cada nodo es su posición y un cuaternión desde el reposo |
 | Hojas que caen | Aletean de lado a lado o dan tumbos sobre su eje largo, en un plano vertical que gira lento (Andersen y otros 2005), pasan por detrás de una tarjeta que flota y se apoyan en la cara de arriba de un sólido, algo inclinadas hacia quien mira |
 | Dibujo 2D | Dibuja la proyección, de atrás hacia adelante: las plantas por la profundidad de su base y, dentro de una con volumen, en dos capas; lo que pasa detrás de una tarjeta que flota se recorta donde ella está. Las hojas se escorzan |
@@ -79,27 +88,38 @@ maceteros están en `ARQUITECTURA-3D.md`; el detalle, en `informes/2026-10-08-3d
 
 | Qué | Cómo |
 |---|---|
-| Lienzo | Uno, WebGL2, fijo y transparente sobre la página, sin puntero. Cámara ortográfica de frente, alineada a la página y movida con el scroll en el mismo cuadro |
+| Lienzo | Uno, WebGL2, fijo y transparente sobre la página, sin puntero. Cámara ortográfica de frente, alineada a la página y movida con el scroll en el mismo cuadro. Las plantas que todavía no se ven se arman de antemano en los cuadros holgados (texturas y programas incluidos), para que entrar con el scroll no cueste un cuadro |
 | Luz | Un sol de arriba a la izquierda y de costado para el sombreado y otro más de frente para la sombra (que caiga cerca), más cielo y suelo, con colores de la paleta (mocha, latte). El lado del sol de la copa más claro, el interior y el fondo más oscuros, las hojas translúcidas a contraluz |
 | Sombras | La planta da sombra en la pared y en la cara de adelante de las tarjetas que flotan, nunca sobre un sólido pegado a la pared (su texto queda limpio) ni en la franja de pared bajo el sólido en que se apoya (el pasto o una hoja caída sobre un suelo delgado no manchan debajo); una tarjeta que flota da sombra en la pared y tapa lo que pasa detrás de ella. `new Garden({ shadow: 0.5 })` la deja a la mitad; `shadow: 0` la apaga y se ahorra su pasada |
 | Ramas | Tubos con el grosor de cada nodo que siguen la física (la pose de cada nodo va a una textura), con la corteza de cada especie como textura y relieve, y el pie ensanchado |
-| Hojas | Las del genoma, pintadas una vez a un atlas por planta (de haz y de envés) y dibujadas con instancias: dobladas por el nervio, curvadas, cada una con la orientación que le da la física; las agujas, como cintas. Las flores, en el mismo atlas |
+| Hojas | Las del genoma, pintadas una vez a un atlas por planta (de haz y de envés) y dibujadas con instancias: dobladas por el nervio, curvadas, cada una con la orientación que le da la física; las agujas, como cintas. Las de las plantas de interior tienen grosor (de canto se ven como una banda con su canto, no como una línea), una sección en taza o en lomo y el aspecto de su genoma (brillo, terciopelo, cera); los pecíolos, el grosor de su hoja. Las flores, en el mismo atlas, con la corola en taza |
+| Copas | En los árboles, el arbusto y la conífera, racimos de 5 a 24 hojas al final de las ramitas que viajan con su rama (no se simulan): la copa se lee como una masa con un lado de sol y un interior oscuro. `clusters: { fullness }` dice cuánta hoja lleva (5 cubre ~70 % de la elipse de la copa); `clusters: false` los saca |
+| Cactus y suculentas | Cuerpos: sección en estrella con costillas, areolas, lana y espinas por instancias, brazos y paletas en azimut, flores en embudo; las suculentas, hojas carnosas en malla con la cara de arriba, la quilla y el grosor de su especie, la pruina y las puntas rojas en el sombreador |
 | Hojas que caen | Con la orientación de la física, girando en 3D, secándose al apoyarse |
-| Maceteros | Cuerpos de revolución con la silueta de 2D, su borde, el plato y las patas; las terminaciones, en color plano |
-| Respaldo | Lo que el 3D aún no sabe dibujar (los cuerpos de cactus) se dibuja en 2D, en un lienzo encima. `stats()` agrega `renderer`, `gpuMs`, `drawCalls` y `fallback` |
+| Maceteros | Cuerpos de revolución con la silueta de 2D, su borde, el plato y las patas, con la piel del dibujo 2D (las 16 terminaciones) y la luz de la escena; la boca y la tierra a la vista, brillo en los esmaltes y el cobre, la esfera de vidrio transparente con la tierra adentro, la red del macetero colgado |
+| Respaldo | Lo que el 3D no sepa dibujar (un dibujo registrado por quien usa la librería que no acepta una planta) se dibuja en 2D, en un lienzo encima; ninguna especie de la librería va por ahí. `stats()` agrega `renderer`, `gpuMs`, `drawCalls`, `fallback` y `clusterLeaves` |
 
-Todas las páginas de `demo/` aceptan `?renderer=2d|3d`. `demo/comparar.html` muestra el mismo árbol
-en 2D y en 3D lado a lado.
+Todas las páginas de `demo/` aceptan `?renderer=2d|3d`. `demo/comparar.html` muestra roble, arce,
+abedul y piñonero en 2D y en 3D lado a lado, y `demo/flota.html` las tarjetas que flotan.
+
+**Lo que queda del 2D.** El dibujo en Canvas2D (`src/render/`) es el respaldo: se usa con `renderer:
+"2d"`, con `style: "ink"` o si no hay WebGL2. Dibuja la proyección del mismo esqueleto 3D, de atrás
+hacia adelante, y recorta lo que pasa detrás de una tarjeta que flota. No dibuja los racimos de los
+árboles (sus copas se ven más ralas que en 3D), y las suculentas se ven más espinudas que en
+`2d-final` (el ancho de sus hojas ya no se agranda, porque tapaba contenido). Que no se rompa, pero el
+esfuerzo de calidad va al 3D. Las secciones de abajo sobre cómo se dibuja cada cosa (corteza,
+cactus, maceteros, hojas) describen el dibujo 2D; lo que el 3D reusa de ellas (el genoma de cada
+hoja, la piel de cada macetero, la corteza de cada especie) se pinta una vez a una textura.
 
 ## Especies
 
 | Función | Qué hace | Opciones principales |
 |---|---|---|
-| `tree()` | Árbol: fuste limpio, ramas madre y colonización que llena la copa, en volumen; corteza por especie. Copa `round`, `spreading`, `weeping` (sauce), `columnar`, `conical`, `flame` o `umbrella` (ver «Árboles») | `height`, `width`, `crown`, `bark`, `slender`, `bole`, `angles`, `droop`, `upturn`, `leafSize`, `blossoms`, `autumn`, `shed`, `regrow`, `depth`, `leafAngles`, `phyllotaxis` |
-| `oak()`, `birch()`, `olive()`, `stonePine()`, `cypress()`, `araucaria()`, `quillay()`, `peumo()`, `planeTree()`, `beech()` | Árboles con nombre: `tree()` con la arquitectura, la esbeltez, la corteza y la hoja de cada especie | las de `tree()` |
+| `tree()` | Árbol: fuste limpio, ramas madre y colonización que llena la copa, en volumen; corteza por especie. Copa `round`, `spreading`, `weeping` (sauce), `columnar`, `conical`, `flame` o `umbrella` (ver «Árboles») | `height`, `width`, `crown`, `bark`, `slender`, `bole`, `angles`, `droop`, `upturn`, `leafSize`, `blossoms`, `autumn`, `shed`, `regrow`, `depth`, `leafAngles`, `phyllotaxis`, `clusters` |
+| `oak()`, `birch()`, `olive()`, `stonePine()`, `cypress()`, `araucaria()`, `quillay()`, `peumo()`, `planeTree()`, `beech()`, `willow()` | Árboles con nombre: `tree()` con la arquitectura, la esbeltez, la corteza, la hoja y los racimos de cada especie (el sauce, con cortinas de ramitas que cuelgan a plomo) | las de `tree()` |
 | `sequoia()`, `mountainAsh()` | Gigantes de 2.400 px: secuoya costera y fresno de montaña (eucalipto) | las de `tree()` |
 | `bush()` | Arbusto de varios tallos, medio elipsoide | `height`, `width`, `stems`, `berries`, `depth`, `leafAngles` |
-| `conifer()` | Abeto: verticilos más cortos hacia la punta, agujas | `height`, `width`, `droop`, `needleLength` |
+| `conifer()` | Abeto: verticilos de cuatro o cinco ramas en 3D, ramillas en espina de pescado, agujas en pinceles | `height`, `width`, `droop`, `needleLength`, `clusters` |
 | `fern()` | Helecho: frondas que se arquean, con pinnas. En 3D cada fronda se gira alrededor de la corona (unas vienen, otras se van) y sus pinnas se abren en la lámina, de cara a la luz (`species/fern.ts`) | `height`, `fronds`, `spread`, `curl`, `depth` (0: en un plano) |
 | `grass()` | Pasto a lo largo de un borde, en macollos (abanicos de 2 a 6 hojas, cada uno con otro azimut) repartidos en una franja de fondo; en 3D, hojas como cintas dobladas en V (`render3d/grass3d.ts`) | `height`, `density`, `lean`, `tuft`, `depth` (0: en un plano) |
 | `flowers()` | Flores a lo largo de un borde, con pasto opcional | `height`, `density`, `size`, `petals`, `grass` |
@@ -496,8 +516,54 @@ crecidas.
 
 ## Lo medido
 
-Todo sale de `npm test` (315 pruebas, en `test/`) y de la demo, que muestra la penetración
-medida en vivo abajo a la derecha.
+Todo sale de `npm test` (497 pruebas en 22 archivos de `test/`, más una sonda que corre solo con
+`SONDA=1`) y de las páginas, que muestran la penetración medida en vivo.
+
+### En 3D (integración de la tanda B, 11-oct-2026)
+
+En el M2 con la GPU real (`ANGLE Metal Renderer: Apple M2`), DPR 1, la máquina a carga 3–4.
+Mediana / p90 de 4 s cuadro a cuadro; la penetración es el máximo, medido cada 4 cuadros, de ramas,
+hojas y las que caen (`informes/2026-10-08-3d/integracion/medir/medir.sh`). El presupuesto es ~8 ms
+de CPU por cuadro.
+
+| Página (1440 × 900) | CPU, mocha / latte (ms) | GPU (ms) | Penetración |
+|---|---|---|---|
+| Demo, quieta | 2,9 / 3,6 · 2,9 / 3,5 | 2,9 / 5,1 | 0 |
+| Demo, scroll 1.200 px | 4,4 / 5,5 · 4,4 / 5,5 | 4,2–4,5 / 7,3 | 0 |
+| Vivero (65 plantas y 17 maceteros), quieto | 1,5 / 3,3 · 1,4 / 3,3 | 1,7 / 1,8 | 0 |
+| Vivero, scroll 3.000 px | 2,4 / 5,3 · 2,3 / 4,8 (p99 7,5) | 2,0 / 3,3–3,8 | 0 |
+| Landing, scroll 2.500 px | 1,4 / 2,0 · 1,4 / 2,0 | 1,8 / 2,7 | 0 |
+| Gigante (secuoya), scroll 2.500 px | 3,6 / 4,2 · 3,7 / 4,2 | 2,7–3,0 / 6,4 | 0 |
+| `flota.html` | 3,8 / 4,1 · 3,7 / 4,2 | 5,4 / 5,7 | 0 |
+| `comparar.html` (el jardín 3D; el 2D, aparte, 5,6 / 6,1) | 1,7 / 1,9 · 1,7 / 1,9 | 9,1 / 9,3 | 0 |
+
+- **A 390 px de ancho**, en los dos temas, ninguna página tiene scroll lateral y todas dan
+  penetración 0 con scroll: demo 1,5 / 2,5, vivero 1,1 / 2,6, landing 0,8 / 1,2, gigante 1,7 / 2,7,
+  `flota.html` 4,0 / 4,5, `comparar.html` 0,8 / 1,1 ms de CPU.
+- **Sin llamar a `penetration()` entre cuadros** (`medir/cpu.sh`: la medida tarda de 1 a 30 ms y el
+  cuadro siguiente paga dos pasos de física), con scroll y en mocha: demo 5,1 / 6,2, vivero 3,5 /
+  4,5 (p99 7,3), landing 2,8 / 4,0, gigante 4,4 / 5,1. La demo con scroll pasaba de 8 ms en el p90
+  (8,4–8,7) y el vivero con scroll tenía cuadros de 10 a 21 ms (p99 18): eran las plantas que se
+  armaban al entrar en la ventana. Ahora se arman antes.
+- **La GPU de `comparar.html`** (9 ms) es la página con dos jardines y un lienzo 2D a pantalla
+  completa encima del 3D; la consulta de tiempo cuenta también lo del 2D. Solo el 3D con los cuatro
+  árboles da 6,9.
+- **El respaldo 2D** (`?renderer=2d`): demo con scroll 6,9 / 9,9 (fuera de presupuesto: dibuja en la
+  CPU), vivero 2,3 / 4,1, landing 1,8 / 2,7, `flota.html` 6,3 / 6,9, gigante 4,5 / 6,9; penetración 0.
+- **Lo que el 3D cambió en las copas** (b1-arboles, `comparar.html`): el roble cubre el 70 % de la
+  elipse de su copa en 3D y el 54 % en 2D (mocha; latte 68 contra 44), y el lado del sol es 1,5 veces
+  más claro que el de la sombra (1,1 en 2D). El arce, 69 contra 50; el abedul, 50 contra 28; el
+  piñonero, 58 contra 36.
+- **Las hojas de canto** (b2-hojas, en node): en la Monstera, la alocasia, el anthurium, el ficus lira,
+  la calathea y el banano, ninguna lámina de canto (antes, del 1 al 20 % del área).
+- **El paquete** (`npm run build`): `dist/plantas.js` de 1.168 kB, 306 kB comprimido, con three.js
+  adentro. `npm run sitio` y `npm run tienda` lo copian junto a la página; `minimo.html` lo usa tal
+  cual y dibuja en 3D.
+
+### En 2D (hasta el tag `2d-final`)
+
+Las medidas de antes del 3D, con el dibujo en Canvas2D. Las de penetración y de física siguen
+valiendo (las pruebas siguen ahí); las de milisegundos son del 2D en un Chrome sin GPU.
 
 | Qué | Resultado |
 |---|---|
@@ -526,7 +592,7 @@ medida en vivo abajo a la derecha.
 | Regla de Leonardo (r_padre^2,3 = Σ r_hijo^2,3) | error relativo bajo 1e-5 (float32) |
 | Enredadera tras ensanchar la tarjeta 120 px | todos los nodos clavados fuera de la caja y a menos de 12 px de su borde |
 | Demo completa (16 plantas, 9.000 nodos, 4.300 hojas, entre ellas 60 grandes con todo el detalle) en un M2, en el Chrome sin pantalla (sin GPU) | entre 4,1 y 5,3 ms por cuadro (mediana): física de 1,4 a 1,7 ms y dibujo de 2,7 a 3,6 ms |
-| Paquete | 338 kB, 101 kB comprimido, sin dependencias (141 y 44 antes de la noche del 7 de octubre; 176 y 55 después de la corteza y los árboles con nombre) |
+| Paquete | 338 kB, 101 kB comprimido, sin dependencias (141 y 44 antes de la noche del 7 de octubre; 176 y 55 después de la corteza y los árboles con nombre). Con three.js adentro, 1.168 y 306 |
 | Árboles: diámetro de la base contra `H / slender`, con altos de 320 a 2.400 px | dentro del 10 % (es exacto por construcción) |
 | Doce árboles con nombre en la escena de pruebas | ningún nodo dentro de un div ni segmento que lo atraviese |
 | Secuoya y fresno de montaña de 2.400 px, con notas al lado | entre 300 y 6.000 nodos (unos 1.200), menos de 12.000 hojas, ningún nodo en las notas |
@@ -579,8 +645,12 @@ medida en vivo abajo a la derecha.
 - **API en inglés, comentarios y documentación en español.** La API es lo que toca quien la
   integra; los comentarios explican el porqué, como en los prototipos. Se puede revisar si
   esto se publica.
-- **Estética de Nico por omisión:** Catppuccin apagado (Mocha oscura, Latte clara), color
-  plano, sin degradados.
+- **3D con three.js, decidido por Nico el 8-oct-2026**, porque la distancia de realismo que quedaba
+  venía de ser 2D: ramas en un plano, hojas siempre de frente, follaje sin masa. Luz real con la
+  paleta (no fotorrealismo de texturas), plantas que pasan por detrás de las tarjetas que flotan, y
+  el 2D como respaldo. El 9-oct: «me gusta más el 3D y creo que será más fácil mantenerlo».
+- **Estética de Nico por omisión:** Catppuccin apagado (Mocha oscura, Latte clara). En 2D, color
+  plano; en 3D, la luz y la sombra salen de los colores de la paleta.
 
 ## Origen: lo que se tomó del prototipo y lo que se cambió
 
@@ -618,7 +688,9 @@ npm run tienda   # compila y prepara dist-tienda/ para publicar la landing
   pone especies distintas lado a lado, y con `?macetas=cone,bowl` las pone en maceteros.
   `&tema=latte` lo muestra en la paleta clara.
 - Toda página acepta `?renderer=2d|3d`; `demo/comparar.html?especie=oak&tema=latte` pone el mismo
-  árbol en los dos lado a lado.
+  árbol en los dos lado a lado (por omisión, roble, arce, abedul y piñonero).
+- `demo/flota.html` son las tarjetas que flotan (`?caen=0.3`, `?sombra=0.5`, `?tema=latte`), y
+  `demo/guias.html` las enredaderas, el pasto, las flores y el helecho (`?solo=hiedra|pothos|pasto|flores|helecho`).
 - `demo/hojas.html` es el herbario (`?solo=monstera,maple&size=140&tema=latte`).
 - Hojas de contacto: `demo/macetas.html` (maceteros), `demo/cactus.html`, `demo/suculentas.html`.
   `demo/gigante.html` es el artículo largo con la secuoya de 2.400 px.
@@ -641,6 +713,7 @@ vistas sobre un solo jardín: la demo, por omisión, y el vivero, en `#vivero`.
 | En maceta | Tarjetas con maceteros que se arrastran, y un pothos colgado de un riel | El macetero, la planta y las hojas apoyadas se van con la tarjeta; una tarjeta que tapa a otra planta le quita la luz |
 | Cactus y suculentas | Cinco tarjetas que se arrastran (saguaro, echeveria, tuna, aloe, Mammillaria, cada uno en su macetero) y un riel con una cola de burro y un collar de perlas | Casi no se mueven con el viento; los brazos del saguaro no nacen donde no caben |
 | Un árbol de varias pantallas | Un enlace a `gigante.html` | La secuoya crece junto a un artículo largo y esquiva sus párrafos |
+| En 3D: por detrás de lo que flota | Enlaces a `flota.html` y `comparar.html` | La hiedra y el pothos pasan por el hueco de las tarjetas que flotan; el mismo árbol en 2D y en 3D |
 
 Un clic sacude las plantas, salvo cuando empieza un arrastre o se escribe (la página usa
 `shake: false` y llama a `g.shake(x, y)` ella misma).
@@ -655,10 +728,12 @@ el pothos, las colas de las suculentas, el cactus de Navidad) se muestran colgad
 la terminación (16), se pide «otra» (otro ejemplar de la misma planta) y se cuelga. Muestra la línea de código para llevar esa planta a una página y recuerda
 la elección en ese navegador. Las dos vistas siguen el tema claro u oscuro de quien mira.
 
-Para volver a publicarla: `npm run sitio`, y publicar `dist-sitio/sitio.html` en el mismo enlace
-con `dist-sitio/plantas.js` y `dist-sitio/gigante.html` como archivos adjuntos (el script copia
-las páginas de `demo/` a las que la página enlaza). Sin probar publicado: el enlace de vuelta
-de `gigante.html` apunta a `./index.html`. `dist-sitio/index.html` es la misma página
+Hasta donde dicen los informes, la página publicada es anterior al 3D: no se volvió a publicar. Para volver a publicarla: `npm
+run sitio`, y publicar `dist-sitio/sitio.html` en el mismo enlace con `dist-sitio/plantas.js`,
+`gigante.html`, `flota.html`, `comparar.html` y `style.css` como archivos adjuntos (el script copia
+las páginas de `demo/` a las que la página enlaza, y las hojas de estilo que ellas usan). Sin probar
+publicado: el enlace de vuelta de `gigante.html` apunta a `./index.html`, y no se sabe si la página
+publicada tiene WebGL2 (sin él, cae sola al 2D). `dist-sitio/index.html` es la misma página
 completa, para verla en local con la librería compilada (`python3 -m http.server -d dist-sitio`).
 
 ## La landing de ejemplo
@@ -677,9 +752,10 @@ para ver la librería decorando una página real y no una demo. Fuente: `demo/ti
 | Cuidados | Una hiedra abraza el bloque |
 | Envío y pie | Flores sobre la franja; pasto y un arbusto en el pie |
 
-Sigue el tema de quien mira. En pantallas angostas el pothos cuelga a la derecha, para no tapar
-el antetítulo. Para volver a publicarla: `npm run tienda`, y publicar `dist-tienda/tienda.html`
-en el mismo enlace con `dist-tienda/plantas.js` adjunto.
+Sigue el tema de quien mira. En pantallas angostas el pothos cuelga a la derecha, y bajo 560 px el
+antetítulo se corta antes de llegar a él. Como la página, la publicada es anterior al 3D. Para
+volver a publicarla: `npm run tienda`, y publicar `dist-tienda/tienda.html` en el mismo enlace con
+`dist-tienda/plantas.js` adjunto.
 
 ## Archivos
 
@@ -695,7 +771,10 @@ en el mismo enlace con `dist-tienda/plantas.js` adjunto.
 | `src/leaves/` | Las hojas: `spec.ts` (los genomas y sus colores), `build.ts` (de un genoma, una hoja única: silueta, margen, cortes, daño, nervaduras por orden y el dibujo de la especie), `draw.ts` (el dibujo en lote y el detallado) y `fleshy.ts` (la hoja carnosa: caras, canto, pruina, puntas, ventanas, dientes, y los tonos de las suculentas) |
 | `src/physics/wind.ts` | El viento: ráfagas que viajan por la página |
 | `src/species/` | Una especie por archivo: `tree.ts` (árbol, arbusto, sauce, y el tronco que busca la luz), `architecture.ts` (fuste, ramas madre, peso y tonos de un árbol), `trees.ts` (los árboles con nombre), `conifer.ts` (conífera, helecho), `meadow.ts` (pasto, flores), `vine.ts`, `rosette.ts` (Monstera, alocasia, calathea, banano, pilea, ficus lira, y al final las de nervadura de contraste: fitonia, maranta, anthurium, caladio, begonia, Birkin, peperomia, coleus, syngonium, Tradescantia), `foliage.ts` (Sansevieria, cinta, palmeras, zamioculca, Strelitzia, gomero, espatifilo, orquídea, helecho de Boston), `elastica.ts` (la curva de tallos y pecíolos), `succulent.ts` (la roseta proyectada, el jade, las colgantes y los Lithops), `colonize.ts` (la colonización) y `light.ts` (la luz y el espacio libre) |
-| `src/render3d/` | El dibujo 3D (three.js): `renderer3d.ts` (lienzo, cámara, luz, sombras, tarjetas que flotan, respaldo 2D), `registry.ts` (cómo se registra un dibujo), `builtin.ts` (los de omisión y el macetero), `plant3d.ts` (las mallas de una planta), `tubes.ts`, `leaves3d.ts`, `atlas.ts`, `materials.ts` (los sombreadores), `pose.ts`, `light.ts`, `bark3d.ts`, `pots3d.ts`. Ver `ARQUITECTURA-3D.md` |
+| `src/render3d/` | El dibujo 3D (three.js): `renderer3d.ts` (lienzo, cámara, luz, sombras, tarjetas que flotan, armar de antemano, respaldo 2D), `registry.ts` (cómo se registra un dibujo), `builtin.ts` (los registrados), `plant3d.ts` (las mallas de una planta), `tubes.ts` (ramas), `leaves3d.ts` (hojas y flores como instancias), `clusters.ts` (los racimos de los árboles), `grass3d.ts` (hojas de pasto como cintas), `atlas.ts`, `materials.ts` (los sombreadores), `pose.ts`, `light.ts`, `bark3d.ts`, `pots3d.ts` y `potmesh.ts` (maceteros con su piel), `body3d.ts`, `bodies.ts` y `rigid.ts` (el cuerpo de los cactus), `succulent3d.ts` (las hojas carnosas). Ver `ARQUITECTURA-3D.md` |
+| `src/species/twigs.ts` | Los racimos de hojas de los árboles: cómo se arman, su esfera de colisión y sus sondas |
+| `src/species/fern.ts` | El helecho, en 3D (salió de `conifer.ts`) |
+| `src/leaves/look3d.ts` | El aspecto 3D de cada genoma: brillo, terciopelo, cera, grosor, taza |
 | `ARQUITECTURA-3D.md` | Los contratos del 3D para portar especies, cuerpos y maceteros |
 | `demo/comparar.html` | El mismo árbol en 2D y en 3D, lado a lado |
 | `src/render/` | El dibujo en canvas, agrupado por color y grosor (ramas curvas de mitad a mitad de segmento), las paletas (con los tonos de hoja por nombre, `leafTone`) y `bark.ts` (la corteza) |
@@ -714,9 +793,38 @@ en el mismo enlace con `dist-tienda/plantas.js` adjunto.
 | `scripts/sitio.mjs` | Prepara una página de `demo/` para publicarla (por omisión, `index.html`), con las páginas de `demo/` que enlaza |
 | `referencias/` | Lo que se investigó para la noche del 7 de octubre: árboles y tallos, hojas y nervaduras, cactus y suculentas, especies y maceteros; con fuentes y parámetros. Su `README.md` dice qué se tomó de cada una |
 | `test/integracion.test.ts` | Las hojas fuera de la ventana y el catálogo del vivero |
-| `informes/` | Lo que escribieron los agentes en las tandas largas: planes, informes, revisiones y fusiones de la noche del 7 al 8 de octubre, con la revisión final contra los nueve pedidos |
+| `test/integracion3d.test.ts` | El reloj con que se abren las hojas y la hoja acorralada que se encoge |
+| `informes/` | Lo que escribieron los agentes en las tandas largas: la noche del 7 al 8 de octubre (`2026-10-08-noche/`, con la revisión final contra los nueve pedidos) y el paso a 3D (`2026-10-08-3d/`: el encargo, la base, las cuatro pistas de especies con sus revisiones, la fusión y la integración) |
 
 ## Lo que falta
+
+Del 3D (el detalle, en `informes/2026-10-08-3d/integracion/integracion.md` y en los informes de
+cada pista):
+
+- **Publicar el 3D.** `npm run sitio` y `npm run tienda` compilan con three.js adentro y funcionan en
+  local, pero no se publicó nada.
+- **La suavidad (tanda C).** Bordes de hojas chicas que parpadean y se ven peludos (el alfa del atlas
+  a 8–12 px), el lado del sol que blanquea los naranjos del arce de otoño, la luz dentro de cada hoja
+  (el brillo de la Monstera casi no se ve), sombras de borde igual de suave a cualquier distancia,
+  el viento en la CPU y no en el sombreador.
+- **Árboles.** El sauce en latte se ve ralo, con las ramas de armazón a la vista; el arce, de cerca,
+  más ruidoso que el 2D (plumas y guirnaldas); la corteza del olivo en franjas de poste de barbería;
+  el ciprés sin su punta de llama; las agujas turquesa en latte. Las hojas de los racimos no
+  responden al puntero ni caen.
+- **Hojas.** Los bordes quemados café de la Monstera (del genoma, también en 2D) se leen como cintas en
+  escorzo; el grosor agranda el dibujo hasta 1,6 px respecto de lo que la física probó.
+- **Flores.** Casi no ganan en 3D: una corola de 8 px en taza no se lee como taza.
+- **Cactus y suculentas.** La GPU de `cactus.html` a DPR 2 es 7 ms; las espinas de la base y alguna
+  flor se dibujan 1 a 3 px sobre su sólido (como en 2D); faltan los dientes del aloe y del agave; las
+  suculentas en 2D se ven más espinudas que en `2d-final`.
+- **Sombras.** La jardinera (`trough`) de `macetas.html` en latte deja una sombra en la pared bajo su
+  repisa; la del macetero colgado cae ancha.
+- **Física.** El doblado 3D cede ~0,6 de lo que cede el plano para la misma cadena (lo encontró b4;
+  sin verificar ni corregir en general).
+- Perder el contexto WebGL no se recupera; los programas de sombras se compilan la primera vez que
+  se ven (cuadros de 7 a 9 ms en el vivero).
+
+De antes del 3D:
 
 - **Contenedores con scroll propio.** El lienzo cubre la ventana: una planta dentro de un div
   con `overflow: auto` se dibuja fuera de su recorte.

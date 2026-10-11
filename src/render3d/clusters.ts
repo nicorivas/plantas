@@ -152,7 +152,7 @@ function rigged<M extends Material>(m: M, bu: BranchUniforms, key: string): M {
   const prev = m.onBeforeCompile;
   m.onBeforeCompile = (s, r) => {
     prev.call(m, s, r);
-    Object.assign(s.uniforms, { uPose: bu.uPose, uGrow: bu.uProgress });
+    Object.assign(s.uniforms, { uPose: bu.uPose, uGrow: bu.uOpening });
     s.vertexShader = patchRig(s.vertexShader);
   };
   m.customProgramCacheKey = () => key;

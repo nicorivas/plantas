@@ -182,6 +182,7 @@ export class PlantMesh implements Part3D {
     const time = f.time;
     this.idle = 0;
     this.bu.uProgress.value = v.progress;
+    this.bu.uOpening.value = v.opening;
     this.bu.uAlpha.value = v.alpha;
     this.lu.uAlpha.value = v.alpha;
     if (this.pose && this.poseData) {

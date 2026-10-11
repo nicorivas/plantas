@@ -18,7 +18,7 @@ import { Plant, type Placement } from "./plant";
 import { Renderer, type Style } from "./render/canvas";
 import { Renderer3D, webgl2Available } from "./render3d/renderer3d";
 import type { LeafLook3D } from "./render3d/leaves3d";
-import type { PlantView } from "./plant";
+import type { PlantView, PotView } from "./plant";
 import { latte, mocha } from "./render/palette";
 import type { Palette, Species } from "./species/types";
 
@@ -365,7 +365,7 @@ export class Garden {
   private draw3D() {
     const W = this.world, R = this.r3!;
     R.resize(W.viewW, W.viewH);
-    const plants = [], keep = this.keep;
+    const plants = [], warm: { view: PlantView; ghost: null; pot: PotView | null; d: number }[] = [], keep = this.keep;
     keep.clear();
     for (const p of this.plants) {
       const A = p.anchor;
@@ -376,12 +376,17 @@ export class Garden {
       if (pv) keep.add(pv.geom);
       // el margen es el de la sombra: una copa a 300 px de la pared la corre ~160 px abajo
       const b = p.bounds, m = 200;
-      if (b.x > W.scrollX + W.viewW + m || b.x + b.w < W.scrollX - m || b.y > W.scrollY + W.viewH + m || b.y + b.h < W.scrollY - m) continue;
+      if (b.x > W.scrollX + W.viewW + m || b.x + b.w < W.scrollX - m || b.y > W.scrollY + W.viewH + m || b.y + b.h < W.scrollY - m) {
+        // la que no se ve se arma de antemano, la más cercana primero (lo decide el renderizador)
+        const d = Math.max(b.y - (W.scrollY + W.viewH), W.scrollY - (b.y + b.h), b.x - (W.scrollX + W.viewW), W.scrollX - (b.x + b.w));
+        warm.push({ view: p.view, ghost: null, pot: pv, d });
+        continue;
+      }
       plants.push({ view: p.view, ghost: p.ghost, pot: pv });
     }
     R.draw({
       scrollX: W.scrollX, scrollY: W.scrollY, solids: W.solids, plants, falling: this.falling,
-      palette: this.palette, time: this.time, style: this.style, keep,
+      palette: this.palette, time: this.time, style: this.style, keep, warm: warm.sort((a, b) => a.d - b.d),
     });
   }
 

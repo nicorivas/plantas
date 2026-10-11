@@ -34,5 +34,11 @@ for (const h of hermanas) {
   if (h === basename(fuente) || h === "index.html" || !existsSync(ruta)) continue;
   copyFileSync(ruta, `${carpeta}/${h}`);
   console.log(`  + ${h}`);
+  // y las hojas de estilo locales que usa (flota.html y comparar.html, style.css)
+  for (const [, css] of readFileSync(ruta, "utf8").matchAll(/href="(?:\.\/)?([\w-]+\.css)"/g)) {
+    if (existsSync(`${carpeta}/${css}`) || !existsSync(join(dirname(fuente), css))) continue;
+    copyFileSync(join(dirname(fuente), css), `${carpeta}/${css}`);
+    console.log(`  + ${css}`);
+  }
 }
 console.log(`${carpeta} listo`);
