@@ -298,6 +298,24 @@ la tanda C, pero que las tarjetas de canto no dominen es de b1. La GPU marca 5,5
    la Monstera, terciopelo del anthurium, translucidez del caladio, cera del envés; el doblez por
    el nervio y la curva de la lámina; las venas de contraste que se sigan leyendo.
 
+**Pedido de Nico, 10-oct a las 22:15, mirando la Monstera de b2 en el lab: «Las hojas se ven muy
+delgadas, dales más grosor».** Para el revisor de b2, y para la integración y la revisión final,
+porque vale para toda hoja en 3D. Lo que vi yo en la misma captura
+(`lab.html?especie=monstera&n=2&maceta=terracotta`):
+- **La lámina es papel**: grosor cero. Las hojas que quedan casi de canto se ven como cintas o
+  zigzags café (el envés de canto), no como una hoja coriácea. Una hoja tiene que leerse con
+  cuerpo: un borde con grosor visible (una lámina con espesor real o un canto dibujado, más claro
+  o más oscuro que la cara), una leve curvatura en taza o a lo largo del nervio para que de canto
+  sea una medialuna y no una línea, y ninguna hoja que se reduzca a un hilo.
+- **Los pecíolos son hilos.** En una Monstera real el pecíolo es grueso (del orden de 1/25 del
+  largo de la hoja) y se ensancha en una vaina en la base. Que los tallos y pecíolos de las
+  rosetas y del follaje tengan el grosor real de su especie.
+- Que no dominen las hojas de canto: si una mata se lee como recortes de papel, se orientan más
+  hacia la luz y hacia quien mira.
+Es de b2 (`render3d/leaves3d.ts`, `species/rosette.ts`, `species/foliage.ts`), y lo que se
+haga en el dibujo de la hoja vale también para los árboles. Mostrarle a Nico el antes y el
+después con el aviso «Corregida: …».
+
 ### b3-guias: enredaderas, pasto, flores, helechos y lo que cae
 
 1. **Enredaderas en 3D** que abrazan los bordes y **pasan por detrás de una tarjeta que flota**
