@@ -155,10 +155,16 @@ export function buildLeafInstances(v: PlantView, o: BuildLeafOptions): LeafInsta
     const i = nl + j, cell = o.cells[o.variants.rep.length + (F.tone[j] % Math.max(1, nc))];
     if (!cell) continue;
     put(i, cell, cell.color);
+    // la corola, una taza y no un disco (b3-guias): los pétalos se levantan hacia el haz, a lo
+    // largo y a lo ancho, y la luz la modela como una cabeza en volumen
+    I.shape[i * 4] = 0.3;
+    I.shape[i * 4 + 1] = 0.75;
     I.shape[i * 4 + 2] = 1;
     I.shape[i * 4 + 3] = 0.35;
     const k = F.node[j];
     shade(i, v.sk.x[k], v.sk.y[k], v.sk.z[k], 0);
+    // los pétalos claros de mocha se quemaban a blanco con el sol de las hojas (b3-guias)
+    I.misc[i * 4 + 1] *= 0.6;
   }
   return I;
 }
@@ -181,15 +187,19 @@ export function updateLeafInstances(I: LeafInstances, v: PlantView, time: number
     const i = I.leaves + j, k = F.node[j], p = v.sk.parent[k], i4 = i * 4, i3 = i * 3;
     const s = Math.min(1, Math.max(0, (g - F.birth[j]) / 0.15));
     I.base[i4] = B.x[k]; I.base[i4 + 1] = B.y[k]; I.base[i4 + 2] = B.z[k] + 0.5; I.base[i4 + 3] = F.size[j] * s;
-    // de frente, algo hacia arriba, con la punta en la dirección del tallo
-    let tx = p >= 0 ? B.x[k] - B.x[p] : 0, ty = p >= 0 ? B.y[k] - B.y[p] : -1;
-    const d = Math.hypot(tx, ty) || 1;
-    tx /= d; ty /= d;
-    let nx = 0, ny = -0.25, nz = 1;
-    const dn = nx * tx + ny * ty;
-    nx -= dn * tx; ny -= dn * ty;
-    const ln = Math.hypot(nx, ny, nz);
-    I.tip[i3] = tx; I.tip[i3 + 1] = ty; I.tip[i3 + 2] = 0;
-    I.norm[i3] = nx / ln; I.norm[i3 + 1] = ny / ln; I.norm[i3 + 2] = nz / ln;
+    // la flor mira hacia donde apunta su vara, llevada hacia quien mira y algo hacia arriba
+    // (b3-guias): una vara que se abre de costado la muestra de perfil, una elipse
+    let tx = p >= 0 ? B.x[k] - B.x[p] : 0, ty = p >= 0 ? B.y[k] - B.y[p] : -1, tz = p >= 0 ? B.z[k] - B.z[p] : 0;
+    const d = Math.hypot(tx, ty, tz) || 1;
+    tx /= d; ty /= d; tz /= d;
+    let nx = 0.45 * tx, ny = 0.45 * ty - 0.1, nz = 0.45 * tz + 0.95;
+    // la punta: lo que queda de "arriba" sobre la cara de la flor
+    const nl = Math.hypot(nx, ny, nz);
+    nx /= nl; ny /= nl; nz /= nl;
+    const du = -ny;
+    tx = -nx * du; ty = -1 - ny * du; tz = -nz * du;
+    const tl = Math.hypot(tx, ty, tz) || 1;
+    I.tip[i3] = tx / tl; I.tip[i3 + 1] = ty / tl; I.tip[i3 + 2] = tz / tl;
+    I.norm[i3] = nx; I.norm[i3 + 1] = ny; I.norm[i3 + 2] = nz;
   }
 }

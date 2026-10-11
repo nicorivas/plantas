@@ -3,58 +3,86 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>plantas · tarjeta que flota</title>
+  <title>plantas · tarjetas que flotan</title>
   <link rel="stylesheet" href="./style.css" />
   <style>
     body { margin: 0; min-height: 100vh; overflow-x: hidden; }
-    .escena { position: relative; height: 100vh; min-height: 720px; }
-    .titulo { position: absolute; top: 18px; left: 16px; right: 16px; font: 13px/1.5 ui-monospace, monospace; color: var(--tenue); max-width: 760px; }
+    .escena { position: relative; height: 100vh; min-height: 760px; }
+    .titulo { position: absolute; top: 18px; left: 16px; right: 16px; font: 13px/1.5 ui-monospace, monospace; color: var(--tenue); max-width: 860px; }
     .titulo b { color: var(--texto); font-weight: 600; }
     .suelo { position: absolute; left: 0; right: 0; bottom: 0; height: 56px; background: var(--tarjeta); border-top: 1px solid var(--linea); }
+    .riel { position: absolute; height: 8px; background: var(--linea); }
     .tarjeta {
-      position: absolute; width: min(300px, 40vw); padding: 16px 18px; background: var(--tarjeta);
+      position: absolute; padding: 14px 18px; background: var(--tarjeta);
       border: 1px solid var(--linea); font: 14px/1.5 system-ui, sans-serif;
     }
     .tarjeta h2 { margin: 0 0 6px; font-size: 15px; }
     .tarjeta p { margin: 0; color: var(--tenue); }
-    #flota { left: calc(25% - 30px); bottom: 300px; }
-    #pegada { left: calc(75% - 30px); bottom: 300px; }
+    /* las posiciones, en el script: dependen del alto de la ventana */
+    #detras { width: min(320px, 25vw); }
+    #pegada { width: min(280px, 22vw); }
+    #riel { width: min(300px, 22vw); }
+    #cortina { width: min(340px, 26vw); }
+    #flota { width: min(260px, 22vw); }
   </style>
 </head>
 <body>
   <section class="escena">
     <div class="titulo">
-      <b>Una tarjeta que flota.</b> La de la izquierda tiene <code>data-depth="90"</code>: flota 90 px delante de la
-      pared, y las ramas, las hojas y las hojas que caen pueden pasar por el hueco de atrás (donde la tarjeta las tapa,
-      no se ven). La de la derecha es un sólido de siempre: el árbol la rodea.
+      <b>Tarjetas que flotan.</b> Las que dicen «flota» tienen <code>data-depth</code>: flotan delante de la pared y
+      dejan un hueco atrás. La hiedra trepa por la pared, pasa por detrás de la tarjeta de abajo y reaparece arriba;
+      la de arriba está pegada a la pared, y la rodea. Las guías del pothos caen por detrás de la tarjeta del medio y
+      salen por abajo. El árbol crece también por el hueco de la suya.
+      <code>?renderer=2d|3d</code> <code>?tema=latte</code> <code>?sombra=0.5</code> <code>?caen=0.3</code>
       <span id="medida"></span>
-    </div>
-    <div class="tarjeta" id="flota" data-solid data-depth="90">
-      <h2>Flota a 90 px</h2>
-      <p>Detrás de esta tarjeta hay un hueco. El árbol crece también por ahí.</p>
     </div>
     <div class="tarjeta" id="pegada" data-solid>
       <h2>Pegada a la pared</h2>
-      <p>Nada pasa por detrás: el árbol la esquiva.</p>
+      <p>Nada pasa por detrás: la hiedra la rodea.</p>
+    </div>
+    <div class="tarjeta" id="detras" data-solid data-depth="36">
+      <h2>Flota a 36 px</h2>
+      <p>La hiedra trepa por el hueco de atrás y reaparece arriba.</p>
+    </div>
+    <div class="riel" id="riel" data-solid></div>
+    <div class="tarjeta" id="cortina" data-solid data-depth="64">
+      <h2>Flota a 64 px</h2>
+      <p>Las guías del pothos cuelgan por detrás de esta tarjeta.</p>
+    </div>
+    <div class="tarjeta" id="flota" data-solid data-depth="90">
+      <h2>Flota a 90 px</h2>
+      <p>Detrás hay un hueco: el árbol crece también por ahí.</p>
     </div>
     <div class="suelo" id="suelo" data-solid></div>
   </section>
   <script type="module">
-    import { Garden, tree } from "./plantas.js";
+    import { Garden, tree, vine } from "./plantas.js";
     const q = new URLSearchParams(location.search);
-    const tema = q.get("tema") === "latte" ? "latte" : matchMedia("(prefers-color-scheme: light)").matches && !q.get("tema") ? "latte" : "mocha";
+    const tema = q.get("tema") === "latte" ? "latte" : q.get("tema") === "mocha" ? "mocha" : matchMedia("(prefers-color-scheme: light)").matches ? "latte" : "mocha";
     document.documentElement.className = tema;
     const g = new Garden({
       palette: tema, seed: +(q.get("seed") ?? 1), wind: { strength: +(q.get("viento") ?? 0.35) },
       // el renderizador lo elige quien llega con ?renderer=2d|3d (por omisión, 3D si hay WebGL2)
       ...(q.get("renderer") ? { renderer: q.get("renderer") } : {}),
+      ...(q.get("sombra") ? { shadow: +q.get("sombra") } : {}),
     });
-    const alto = Math.min(440, innerHeight * 0.55);
-    const op = { height: alto, width: alto * 1.1, shed: +(q.get("caen") ?? 0.04), regrow: 6 };
-    // las tarjetas, a media copa y corridas a la derecha del tronco
-    for (const id of ["flota", "pegada"]) document.getElementById(id).style.bottom = 56 + alto * 0.42 + "px";
-    g.plant(tree(op), { on: "#suelo", at: 0.25, growTime: +(q.get("crecer") ?? 0) });
-    g.plant(tree(op), { on: "#suelo", at: 0.75, growTime: +(q.get("crecer") ?? 0) });
+    const crecer = +(q.get("crecer") ?? 0), caen = +(q.get("caen") ?? 0.04);
+    // la escena, a la medida de la ventana (sobre el suelo de 56 px)
+    const H = Math.max(760, innerHeight), piso = H - 56;
+    const pon = (id, css) => Object.assign(document.getElementById(id).style, css);
+    pon("pegada", { left: "7%", top: piso * 0.27 + "px" });
+    pon("detras", { left: "5%", top: piso * 0.6 + "px" });
+    pon("riel", { left: "40%", top: piso * 0.13 + "px" });
+    pon("cortina", { left: "37%", top: piso * 0.13 + 96 + "px" });
+    const alto = Math.min(400, innerHeight * 0.5);
+    pon("flota", { left: "calc(74% - 40px)", bottom: 56 + alto * 0.4 + "px" });
+    // la hiedra que trepa: nace del suelo, bajo las dos tarjetas
+    g.plant(vine({ leaf: "ivy", leafSize: 13, climb: piso * 0.8, shed: caen, regrow: 6 }), { on: "#suelo", at: 0.15, growTime: crecer });
+    // el pothos colgado del riel, con las guías largas: pasan por detrás de la tarjeta de abajo
+    const largo = Math.max(220, piso * 0.42);
+    g.plant(vine({ leaf: "pothos", leafSize: 17, length: 0.7, strands: 0.9, drape: 0.7, strandLength: largo, depth: 0.12, shed: caen, regrow: 6 }),
+      { on: "#riel", edge: "bottom", at: 0.5, pot: { shape: "terracotta", width: 58, height: 48, saucer: false, hang: 26 }, growTime: crecer });
+    g.plant(tree({ height: alto, width: alto * 1.05, shed: caen, regrow: 6 }), { on: "#suelo", at: 0.8, growTime: crecer });
     window.garden = g;
     // la penetración y el costo, en vivo
     const m = document.getElementById("medida");

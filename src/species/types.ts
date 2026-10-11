@@ -71,6 +71,11 @@ export interface Look {
   bark?: BarkLook;
   /** Un cuerpo de cactus en vez de ramas (render/body.ts). */
   body?: BodyLook;
+  /**
+   * Desde qué tono los tallos son hojas planas (el pasto): en 3D se dibujan como cintas dobladas
+   * en V (render3d/grass3d.ts) y no como tubos. Sin valor, todo son tubos.
+   */
+  blades?: number;
 }
 
 /** Corteza resuelta contra la paleta (render/bark.ts). */

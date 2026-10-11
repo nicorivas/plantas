@@ -47,6 +47,11 @@ export interface GardenOptions {
   look3D?: (v: PlantView) => Partial<LeafLook3D> | undefined;
   /** En 3D: texeles por lado del mapa de sombras. Por omisión, 2048. */
   shadowMap?: number;
+  /**
+   * En 3D: la intensidad de la sombra de las plantas sobre la página. 1 (por omisión) es la de la
+   * paleta, discreta; 0,5 la mitad; 0 la apaga (y se ahorra la pasada de sombras).
+   */
+  shadow?: number;
   /** z-index del lienzo. Por omisión, 5: delante del contenido. */
   zIndex?: number;
   /**
@@ -138,7 +143,7 @@ export class Garden {
     const want = opts.renderer ?? (webgl2Available() ? "3d" : "2d");
     if (want === "3d" && this.style !== "ink") {
       try {
-        this.r3 = new Renderer3D({ zIndex: opts.zIndex ?? 5, shadowMap: opts.shadowMap, look3D: opts.look3D });
+        this.r3 = new Renderer3D({ zIndex: opts.zIndex ?? 5, shadowMap: opts.shadowMap, shadow: opts.shadow, look3D: opts.look3D });
       } catch {
         // sin contexto WebGL2 (bloqueado, perdido): el dibujo 2D
         this.r3 = null;
@@ -277,9 +282,14 @@ export class Garden {
       clusterProbes(v, probe, S);
     }
     const f = this.falling;
+    // la lámina de las que caen, no solo su centro: de canto, la punta asomaba por delante de una tarjeta
+    const fall = (x: number, y: number, z: number) => {
+      for (const s of S) out.falling = Math.max(out.falling, penetration3(x, y, z, s, 0));
+    };
     for (let i = 0; i < f.count; i++) {
       if (f.isDead(i)) continue;
-      for (const s of S) out.falling = Math.max(out.falling, penetration3(f.x[i], f.y[i], f.z[i], s, 0));
+      fall(f.x[i], f.y[i], f.z[i]);
+      if (!f.isResting(i)) f.probes(i, fall);
     }
     return out;
   }
