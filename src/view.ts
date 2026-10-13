@@ -14,6 +14,9 @@
  * elemento, hasta donde haga falta para ver las plantas enteras y sin bajar del piso; doble clic la
  * vuelve a centrar. Los ganchos y las paredes no se mueven con ella: son del escenario.
  *
+ * Con `wheel`, la rueda (y el pellizco, en el trackpad o con dos dedos) acerca y aleja de forma
+ * continua, entre `minScale` y `maxScale`, alrededor del puntero: lo que está bajo él se queda ahí.
+ *
  * Solo en 3D: con el dibujo 2D, las plantas de una vista no se dibujan.
  */
 
@@ -29,6 +32,11 @@ export interface ViewOptions {
   contain?: boolean;
   /** Si se mueve arrastrando dentro del elemento (y se centra con doble clic). Por omisión, no. */
   drag?: boolean;
+  /** Si la rueda y el pellizco (del trackpad o con dos dedos) cambian el zoom, alrededor del puntero. Por omisión, no. */
+  wheel?: boolean;
+  /** El zoom más chico y el más grande: los de `setScale`, la rueda y el pellizco. Por omisión, 0,05 y 16. */
+  minScale?: number;
+  maxScale?: number;
   /** Se llama cada vez que la vista se mueve o cambia de zoom (para mover lo que la página dibuja encima). */
   onChange?: (v: View) => void;
 }
@@ -63,6 +71,9 @@ export class View {
   /** Lo que ocupan sus plantas (lo actualiza el jardín): hasta dónde se puede mover la vista. */
   extent: Box | null = null;
   drag: boolean;
+  wheel: boolean;
+  minScale: number;
+  maxScale: number;
   onChange: ((v: View) => void) | null;
   private hooks: { a: ViewAnchor; top: number; w: number }[] = [];
   private walls: Box[] = [];
@@ -71,10 +82,13 @@ export class View {
 
   constructor(el: Element, o: ViewOptions = {}) {
     this.el = el;
-    this.scale = Math.max(0.01, o.scale ?? 1);
+    this.minScale = Math.max(0.01, o.minScale ?? 0.05);
+    this.maxScale = Math.max(this.minScale, o.maxScale ?? 16);
+    this.scale = this.clampScale(o.scale ?? 1);
     this.floor = o.floor ?? 0;
     this.contain = o.contain ?? false;
     this.drag = o.drag ?? false;
+    this.wheel = o.wheel ?? false;
     this.onChange = o.onChange ?? null;
     this.x = STAGE_X0 + STAGE_DX * views++;
     this.y = STAGE_Y;
@@ -84,9 +98,27 @@ export class View {
 
   /** Cambia el zoom (alrededor del centro de la vista). Lo que cuelga de un gancho lo sigue; con `contain`, las paredes se mueven. */
   setScale(k: number) {
-    this.scale = Math.max(0.01, k);
+    this.scale = this.clampScale(k);
     this.clampPan();
     this.onChange?.(this);
+  }
+
+  /**
+   * Cambia el zoom dejando quieto el punto (sx, sy) de la ventana: lo que estaba bajo el puntero
+   * sigue bajo él, dentro de lo que se puede mover la vista (si la planta cabe entera, vuelve al centro).
+   */
+  zoomAt(k: number, sx: number, sy: number) {
+    const [x, y] = this.toStage(sx, sy);
+    this.scale = this.clampScale(k);
+    const [x2, y2] = this.toScreen(x, y);
+    this.pan.x -= (sx - x2) / this.scale;
+    this.pan.y -= (sy - y2) / this.scale;
+    this.clampPan();
+    this.onChange?.(this);
+  }
+
+  private clampScale(k: number) {
+    return Math.max(this.minScale, Math.min(this.maxScale, k));
   }
 
   /** Mueve la vista `dx`, `dy` px de pantalla, como si se arrastrara lo que se ve (dentro de lo que ocupan sus plantas). */
@@ -127,36 +159,79 @@ export class View {
   private listen() {
     const el = this.el as HTMLElement;
     if (typeof el.addEventListener !== "function") return;
-    let id = -1, lx = 0, ly = 0;
+    // lo que está apoyado: con un dedo (o el ratón) se arrastra; con dos, si hay `wheel`, se
+    // pellizca (el zoom sigue la distancia entre ellos, y la vista, su punto medio)
+    const pts = new Map<number, { x: number; y: number }>();
+    const pair = () => {
+      const [a, b] = [...pts.values()];
+      return { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    };
     const down = (e: PointerEvent) => {
-      if (!this.drag || e.button !== 0) return;
-      id = e.pointerId; lx = e.clientX; ly = e.clientY;
-      el.setPointerCapture?.(id);
+      if (e.button !== 0) return;
+      const ok = pts.size === 0 ? this.drag : pts.size === 1 && this.wheel && e.pointerType === "touch";
+      if (!ok) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      el.setPointerCapture?.(e.pointerId);
       el.classList.add("arrastrando");
       e.preventDefault();
     };
     const move = (e: PointerEvent) => {
-      if (e.pointerId !== id) return;
-      this.panBy(e.clientX - lx, e.clientY - ly);
-      lx = e.clientX; ly = e.clientY;
+      const p = pts.get(e.pointerId);
+      if (!p) return;
+      if (pts.size === 1) {
+        this.panBy(e.clientX - p.x, e.clientY - p.y);
+        p.x = e.clientX; p.y = e.clientY;
+        return;
+      }
+      const a = pair();
+      p.x = e.clientX; p.y = e.clientY;
+      const b = pair();
+      // lo que estaba bajo el punto medio sigue bajo él, adonde se movió
+      this.zoomAt((this.scale * b.d) / a.d, a.x, a.y);
+      this.panBy(b.x - a.x, b.y - a.y);
     };
     const up = (e: PointerEvent) => {
-      if (e.pointerId !== id) return;
-      id = -1;
-      el.classList.remove("arrastrando");
+      if (!pts.delete(e.pointerId)) return;
+      if (pts.size === 0) el.classList.remove("arrastrando");
     };
     const dbl = () => { if (this.drag) this.resetPan(); };
+    // la rueda: un paso de ratón (~100 px) es un 16 % de zoom; el pellizco del trackpad llega como
+    // rueda con Ctrl, en pasos chicos, y va más rápido
+    const wheel = (e: WheelEvent) => {
+      if (!this.wheel) return;
+      e.preventDefault();
+      const d = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
+      this.zoomAt(this.scale * Math.exp(-d * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX, e.clientY);
+    };
+    // Safari no manda el pellizco del trackpad como rueda sino como gesto, con la escala desde que
+    // empezó; en el teléfono manda los dos (el gesto y los dedos): ahí valen los dedos
+    let k0 = 1;
+    type Gesture = UIEvent & { scale: number; clientX: number; clientY: number };
+    const gstart = (e: Event) => { if (this.wheel) { e.preventDefault(); k0 = this.scale; } };
+    const gchange = (e: Event) => {
+      if (!this.wheel) return;
+      e.preventDefault();
+      if (pts.size > 1) return;
+      const g = e as Gesture;
+      this.zoomAt(k0 * g.scale, g.clientX, g.clientY);
+    };
     el.addEventListener("pointerdown", down);
     el.addEventListener("pointermove", move);
     el.addEventListener("pointerup", up);
     el.addEventListener("pointercancel", up);
     el.addEventListener("dblclick", dbl);
+    el.addEventListener("wheel", wheel, { passive: false });
+    el.addEventListener("gesturestart", gstart);
+    el.addEventListener("gesturechange", gchange);
     this.off = () => {
       el.removeEventListener("pointerdown", down);
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
       el.removeEventListener("pointercancel", up);
       el.removeEventListener("dblclick", dbl);
+      el.removeEventListener("wheel", wheel);
+      el.removeEventListener("gesturestart", gstart);
+      el.removeEventListener("gesturechange", gchange);
     };
   }
 

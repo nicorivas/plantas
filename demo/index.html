@@ -132,14 +132,21 @@
   .vitrina { position: relative; height: clamp(480px, calc(100vh - 250px), 720px); background: var(--tarjeta); border: 1px solid var(--linea); overflow: hidden; }
   /* la escena de la vista: toda la vitrina, salvo la franja de la regla (la planta no la tapa) */
   .vitrina-escena { position: absolute; inset: 0; pointer-events: none; }
-  /* con la vista (en 3D) se arrastra para moverla; doble clic la centra */
+  /* con la vista (en 3D) se arrastra para moverla y la rueda acerca y aleja; doble clic la centra */
   .vitrina-escena.movible { pointer-events: auto; cursor: grab; touch-action: none; }
   .vitrina-escena.movible.arrastrando { cursor: grabbing; }
   .vitrina.con-regla .vitrina-escena { left: 53px; }
-  .zoom { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  .zoom .etiqueta { margin-right: 4px; }
-  .zoom .boton { min-width: 44px; }
+  .zoom { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
   .zoom .escala { margin-left: auto; font: 11px/1.3 var(--mono); color: var(--tenue); }
+  /* el zoom, un botón que despliega los niveles: en la capa de arriba (popover), sobre el lienzo de las plantas */
+  #zoom-boton { min-width: 112px; text-align: left; font-variant-numeric: tabular-nums; }
+  #zoom-boton .flecha { float: right; margin-left: 10px; color: var(--tenue); }
+  .menu { margin: 0; inset: auto; padding: 0; min-width: 112px; background: var(--fondo); color: var(--texto); border: 1px solid var(--linea); }
+  .menu button { display: flex; width: 100%; gap: 14px; justify-content: space-between; padding: 3px 12px; background: transparent; border: 0; text-align: left; cursor: pointer; font-variant-numeric: tabular-nums; }
+  .menu button:hover, .menu button:focus-visible { background: var(--tarjeta); outline: none; }
+  .menu button[aria-checked="true"] { box-shadow: inset 2px 0 0 var(--acento); background: var(--tarjeta); }
+  .menu button span { color: var(--tenue); font: 11px/1.9 var(--mono); }
+  .menu.sin-escala button span { display: none; }
   .viga { position: absolute; left: 12%; right: 12%; top: 0; height: 6px; background: var(--linea); }
   .mesa { position: absolute; left: 0; right: 0; bottom: 0; height: 34px; background: var(--hundido); border-top: 1px solid var(--linea); }
   /* a escala: una regla de cm desde el piso, con una marca cada 10 cm y un número donde quepa. Las
@@ -347,8 +354,9 @@
     </div>
     <div class="vivero">
       <section class="escaparate" aria-label="La planta elegida">
-        <div class="zoom" id="zoom" role="group" aria-label="Zoom">
-          <span class="etiqueta">Zoom</span>
+        <div class="zoom" id="zoom">
+          <button class="boton" id="zoom-boton" type="button" popovertarget="zoom-menu" aria-haspopup="menu" aria-expanded="false" title="Elegir el zoom; con la rueda o pellizcando sobre la vitrina, de forma continua">Zoom ×1<span class="flecha" aria-hidden="true">▾</span></button>
+          <div class="menu" id="zoom-menu" popover role="menu" aria-label="Zoom"></div>
           <span class="escala" id="escala"></span>
         </div>
         <div class="vitrina" id="vitrina">
@@ -369,6 +377,7 @@
           <button class="boton" id="otra" type="button">Otra</button>
           <button class="boton" id="colgar" type="button" aria-pressed="false">Colgar</button>
           <span class="vista-botones" id="vista-botones">
+            <button class="boton" id="sola" type="button" aria-pressed="true" title="Que la planta gire sola sobre su eje, despacio (una vuelta por minuto)">Girar sola</button>
             <button class="boton" id="girar-izq" type="button" title="Girar la planta 45° sobre su eje: lo de adelante va a la izquierda">↶ Girar</button>
             <button class="boton" id="girar-der" type="button" title="Girar la planta 45° sobre su eje: lo de adelante va a la derecha">Girar ↷</button>
             <button class="boton" id="arriba" type="button" aria-pressed="false" title="Ver la planta desde arriba">Desde arriba</button>
@@ -740,14 +749,17 @@
   // La vitrina es una vista (Garden.view): un alto fijo, y la planta a su escala detrás, que se sale
   // de la vista si no cabe. El zoom cambia cuántos px de pantalla mide un px de planta: a ×1, un px
   // es medio centímetro (la escala de las plantas a escala); a ×4 se ve de cerca una suculenta, a ×¼
-  // entra un roble de 6 m.
-  const ZOOM = [
-    { id: "4", k: 4, nombre: "×4" }, { id: "2", k: 2, nombre: "×2" }, { id: "1", k: 1, nombre: "×1" },
-    { id: "0.5", k: 0.5, nombre: "×½" }, { id: "0.25", k: 0.25, nombre: "×¼" },
-  ];
-  const zoomK = () => (ZOOM.find((z) => z.id === estado.zoom) ?? ZOOM[2]).k;
+  // entra un roble de 6 m. Es continuo (la rueda o el pellizco sobre la vitrina, entre ×⅛ y ×8), y
+  // el botón de zoom despliega estos niveles.
+  const ZOOM = [{ k: 4, nombre: "×4" }, { k: 2, nombre: "×2" }, { k: 1, nombre: "×1" }, { k: 0.5, nombre: "×½" }, { k: 0.25, nombre: "×¼" }];
+  const ZOOM_MIN = 0.125, ZOOM_MAX = 8;
+  const zoomK = () => estado.zoom;
+  /** Un número corto, con coma: 1,25 · 1,7 · 12. */
+  const corto = (x) => String(x >= 10 ? Math.round(x) : +x.toFixed(x < 2 ? 2 : 1)).replace(".", ",");
+  /** El nivel de zoom en palabras: «×¼» si es uno de los niveles, si no «×1,3» o «×0,63». */
+  const nombreZoom = (k) => ZOOM.find((z) => Math.abs(k / z.k - 1) < 0.005)?.nombre ?? `×${corto(k >= 1 ? +k.toFixed(1) : +k.toPrecision(2))}`;
   /** Cuánto mide un px de pantalla, en la planta, con el zoom de ahora: «5 mm», «2 cm». */
-  const pxEn = () => { const cm = 1 / (PX_CM * zoomK()); return cm >= 1 ? `${String(cm).replace(".", ",")} cm` : `${String(cm * 10).replace(".", ",")} mm`; };
+  const pxEn = () => { const cm = 1 / (PX_CM * zoomK()); return cm >= 1 ? `${corto(cm)} cm` : `${corto(cm * 10)} mm`; };
   /** La regla de la vitrina (solo con las plantas a escala): desde el piso, con el paso del zoom. */
   function pintarRegla(t) {
     const regla = $("regla"), v = $("vitrina");
@@ -825,8 +837,10 @@
     copper: "de cobre", painted: "pintado", dipped: "sumergido", moss: "de musgo", glass: "de vidrio",
   };
 
-  const estado = { planta: "monstera", maceta: "suya", terminacion: "", colgar: false, semilla: 1, familia: "todas", variedad: "", tamano: "", zoom: "1" };
+  const estado = { planta: "monstera", maceta: "suya", terminacion: "", colgar: false, semilla: 1, familia: "todas", variedad: "", tamano: "", zoom: 1 };
   try { Object.assign(estado, JSON.parse(localStorage.getItem("vivero") || "{}")); } catch {}
+  // el zoom era el id de un botón ("0.25"); ahora es el número, continuo
+  estado.zoom = Math.max(0.125, Math.min(8, Number(estado.zoom) || 1));
   const guardar = () => { try { localStorage.setItem("vivero", JSON.stringify(estado)); } catch {} };
   const planta = (id) => PLANTAS.find((p) => p.id === id) ?? PLANTAS[0];
   const maceta = (id) => MACETAS.find((m) => m.id === id) ?? MACETAS[0];
@@ -954,33 +968,68 @@
   }
 
   /* ── la vista de la vitrina y su zoom (solo en 3D: en 2D la planta crece sobre la mesa) ── */
-  const vitrina = g.stats().renderer === "3d" ? g.view($("vitrina-escena"), { floor: 34, scale: zoomK(), drag: true, onChange: () => pintarEscena() }) : null;
+  const vitrina = g.stats().renderer === "3d"
+    ? g.view($("vitrina-escena"), { floor: 34, scale: zoomK(), drag: true, wheel: true, minScale: ZOOM_MIN, maxScale: ZOOM_MAX, onChange: () => { pintarEscena(); siCambioElZoom(); } })
+    : null;
   if (vitrina) {
     $("vitrina-escena").classList.add("movible");
-    $("vitrina-escena").title = "Arrastra para mover la vista; doble clic la centra";
+    $("vitrina-escena").title = "Arrastra para mover la vista; la rueda acerca y aleja; doble clic la centra";
     // la mesa y la viga ya no son el piso ni el gancho (lo son los del escenario): no hace falta que choquen
     $("mesa").removeAttribute("data-solid"); $("viga").removeAttribute("data-solid");
   }
   // el gancho de las colgadas, arriba de la vista: con el zoom sigue al borde (la planta se corre con él)
   const gancho = vitrina ? vitrina.hook(0, 200) : null;
-  const caja = $("zoom");
+  // el menú de niveles: cada uno con lo que mide un px a esa escala (en las plantas a escala)
+  const menu = $("zoom-menu");
   for (const z of ZOOM) {
     const b = document.createElement("button");
-    b.type = "button"; b.className = "boton"; b.dataset.id = z.id; b.textContent = z.nombre;
-    b.addEventListener("click", () => {
-      if (estado.zoom === z.id) return;
-      estado.zoom = z.id; guardar();
-      vitrina?.setScale(z.k);
+    b.type = "button"; b.setAttribute("role", "menuitemradio"); b.dataset.k = z.k;
+    const cm = 1 / (PX_CM * z.k);
+    b.innerHTML = `${z.nombre}<span>1 px = ${cm >= 1 ? corto(cm) + " cm" : corto(cm * 10) + " mm"}</span>`;
+    b.addEventListener("click", () => { menu.hidePopover(); vitrina?.setScale(z.k); });
+    menu.append(b);
+  }
+  // se abre bajo el botón (y lo sigue si la página se mueve); con las flechas se pasa de un nivel a otro
+  const bajoElBoton = () => {
+    const r = $("zoom-boton").getBoundingClientRect();
+    menu.style.left = r.left + "px"; menu.style.top = r.bottom + 2 + "px";
+  };
+  menu.addEventListener("toggle", (e) => {
+    const abierto = e.newState === "open";
+    $("zoom-boton").setAttribute("aria-expanded", String(abierto));
+    if (!abierto) return;
+    bajoElBoton();
+    (menu.querySelector('[aria-checked="true"]') ?? menu.firstElementChild).focus();
+  });
+  addEventListener("scroll", () => { if (menu.matches(":popover-open")) bajoElBoton(); }, { passive: true });
+  menu.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const bs = [...menu.children], i = bs.indexOf(document.activeElement);
+    bs[(i + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length].focus();
+  });
+  const tactil = matchMedia("(pointer: coarse)").matches;
+  /** Lo que cambia con el zoom (la regla, el botón, el código), una vez por cuadro aunque la rueda mande muchos. */
+  let zoomPendiente = 0, zoomGuardar = 0;
+  function siCambioElZoom() {
+    if (!vitrina || vitrina.scale === estado.zoom) return;
+    estado.zoom = vitrina.scale;
+    clearTimeout(zoomGuardar); zoomGuardar = setTimeout(guardar, 300);
+    if (zoomPendiente) return;
+    zoomPendiente = requestAnimationFrame(() => {
+      zoomPendiente = 0;
       const t = tamanoDe(planta(estado.planta));
       pintarRegla(t); pintarZoom(t); pintarEstado();
     });
-    caja.insertBefore(b, $("escala"));
   }
   function pintarZoom(t) {
-    caja.style.display = vitrina ? "" : "none";
-    for (const b of caja.querySelectorAll("[data-id]")) b.setAttribute("aria-pressed", String(b.dataset.id === (ZOOM.find((z) => z.id === estado.zoom) ?? ZOOM[2]).id));
+    $("zoom").style.display = vitrina ? "" : "none";
+    $("zoom-boton").firstChild.textContent = `Zoom ${nombreZoom(estado.zoom)}`;
+    for (const b of menu.children) b.setAttribute("aria-checked", String(Math.abs(estado.zoom / b.dataset.k - 1) < 0.005));
+    // lo que mide un px, solo en las plantas a escala
+    menu.classList.toggle("sin-escala", !t);
     // a escala, cuánto mide un px; las demás no son a escala: solo el zoom
-    $("escala").textContent = (t ? `1 px = ${pxEn()} · ` : "") + (vitrina ? "arrastra para moverla" : "");
+    $("escala").textContent = (t ? `1 px = ${pxEn()} · ` : "") + (vitrina ? (tactil ? "pellizca para acercar, arrastra para moverla" : "la rueda acerca, arrastra para moverla") : "");
   }
   $("contener").addEventListener("click", () => {
     if (!vitrina) return;
@@ -989,7 +1038,10 @@
   });
 
   /* ── girarla y verla desde arriba (solo en 3D: el dibujo gira, la física no) ── */
-  const vista = { giro: 0, destino: 0, arriba: false, raf: 0 };
+  // Gira sola, despacio, como en un plato giratorio (la cámara queda quieta: la pared es la página);
+  // no si el sistema pide menos movimiento. Los botones de girar y «De frente» la detienen.
+  const VUELTA_S = 60;
+  const vista = { giro: 0, destino: 0, arriba: false, raf: 0, sola: !matchMedia("(prefers-reduced-motion: reduce)").matches, rueda: 0 };
   let escaparate = null;
   function aplicarVista() {
     const en3D = g.stats().renderer === "3d", p = escaparate && sembradas.get(escaparate);
@@ -1002,6 +1054,30 @@
     $("vitrina").classList.toggle("desde-arriba", arriba);
     g.topView(arriba ? $("vista-arriba") : null, arriba ? p : null);
     $("arriba").setAttribute("aria-pressed", String(vista.arriba));
+    $("sola").setAttribute("aria-pressed", String(vista.sola));
+  }
+  /** El giro solo: avanza con el tiempo (sin saltos si la pestaña estuvo oculta). */
+  function rodar() {
+    cancelAnimationFrame(vista.rueda);
+    if (!vista.sola) return;
+    let antes = performance.now();
+    const paso = (t) => {
+      const dt = Math.min(0.1, (t - antes) / 1000);
+      antes = t;
+      vista.giro += (dt * 2 * Math.PI) / VUELTA_S;
+      vista.destino = vista.giro;
+      const p = escaparate && sembradas.get(escaparate);
+      if (p && !$("vista-vivero").hidden) g.turn(p, vista.giro);
+      vista.rueda = requestAnimationFrame(paso);
+    };
+    vista.rueda = requestAnimationFrame(paso);
+  }
+  /** Que gire sola o no; al detenerla queda donde está. */
+  function sola(si) {
+    vista.sola = si;
+    if (si) { cancelAnimationFrame(vista.raf); vista.destino = vista.giro; }
+    rodar();
+    $("sola").setAttribute("aria-pressed", String(si));
   }
   /** Lleva el giro a `destino`, en 0,6 s (de golpe si el sistema pide menos movimiento). */
   function girarA(destino) {
@@ -1048,7 +1124,7 @@
     const escala = t ? `// a escala: ${p.art} ${p.nombre.toLowerCase()} de ${t.nombre} (1 px de planta = 0,5 cm)\n` : "";
     const potTxt = pot ? `, pot: { ${Object.entries(pot).filter(([key]) => key !== "width" && key !== "height").map(([key, v]) => `${key}: ${JSON.stringify(v)}`).join(", ")} }` : "";
     const colg = estado.colgar && pot;
-    const vistaTxt = `// una vista: la planta crece a su escala detrás del elemento; lo que no cabe se sale\nconst vista = g.view("#vitrina", { floor: 34, scale: ${zoomK()} });\n`;
+    const vistaTxt = `// una vista: la planta crece a su escala detrás del elemento; lo que no cabe se sale\nconst vista = g.view("#vitrina", { floor: 34, scale: ${+zoomK().toFixed(3)}, drag: true, wheel: true });\n`;
     $("codigo").textContent = `import { Garden, ${p.f} } from "plantas";\n\nconst g = new Garden();\n${vistaTxt}${escala}g.plant(${p.f}(${args ? `{ ${args} }` : ""}), { on: ${colg ? "vista.hook()" : "vista"}${colg ? `, edge: "bottom"` : ""}${potTxt}, z: "free" });`;
   }
   /** Los botones de variedad de la planta elegida (solo las flores tienen). */
@@ -1111,11 +1187,13 @@
     esperaAncho = setTimeout(() => { if (!$("vista-vivero").hidden) pintarRegla(tamanoDe(planta(estado.planta))); }, 200);
   });
   $("colgar").addEventListener("click", () => { estado.colgar = !estado.colgar; guardar(); pintarEstado(); resembrarEscaparate(); });
-  $("girar-izq").addEventListener("click", () => girarA(vista.destino - Math.PI / 4));
-  $("girar-der").addEventListener("click", () => girarA(vista.destino + Math.PI / 4));
+  $("sola").addEventListener("click", () => sola(!vista.sola));
+  $("girar-izq").addEventListener("click", () => { sola(false); girarA(vista.destino - Math.PI / 4); });
+  $("girar-der").addEventListener("click", () => { sola(false); girarA(vista.destino + Math.PI / 4); });
   $("arriba").addEventListener("click", () => { vista.arriba = !vista.arriba; aplicarVista(); });
-  // de frente: sin girar (por el camino más corto) y no desde arriba
-  $("de-frente").addEventListener("click", () => { vista.arriba = false; aplicarVista(); girarA(Math.round(vista.destino / (2 * Math.PI)) * 2 * Math.PI); });
+  // de frente: sin girar (por el camino más corto), quieta y no desde arriba
+  $("de-frente").addEventListener("click", () => { sola(false); vista.arriba = false; aplicarVista(); girarA(Math.round(vista.destino / (2 * Math.PI)) * 2 * Math.PI); });
+  if (g.stats().renderer === "3d") rodar();
   $("copiar").addEventListener("click", async (e) => {
     const texto = $("codigo").textContent;
     try { await navigator.clipboard.writeText(texto); e.target.textContent = "Copiado"; }

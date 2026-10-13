@@ -122,4 +122,77 @@ describe("mover la vista", () => {
     v.resetPan();
     expect(v.pan).toEqual({ x: 0, y: 0 });
   });
+
+  it("el zoom alrededor del puntero deja quieto lo que está bajo él, entre el mínimo y el máximo", () => {
+    const v = new View(el(0, 0, 400, 600), { floor: 34, scale: 1, minScale: 0.125, maxScale: 8 });
+    v.update();
+    // un árbol que no cabe: 2000 px de ancho y 3000 de alto
+    v.extent = { x: v.x - 1000, y: v.y - 3000, w: 2000, h: 3000 };
+    // acercar ×2 sobre un punto de la copa, arriba a la derecha
+    const [x, y] = v.toStage(300, 150);
+    v.zoomAt(2, 300, 150);
+    expect(v.scale).toBe(2);
+    const [sx, sy] = v.toScreen(x, y);
+    expect(sx).toBeCloseTo(300, 6);
+    expect(sy).toBeCloseTo(150, 6);
+    // el piso no sube: alejar sobre él lo deja en su lugar
+    v.resetPan();
+    v.zoomAt(0.5, 200, 600 - 34);
+    expect(v.pan.y).toBe(0);
+    // si la planta cabe entera, vuelve al centro
+    v.extent = { x: v.x - 50, y: v.y - 100, w: 100, h: 100 };
+    v.zoomAt(1, 10, 10);
+    expect(v.pan).toEqual({ x: 0, y: 0 });
+    // los topes valen también para setScale
+    v.zoomAt(100, 200, 300);
+    expect(v.scale).toBe(8);
+    v.setScale(0.01);
+    expect(v.scale).toBe(0.125);
+  });
+});
+
+describe("la rueda y el pellizco", () => {
+  /** Un elemento que guarda sus escuchas, para mandarle eventos. */
+  const vivo = () => {
+    const on = new Map<string, (e: unknown) => void>();
+    const e = {
+      isConnected: true, classList: { add() {}, remove() {} },
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 600 }),
+      addEventListener: (n: string, f: (e: unknown) => void) => on.set(n, f), removeEventListener: () => {},
+    } as unknown as Element;
+    return { e, fire: (n: string, ev: object) => on.get(n)!({ preventDefault() {}, button: 0, ...ev }) };
+  };
+
+  it("la rueda acerca y aleja alrededor del puntero; sin `wheel` no hace nada", () => {
+    const { e, fire } = vivo();
+    const v = new View(e, { floor: 34, wheel: true });
+    v.update();
+    v.extent = { x: v.x - 1000, y: v.y - 3000, w: 2000, h: 3000 };
+    const [x, y] = v.toStage(300, 150);
+    fire("wheel", { deltaY: -100, deltaMode: 0, ctrlKey: false, clientX: 300, clientY: 150 });
+    expect(v.scale).toBeCloseTo(Math.exp(0.15), 6);
+    const [sx, sy] = v.toScreen(x, y);
+    expect(sx).toBeCloseTo(300, 6);
+    expect(sy).toBeCloseTo(150, 6);
+    v.wheel = false;
+    fire("wheel", { deltaY: -100, deltaMode: 0, ctrlKey: false, clientX: 300, clientY: 150 });
+    expect(v.scale).toBeCloseTo(Math.exp(0.15), 6);
+  });
+
+  it("con dos dedos, el zoom sigue la distancia entre ellos y lo que está entre ambos queda entre ambos", () => {
+    const { e, fire } = vivo();
+    const v = new View(e, { floor: 34, drag: true, wheel: true });
+    v.update();
+    v.extent = { x: v.x - 1000, y: v.y - 3000, w: 2000, h: 3000 };
+    const [x, y] = v.toStage(200, 200);
+    fire("pointerdown", { pointerId: 1, pointerType: "touch", clientX: 150, clientY: 200 });
+    fire("pointerdown", { pointerId: 2, pointerType: "touch", clientX: 250, clientY: 200 });
+    // se abren al doble y se corren 40 px a la derecha
+    fire("pointermove", { pointerId: 1, clientX: 140, clientY: 200 });
+    fire("pointermove", { pointerId: 2, clientX: 340, clientY: 200 });
+    expect(v.scale).toBeCloseTo(2, 6);
+    const [sx, sy] = v.toScreen(x, y);
+    expect(sx).toBeCloseTo(240, 6);
+    expect(sy).toBeCloseTo(200, 6);
+  });
 });

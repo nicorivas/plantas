@@ -550,7 +550,7 @@ new Garden({
 | `stats()` | Plantas, nodos, hojas, hojas cayendo y apoyadas, y milisegundos por cuadro |
 | `penetration()` | Cuánto se mete cada cosa en los sólidos (en 3D, en el prisma de cada uno), ahora. Debería dar cero |
 | `sideView(elemento, planta)` | Dibuja `planta` vista de costado dentro de `elemento` (la pared a la izquierda, quien mira a la derecha), escalada para caber: de frente no se ve su fondo. Solo en 3D; `null` la quita |
-| `view(elemento, opciones)` | Una vista: el elemento pasa a ser una ventana con zoom a un escenario propio, donde crecen las plantas que se plantan en ella (`plant(especie, { on: vista })`, o colgadas de `vista.hook()`) a la escala de la página. Lo que no cabe se sale de la vista y no se ve: la escala se mantiene sin achicar la planta ni agrandar el elemento. Opciones: `scale` (el zoom: px de pantalla por px de planta; `vista.setScale(k)` lo cambia), `floor` (a cuántos px del borde de abajo queda el piso), `contain` (los bordes del elemento son paredes y la planta choca con ellos, como con un div), `drag` (se mueve arrastrando dentro del elemento, hasta ver entera la planta y sin bajar del piso; doble clic la centra; `vista.panBy(dx, dy)` y `vista.resetPan()` desde el código) y `onChange` (se llama cuando se mueve o cambia de zoom, para mover lo que la página dibuja encima; `vista.toScreen(x, y)` da dónde queda un punto del escenario). Solo en 3D (`src/view.ts`) |
+| `view(elemento, opciones)` | Una vista: el elemento pasa a ser una ventana con zoom a un escenario propio, donde crecen las plantas que se plantan en ella (`plant(especie, { on: vista })`, o colgadas de `vista.hook()`) a la escala de la página. Lo que no cabe se sale de la vista y no se ve: la escala se mantiene sin achicar la planta ni agrandar el elemento. Opciones: `scale` (el zoom: px de pantalla por px de planta; `vista.setScale(k)` lo cambia), `floor` (a cuántos px del borde de abajo queda el piso), `contain` (los bordes del elemento son paredes y la planta choca con ellos, como con un div), `drag` (se mueve arrastrando dentro del elemento, hasta ver entera la planta y sin bajar del piso; doble clic la centra; `vista.panBy(dx, dy)` y `vista.resetPan()` desde el código), `wheel` (la rueda y el pellizco, del trackpad o con dos dedos, acercan y alejan de forma continua alrededor del puntero, entre `minScale` y `maxScale`, por omisión 0,05 y 16; `vista.zoomAt(k, x, y)` desde el código) y `onChange` (se llama cuando se mueve o cambia de zoom, para mover lo que la página dibuja encima; `vista.toScreen(x, y)` da dónde queda un punto del escenario). Solo en 3D (`src/view.ts`) |
 | `topView(elemento, planta)` | Dibuja `planta` vista desde arriba dentro de `elemento`, en lugar de su vista de frente (la pared arriba, quien mira abajo), a la escala de la página si cabe. Solo en 3D; `null` vuelve a la de frente |
 | `turn(planta, ángulo)` | Gira la planta sobre su eje vertical (el de su macetero o el de su base), en radianes; positivo, lo de adelante va a la derecha. Como un plato giratorio: gira el dibujo 3D, con su luz y su sombra; la física y el macetero no |
 | `destroy()` | Quita el lienzo y los oyentes |
@@ -839,12 +839,23 @@ planta 45° sobre su eje (`turn`, animado en 0,6 s; con la luz y la sombra de la
 plato giratorio), «Desde arriba» la muestra en la vitrina vista desde arriba (`topView`, sin la
 regla) y «De frente» vuelve. En 2D no aparecen.
 
+**Zoom continuo y giro solo (desde el 12-oct).** Pedido de Nico: zoom con la rueda y continuo, un
+solo botón desplegable para los niveles, y que la planta gire sola despacio. La rueda, el pellizco
+del trackpad y, en el teléfono, dos dedos acercan y alejan entre ×⅛ y ×8 alrededor del puntero
+(`wheel` de la vista; lo que está bajo él se queda ahí, y si la planta cabe entera vuelve al centro).
+El botón «Zoom ×¼» despliega ×4, ×2, ×1, ×½ y ×¼ (en las plantas a escala, con lo que mide un px en
+cada uno) y muestra el zoom de ahora aunque no sea uno de ellos («×0,61»). La planta gira sola una
+vuelta por minuto, con su luz y su sombra («Girar sola»; no si el sistema pide menos movimiento): es
+la planta la que gira, no la cámara, porque la pared es la página. Los botones de girar y «De
+frente» la detienen. Girando, el vivero con el roble de 6 m cuesta lo mismo que quieto: 6,3 / 11,6
+ms de CPU (mediana / p90) contra 6,2 / 11,5, con el laptop cargado.
+
 **La vitrina es una vista (desde el 11-oct, noche).** Pedido de Nico: que la vista previa quede
 del mismo tamaño y más alta, con niveles de zoom arriba, y que si el árbol no cabe se salga de la
 vista, para mantener la escala sin agrandar el contenedor. La vitrina tiene un alto fijo (entre 480
 y 720 px según la ventana; 520 en el teléfono) y es una vista (`g.view`): la planta crece a su escala
 en un escenario propio y se ve con zoom ×4, ×2, ×1, ×½ o ×¼ (a ×1, 1 px es medio centímetro en las
-plantas a escala). La regla sigue el zoom. Las flores ya no se agrandan en la vitrina: para verlas de
+plantas a escala; desde el 12-oct, continuo: arriba). La regla sigue el zoom. Las flores ya no se agrandan en la vitrina: para verlas de
 cerca está el zoom. «Contener» hace que la planta choque con los bordes de la vitrina, como antes.
 Las colgadas cuelgan de un gancho arriba de la vista, que sigue al borde con el zoom. Los tamaños
 reales ya no se deshabilitan en el teléfono: lo que no cabe se sale. Arrastrando dentro de la
