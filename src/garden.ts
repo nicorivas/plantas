@@ -22,6 +22,7 @@ import { type PlantFrame, Renderer3D, webgl2Available } from "./render3d/rendere
 import type { LeafLook3D } from "./render3d/leaves3d";
 import type { PlantView, PotView } from "./plant";
 import { latte, mocha } from "./render/palette";
+import { scrollArea } from "./render/scroll-link";
 import type { Palette, Species } from "./species/types";
 
 export interface GardenOptions {
@@ -423,15 +424,17 @@ export class Garden {
     const W = this.world;
     if (this.r3) { this.draw3D(); return; }
     const R = this.renderer!;
-    R.resize(W.viewW, W.viewH);
-    R.begin(W.scrollX, W.scrollY, W.solids);
+    // lo que dibuja el lienzo: la ventana y, si va con la página, un margen arriba y abajo
+    const A = scrollArea(W.scrollY, W.viewH, W.docH, R.link.linked);
+    R.resize(W.viewW, A.h);
+    R.begin(W.scrollX, A.y, W.solids);
     // de atrás hacia adelante: cada planta por la profundidad de su base
     const order: Plant[] = [];
     for (const p of this.plants) {
       const A = p.anchor;
       if (!p.view || !A || !A.alive || !A.visible) continue;
       const b = p.bounds;
-      if (b.x > W.scrollX + W.viewW || b.x + b.w < W.scrollX || b.y > W.scrollY + W.viewH || b.y + b.h < W.scrollY) continue;
+      if (b.x > W.scrollX + W.viewW || b.x + b.w < W.scrollX || b.y > A.y + A.h || b.y + b.h < A.y) continue;
       order.push(p);
     }
     order.sort((a, b) => a.baseZ() - b.baseZ());
@@ -447,7 +450,8 @@ export class Garden {
   /** En 3D no hace falta ordenar: lo resuelve la profundidad. Solo lo que se ve. */
   private draw3D() {
     const W = this.world, R = this.r3!;
-    R.resize(W.viewW, W.viewH);
+    const A = scrollArea(W.scrollY, W.viewH, W.docH, R.linked);
+    R.resize(W.viewW, A.h);
     const plants = [], warm: { view: PlantView; ghost: null; pot: PotView | null; d: number }[] = [], keep = this.keep;
     const stages = new Map<View, PlantFrame[]>();
     keep.clear();
@@ -464,11 +468,13 @@ export class Garden {
         if (st.visible) (stages.get(st) ?? stages.set(st, []).get(st)!).push({ view: p.view, ghost: p.ghost, pot: pv, turn: p.turn, pivot: p.turn ? p.pivot() : null });
         continue;
       }
-      // el margen es el de la sombra: una copa a 300 px de la pared la corre ~160 px abajo
+      // el margen es el de la sombra: una copa a 300 px de la pared la corre ~160 px abajo. El sol
+      // está arriba a la izquierda (light.ts): solo da sombra en lo que se dibuja una planta que
+      // está arriba o a la izquierda; las de abajo y las de la derecha la echan más allá
       const b = p.bounds, m = 200;
-      if (b.x > W.scrollX + W.viewW + m || b.x + b.w < W.scrollX - m || b.y > W.scrollY + W.viewH + m || b.y + b.h < W.scrollY - m) {
+      if (b.x > W.scrollX + W.viewW || b.x + b.w < W.scrollX - m || b.y > A.y + A.h || b.y + b.h < A.y - m) {
         // la que no se ve se arma de antemano, la más cercana primero (lo decide el renderizador)
-        const d = Math.max(b.y - (W.scrollY + W.viewH), W.scrollY - (b.y + b.h), b.x - (W.scrollX + W.viewW), W.scrollX - (b.x + b.w));
+        const d = Math.max(b.y - (A.y + A.h), A.y - (b.y + b.h), b.x - (W.scrollX + W.viewW), W.scrollX - (b.x + b.w));
         warm.push({ view: p.view, ghost: null, pot: pv, d });
         continue;
       }
@@ -481,13 +487,13 @@ export class Garden {
       if (r.width <= 0 || r.height <= 0) return undefined;
       const p = S.plant;
       // desde arriba, una planta de una vista va al zoom de su vista
-      return { rect: { x: r.left, y: r.top, w: r.width, h: r.height }, plant: { view: p.view!, ghost: null, pot: p.potView(), turn: p.turn, pivot: p.pivot() }, scale: p.stage?.scale };
+      return { el: S.el, rect: { x: r.left, y: r.top, w: r.width, h: r.height }, plant: { view: p.view!, ghost: null, pot: p.potView(), turn: p.turn, pivot: p.pivot() }, scale: p.stage?.scale };
     };
     R.draw({
-      scrollX: W.scrollX, scrollY: W.scrollY, solids: W.solids, plants, falling: this.falling,
+      scrollX: W.scrollX, scrollY: A.y, viewY: W.scrollY, solids: W.solids, plants, falling: this.falling,
       palette: this.palette, time: this.time, style: this.style, keep, warm: warm.sort((a, b) => a.d - b.d),
       side: inset(this.side), top: inset(this.top),
-      stages: [...stages].map(([v, list]) => ({ rect: v.rect, scale: v.scale, floor: v.floor, x: v.x, y: v.y, panX: v.pan.x, panY: v.pan.y, plants: list })),
+      stages: [...stages].map(([v, list]) => ({ el: v.el, rect: v.rect, scale: v.scale, floor: v.floor, x: v.x, y: v.y, panX: v.pan.x, panY: v.pan.y, plants: list })),
     });
   }
 

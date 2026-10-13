@@ -65,6 +65,22 @@ El jardín pone un solo `<canvas>` (WebGL2) fijo sobre la ventana, transparente 
 `pointer-events: none`: la página sigue funcionando debajo y el texto sigue siendo texto. Un sólido con `data-depth`
 flota delante de la pared y deja pasar las plantas por detrás (ver «En 3D: el modelo»).
 
+**El lienzo va con la página (desde el 12-oct).** Nico lo notó en la demo: al hacer scroll las plantas
+iban más lento que el DOM y después se ajustaban. El navegador mueve la página en otro hilo, sin
+esperar a que se dibuje el cuadro; el lienzo, fijo en la ventana y dibujado con el scroll de cada
+cuadro, quedaba un cuadro atrás (con el hilo principal bloqueado se ve entero: el DOM baja 250 px y
+las plantas se quedan arriba hasta el cuadro siguiente). Ahora el lienzo dibuja la ventana y 240 px
+arriba y abajo (un tercio de la ventana si es baja), y una animación ligada al scroll
+(`ScrollTimeline`) lo corre en el mismo hilo que mueve la página; cada cuadro lo vuelve a poner
+donde empieza lo que dibujó (`src/render/scroll-link.ts`). Probado así, bloqueando el hilo principal
+y grabando los cuadros del compositor: el DOM y las plantas bajan juntos. Las vistas y los recuadros
+de costado y desde arriba se dibujan en un lienzo propio, el primer hijo de su elemento (que pasa a
+`relative` si no estaba posicionado): la vitrina del vivero es sticky, y así va con ella. Las plantas
+de abajo y de la derecha de lo que se dibuja no se dibujan aunque estén cerca, porque el sol está
+arriba a la izquierda y su sombra cae más allá. Cuesta lo mismo que antes, ±0,3 ms de CPU y ~0,5 ms
+de GPU por cuadro, con scroll, en la demo y en el vivero. Probado en Chrome; en Safari, sin probar.
+En un navegador sin `ScrollTimeline` queda como antes.
+
 ## En 3D: el modelo
 
 Desde el 8 de octubre de 2026 el modelo es 3D (el estado 2D quedó en el tag `2d-final`; el
@@ -549,7 +565,7 @@ new Garden({
 | `advance(pasos)` | Avanza el mundo sin esperar al navegador. Sirve para probar: Chrome suspende `requestAnimationFrame` en una pestaña de fondo |
 | `stats()` | Plantas, nodos, hojas, hojas cayendo y apoyadas, y milisegundos por cuadro |
 | `penetration()` | Cuánto se mete cada cosa en los sólidos (en 3D, en el prisma de cada uno), ahora. Debería dar cero |
-| `sideView(elemento, planta)` | Dibuja `planta` vista de costado dentro de `elemento` (la pared a la izquierda, quien mira a la derecha), escalada para caber: de frente no se ve su fondo. Solo en 3D; `null` la quita |
+| `sideView(elemento, planta)` | Dibuja `planta` vista de costado dentro de `elemento` (la pared a la izquierda, quien mira a la derecha), escalada para caber: de frente no se ve su fondo. Se dibuja en un lienzo que es el primer hijo del elemento (como las vistas y `topView`). Solo en 3D; `null` la quita |
 | `view(elemento, opciones)` | Una vista: el elemento pasa a ser una ventana con zoom a un escenario propio, donde crecen las plantas que se plantan en ella (`plant(especie, { on: vista })`, o colgadas de `vista.hook()`) a la escala de la página. Lo que no cabe se sale de la vista y no se ve: la escala se mantiene sin achicar la planta ni agrandar el elemento. Opciones: `scale` (el zoom: px de pantalla por px de planta; `vista.setScale(k)` lo cambia), `floor` (a cuántos px del borde de abajo queda el piso), `contain` (los bordes del elemento son paredes y la planta choca con ellos, como con un div), `drag` (se mueve arrastrando dentro del elemento, hasta ver entera la planta y sin bajar del piso; doble clic la centra; `vista.panBy(dx, dy)` y `vista.resetPan()` desde el código), `wheel` (la rueda y el pellizco, del trackpad o con dos dedos, acercan y alejan de forma continua alrededor del puntero, entre `minScale` y `maxScale`, por omisión 0,05 y 16; `vista.zoomAt(k, x, y)` desde el código) y `onChange` (se llama cuando se mueve o cambia de zoom, para mover lo que la página dibuja encima; `vista.toScreen(x, y)` da dónde queda un punto del escenario). Solo en 3D (`src/view.ts`) |
 | `topView(elemento, planta)` | Dibuja `planta` vista desde arriba dentro de `elemento`, en lugar de su vista de frente (la pared arriba, quien mira abajo), a la escala de la página si cabe. Solo en 3D; `null` vuelve a la de frente |
 | `turn(planta, ángulo)` | Gira la planta sobre su eje vertical (el de su macetero o el de su base), en radianes; positivo, lo de adelante va a la derecha. Como un plato giratorio: gira el dibujo 3D, con su luz y su sombra; la física y el macetero no |
@@ -703,7 +719,8 @@ valiendo (las pruebas siguen ahí); las de milisegundos son del 2D en un Chrome 
   con el DOM sigue calzando, y en un sólido pegado a la pared la colisión es la de 2D.
 - **Un lienzo fijo, coordenadas de página.** El mundo está en píxeles CSS de página
   (`getBoundingClientRect` más el scroll). El scroll no mueve nada en el mundo: el lienzo solo
-  se traslada al dibujar. La colisión no rasteriza nada, así que el calce con un div es
+  se traslada al dibujar (y, donde se puede, el navegador lo corre con la página entre un cuadro y
+  otro: arriba). La colisión no rasteriza nada, así que el calce con un div es
   exacto por construcción. Es la familia de «partículas» del hallazgo de shaders, no la de
   «campo». Lo único que se rasteriza es el dibujo de las hojas grandes, para no repintarlas
   en cada cuadro; la colisión sigue usando su geometría.
@@ -929,6 +946,7 @@ volver a publicarla: `npm run tienda`, y publicar `dist-tienda/tienda.html` en e
 | `demo/gigante.html` | Un artículo largo con un árbol gigante (secuoya o fresno de montaña) que crece a su lado |
 | `demo/macetas.html` | Hoja de contacto de maceteros: todas las formas y terminaciones, en los dos temas |
 | `src/species/cactus.ts` | Los cactus: `cactus()` (columna, globo, paletas, candelabro, colgante), los nueve con nombre y sus colores por especie |
+| `src/render/scroll-link.ts` | El lienzo va con la página: el tramo que dibuja (la ventana y un margen) y la animación ligada al scroll que lo corre en el hilo que mueve la página |
 | `src/render/body.ts` | El cuerpo de un cactus: costillas, areolas, espinas, lana, pelo, flores y frutos, pintados una vez por parte y estampados en cada cuadro |
 | `demo/cactus.html` | Hoja de contacto de cactus: en maceta y en el suelo, en los dos temas |
 | `demo/suculentas.html` | Hoja de contacto de suculentas, apoyadas y colgadas, en los dos temas |

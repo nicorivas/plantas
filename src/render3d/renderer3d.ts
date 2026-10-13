@@ -1,5 +1,11 @@
 /* El renderizador 3D: un solo lienzo WebGL fijo sobre la página, transparente y sin puntero.
  *
+ * Donde se puede, el lienzo va con la página (scroll-link.ts): cubre la ventana y un margen arriba
+ * y abajo, y el navegador lo corre con el scroll en el mismo hilo que mueve el DOM; si no, las
+ * plantas quedaban un cuadro atrás del DOM al hacer scroll. Las vistas y los recuadros (de costado,
+ * desde arriba) se dibujan en un lienzo propio dentro de su elemento: el elemento puede ser sticky
+ * o fijo, y ahí va con él.
+ *
  * La escena está en coordenadas de página: un grupo raíz con escala y = −1 lo contiene todo
  * (three invierte el giro de las caras solo), así que una planta, una tarjeta y una hoja que cae
  * usan los mismos números que el DOM. La cámara es ortográfica y de frente: (x, y, z) se ve en
@@ -23,6 +29,7 @@ import type { LeafGeom } from "../leaves/build";
 import type { FallingLeaves } from "../physics/leaves";
 import type { PlantView, PotView } from "../plant";
 import { Renderer as Renderer2D, type Style } from "../render/canvas";
+import { ScrollLink } from "../render/scroll-link";
 import { mix } from "../core/color";
 import type { Skeleton } from "../skeleton";
 import type { Palette } from "../species/types";
@@ -46,8 +53,9 @@ export interface PlantFrame {
   pivot?: [number, number] | null;
 }
 
-/** Una planta dibujada en un rectángulo de la ventana (px), vista desde otro lado. */
+/** Una planta dibujada en un rectángulo de la ventana (px), vista desde otro lado, en un lienzo dentro de `el`. */
 export interface Inset {
+  el: Element;
   rect: { x: number; y: number; w: number; h: number };
   plant: PlantFrame;
   /** Desde arriba: la escala (px de pantalla por px), en vez de la de la página o la que quepa. */
@@ -60,6 +68,8 @@ export interface Inset {
  * piso (`y`) a `floor` px del borde de abajo. Lo que no cabe se corta.
  */
 export interface StageFrame {
+  /** El elemento de la vista: se dibuja en un lienzo dentro de él. */
+  el: Element;
   rect: { x: number; y: number; w: number; h: number };
   scale: number;
   floor: number;
@@ -72,8 +82,11 @@ export interface StageFrame {
 }
 
 export interface Frame {
+  /** Lo que dibuja el lienzo empieza aquí (px de página): la ventana, o el tramo de `scrollArea`. */
   scrollX: number;
   scrollY: number;
+  /** El scroll de la ventana, si el lienzo dibuja un tramo más grande (los `rect` son de la ventana). */
+  viewY?: number;
   solids: readonly Solid[];
   plants: readonly PlantFrame[];
   falling: FallingLeaves;
@@ -153,6 +166,10 @@ export function webgl2Available(): boolean {
 const WARM_UNDER = 4;
 
 interface PlantEntry { parts: Part3D[]; idle: number; }
+/** El lienzo 2D de una vista o un recuadro, dentro de su elemento: se le copia lo dibujado. */
+interface Board { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; w: number; h: number; dpr: number; frame: number; blank: boolean }
+/** Una vista o un recuadro por dibujar: dibuja en (x, y) del lienzo (px, desde abajo) y dice si dibujó algo. */
+interface Target { el: Element; rect: { x: number; y: number; w: number; h: number }; draw: (x: number, y: number) => boolean }
 interface PotEntry { part: PotPart; idle: number; key: string; }
 
 export class Renderer3D {
@@ -190,6 +207,10 @@ export class Renderer3D {
   private dpr = 1;
   private overlay: Renderer2D | null = null;
   private overlayDirty = false;
+  /** El lienzo con la página (scroll-link.ts). */
+  private link: ScrollLink;
+  private boards = new Map<Element, Board>();
+  private frameNo = 0;
   private gpu: GpuTimer | null = null;
   private info0: Render3DInfo = { calls: 0, triangles: 0, gpuMs: -1, fallback: 0 };
   private ctx: BuildContext3D;
@@ -203,6 +224,7 @@ export class Renderer3D {
       position: "fixed", left: "0", top: "0", pointerEvents: "none", zIndex: String(opts.zIndex), display: "block",
     } satisfies Partial<CSSStyleDeclaration>);
     (opts.parent ?? document.body).appendChild(c);
+    this.link = new ScrollLink(c);
     const R = (this.renderer = new WebGLRenderer({ canvas: c, alpha: true, antialias: true, premultipliedAlpha: true }));
     R.setClearColor(0x000000, 0);
     // sin sombras (`shadow: 0`) no hay pasada de sombras: la GPU se ahorra la mitad de las llamadas
@@ -242,8 +264,16 @@ export class Renderer3D {
     for (const e of this.pots.values()) e.part.dispose();
     for (const t of this.barks.values()) t.dispose();
     this.renderer.dispose();
+    this.link.destroy();
     this.canvas.remove();
     this.overlay?.destroy();
+    for (const b of this.boards.values()) b.canvas.remove();
+    this.boards.clear();
+  }
+
+  /** Si el lienzo va con la página: entonces dibuja un tramo más alto que la ventana (`scrollArea`). */
+  get linked(): boolean {
+    return this.link.linked;
   }
 
   info(): Render3DInfo {
@@ -285,14 +315,7 @@ export class Renderer3D {
     const R = this.renderer, W = this.w, H = this.h;
     this.setLight(f.palette);
     R.info.reset();
-    // la cámara: el rectángulo de la ventana, en coordenadas de página (y del mundo = −y de página)
-    const cx = f.scrollX + W / 2, cy = -(f.scrollY + H / 2);
-    const cam = this.camera;
-    cam.left = -W / 2; cam.right = W / 2; cam.top = H / 2; cam.bottom = -H / 2;
-    cam.position.set(cx, cy, 2000);
-    cam.updateProjectionMatrix();
-    this.wall.position.set(f.scrollX + W / 2, f.scrollY + H / 2, 0);
-    this.wall.scale.set(W + 400, H + 400, 1);
+    this.frameNo++;
     let zMax = 60;
     // las plantas
     const used = new Set<Skeleton>();
@@ -316,6 +339,9 @@ export class Renderer3D {
     }
     // las macetas que no se vieron este cuadro se esconden
     for (const e of this.pots.values()) if (e.idle++ > 0) e.part.object.visible = false;
+    // las vistas y los recuadros, cada uno en su elemento, antes de la página: usan el mismo lienzo
+    // para dibujar, y la página lo limpia entero
+    this.drawTargets(f);
     // la planta que se ve desde arriba no se ve de frente (ni da sombra en la pared)
     const topHidden: Object3D[] = [];
     if (f.top) {
@@ -325,6 +351,14 @@ export class Renderer3D {
     this.fallingLeaves(f.falling, f.palette);
     this.floatingCards(f.solids);
     this.solidMask(f.solids, shadowBelow(f.plants, f.solids, this.light!.toShadow, f.falling));
+    // la cámara: el rectángulo del lienzo, en coordenadas de página (y del mundo = −y de página)
+    const cx = f.scrollX + W / 2, cy = -(f.scrollY + H / 2);
+    const cam = this.camera;
+    cam.left = -W / 2; cam.right = W / 2; cam.top = H / 2; cam.bottom = -H / 2;
+    cam.position.set(cx, cy, 2000);
+    cam.updateProjectionMatrix();
+    this.wall.position.set(f.scrollX + W / 2, f.scrollY + H / 2, 0);
+    this.wall.scale.set(W + 400, H + 400, 1);
     this.shadowCamera(f.scrollX, f.scrollY, zMax);
     const g = this.gpu;
     g?.begin();
@@ -332,22 +366,101 @@ export class Renderer3D {
     g?.end();
     this.info0 = { calls: R.info.render.calls, triangles: R.info.render.triangles, gpuMs: g?.last ?? -1, fallback: fallback.length };
     for (const o of topHidden) o.visible = true;
-    for (const st of f.stages ?? []) this.drawStage(st, f, f.top?.plant.view.sk);
-    if (f.side) this.drawInset(f.side, "side");
-    if (f.top) this.drawInset(f.top, "top");
+    this.link.place(f.scrollY);
     this.drawFallback(fallback, f);
     this.collect(f.keep);
     if (f.warm?.length && performance.now() - t0 < WARM_UNDER) this.warmOne(f.warm, f.palette);
   }
 
   /**
-   * Una vista: sus plantas (y sus maceteros), de frente, con su zoom, en su rectángulo, con la
-   * pared del escenario detrás para recibir su sombra (el mapa de sombras se rehace para el
-   * escenario: el de la página no lo cubre). `skip`: la que se está viendo desde arriba.
+   * Las vistas y los recuadros de costado y desde arriba: cada uno se dibuja en un rincón libre del
+   * lienzo y se copia al lienzo 2D de su elemento (`board`), así va con el elemento aunque sea
+   * sticky o fijo. Se acomodan en filas desde abajo, sin pisarse, y se copian todos juntos (cada
+   * copia de un lienzo WebGL lo resuelve entero). El orden importa por el mapa de sombras: los
+   * recuadros de una planta de la página usan el del cuadro anterior, que es el de la página; los
+   * de una planta de una vista, el de su vista, que se dibuja antes.
    */
-  private drawStage(st: StageFrame, f: Frame, skip?: Skeleton) {
+  private drawTargets(f: Frame) {
+    const W = this.w, H = this.h, dy = (f.viewY ?? f.scrollY) - f.scrollY;
+    const stagePlants = new Set<Skeleton>();
+    for (const st of f.stages ?? []) for (const pf of st.plants) stagePlants.add(pf.view.sk);
+    const skip = f.top?.plant.view.sk;
+    const inset = (s: Inset | undefined, mode: "side" | "top"): Target[] =>
+      s ? [{ el: s.el, rect: s.rect, draw: (x, y) => this.drawInset(s, mode, x, y) }] : [];
+    const forPage = (s?: Inset) => !!s && !stagePlants.has(s.plant.view.sk);
+    const targets: Target[] = [
+      ...(forPage(f.side) ? inset(f.side, "side") : []), ...(forPage(f.top) ? inset(f.top, "top") : []),
+      ...(f.stages ?? []).map((st): Target => ({ el: st.el, rect: st.rect, draw: (x, y) => this.drawStage(st, f, x, y, skip) })),
+      ...(forPage(f.side) ? [] : inset(f.side, "side")), ...(forPage(f.top) ? [] : inset(f.top, "top")),
+    ];
+    let x = 0, y = 0, row = 0;
+    const done: { b: Board; x: number; y: number; w: number; h: number }[] = [];
+    const flush = () => {
+      const cv = this.canvas, d = this.dpr;
+      for (const c of done) {
+        const sw = Math.round(c.w * d), sh = Math.round(c.h * d);
+        c.b.ctx.clearRect(0, 0, c.b.canvas.width, c.b.canvas.height);
+        c.b.ctx.drawImage(cv, Math.round(c.x * d), cv.height - Math.round(c.y * d) - sh, sw, sh, 0, 0, sw, sh);
+        c.b.blank = false;
+      }
+      done.length = 0;
+    };
+    for (const t of targets) {
+      const { rect } = t, ry = rect.y + dy;
+      // lo que está lejos del tramo que se dibuja no se dibuja (su lienzo, fuera de la vista, queda como estaba)
+      if (rect.w < 8 || rect.h < 8 || rect.x + rect.w <= 0 || ry + rect.h <= 0 || rect.x >= W || ry >= H) { this.board(t.el, rect); continue; }
+      const w = Math.min(Math.ceil(rect.w), W), h = Math.min(Math.ceil(rect.h), H);
+      if (x + w > W) { x = 0; y += row; row = 0; }
+      if (y + h > H) { flush(); x = 0; y = 0; row = 0; }
+      const b = this.board(t.el, rect);
+      if (t.draw(x, y)) { done.push({ b, x, y, w, h }); x += w; row = Math.max(row, h); }
+      else if (!b.blank) { b.ctx.clearRect(0, 0, b.canvas.width, b.canvas.height); b.blank = true; }
+    }
+    flush();
+    // los lienzos de lo que ya no se dibuja quedan en blanco, y los de elementos que ya no están, fuera
+    for (const [el, b] of this.boards) {
+      if (!el.isConnected) { b.canvas.remove(); this.boards.delete(el); continue; }
+      if (b.frame !== this.frameNo && !b.blank) { b.ctx.clearRect(0, 0, b.canvas.width, b.canvas.height); b.blank = true; }
+    }
+  }
+
+  /**
+   * El lienzo 2D de una vista o un recuadro: el primer hijo de su elemento, sobre su caja de borde
+   * (si el elemento no está posicionado, pasa a `relative` para contenerlo). Se ajusta a `rect`.
+   */
+  private board(el: Element, rect: { w: number; h: number }): Board {
+    let b = this.boards.get(el);
+    if (!b || b.canvas.parentNode !== el) {
+      b?.canvas.remove();
+      const c = document.createElement("canvas");
+      c.setAttribute("aria-hidden", "true");
+      c.dataset.plantas = "vista";
+      Object.assign(c.style, { position: "absolute", pointerEvents: "none", display: "block" } satisfies Partial<CSSStyleDeclaration>);
+      if (getComputedStyle(el).position === "static") (el as HTMLElement).style.position = "relative";
+      el.prepend(c);
+      b = { canvas: c, ctx: c.getContext("2d")!, w: 0, h: 0, dpr: 0, frame: 0, blank: true };
+      this.boards.set(el, b);
+    }
+    b.frame = this.frameNo;
+    const w = Math.min(Math.ceil(rect.w), this.w), h = Math.min(Math.ceil(rect.h), this.h), d = this.dpr;
+    if (w !== b.w || h !== b.h || d !== b.dpr) {
+      b.w = w; b.h = h; b.dpr = d;
+      const c = b.canvas, E = el as HTMLElement;
+      c.width = Math.round(w * d); c.height = Math.round(h * d);
+      Object.assign(c.style, { left: -(E.clientLeft ?? 0) + "px", top: -(E.clientTop ?? 0) + "px", width: w + "px", height: h + "px" });
+      b.blank = true;
+    }
+    return b;
+  }
+
+  /**
+   * Una vista: sus plantas (y sus maceteros), de frente, con su zoom, del tamaño de su rectángulo
+   * y en (vx, vy) del lienzo (px, desde abajo), con la pared del escenario detrás para recibir su
+   * sombra (el mapa de sombras se rehace para el escenario: el de la página no lo cubre). `skip`: la
+   * que se está viendo desde arriba. Dice si dibujó algo.
+   */
+  private drawStage(st: StageFrame, f: Frame, vx: number, vy: number, skip?: Skeleton): boolean {
     const R = this.renderer, { rect } = st, W = this.w, H = this.h, k = st.scale;
-    if (rect.w < 8 || rect.h < 8 || rect.x + rect.w <= 0 || rect.y + rect.h <= 0 || rect.x >= W || rect.y >= H) return;
     const keep = new Set<Object3D>();
     const frame = { time: f.time, palette: f.palette, solids: f.solids };
     let zMax = 60;
@@ -363,7 +476,7 @@ export class Renderer3D {
       }
       if (pf.pot) { this.potPart(pf.pot, f.palette); const pe = this.pots.get(pf.pot.geom); if (pe) keep.add(pe.part.object); }
     }
-    if (!keep.size) return;
+    if (!keep.size) return false;
     // la ventana del escenario, en px de página: lo que se ve en el rectángulo con este zoom
     const ww = rect.w / k, hh = rect.h / k, cx = st.x + (st.panX ?? 0);
     const sx = cx - ww / 2, sy = st.y + (st.panY ?? 0) + st.floor / k - hh;
@@ -387,32 +500,38 @@ export class Renderer3D {
     this.w = ww; this.h = hh;
     this.shadowCamera(sx, sy, zMax);
     this.w = saved.w; this.h = saved.h;
-    R.setScissorTest(true);
-    R.setViewport(rect.x, H - rect.y - rect.h, rect.w, rect.h);
-    R.setScissor(rect.x, H - rect.y - rect.h, rect.w, rect.h);
-    R.render(this.scene, cam);
-    R.setScissorTest(false);
-    R.setViewport(0, 0, W, H);
+    this.renderAt(cam, vx, vy, rect.w, rect.h);
     for (const o of hidden) o.visible = true;
     // fuera de su vista no se ven (el cuadro siguiente las vuelve a esconder igual)
     for (const o of keep) if (o !== wall) o.visible = false;
     wall.position.set(f.scrollX + W / 2, f.scrollY + H / 2, 0);
     wall.scale.set(W + 400, H + 400, 1);
+    return true;
+  }
+
+  /** Dibuja la escena con `cam` solo en un rectángulo del lienzo (px, desde abajo), limpiándolo antes. */
+  private renderAt(cam: OrthographicCamera, x: number, y: number, w: number, h: number) {
+    const R = this.renderer;
+    R.setScissorTest(true);
+    R.setViewport(x, y, w, h);
+    R.setScissor(x, y, w, h);
+    R.render(this.scene, cam);
+    R.setScissorTest(false);
+    R.setViewport(0, 0, this.w, this.h);
   }
 
   /**
-   * Una planta vista desde otro lado, dentro de un rectángulo de la ventana, que se limpia antes
-   * (deja ver el fondo del elemento). Solo la planta y su macetero, sin la pared ni las sombras
+   * Una planta vista desde otro lado, del tamaño de un rectángulo de la ventana y en (vx, vy) del
+   * lienzo, que se limpia antes (deja ver el fondo del elemento). Solo la planta y su macetero, sin la pared ni las sombras
    * sobre ella, y con la luz de la escena (el sol, llevado al espacio de esta cámara: los
    * materiales lo leen ahí). `side`: desde la izquierda (hacia +x), con +z a la derecha, ceñida a la
    * planta de la pared a lo más adelante. `top`: desde arriba, la pared arriba y quien mira abajo,
    * con el eje de la planta al centro y a la escala de la página si cabe.
    */
-  private drawInset(s: Inset, mode: "side" | "top") {
-    const R = this.renderer, { rect, plant } = s, W = this.w, H = this.h;
-    if (rect.w < 8 || rect.h < 8 || rect.x + rect.w <= 0 || rect.y + rect.h <= 0 || rect.x >= W || rect.y >= H) return;
+  private drawInset(s: Inset, mode: "side" | "top", vx: number, vy: number): boolean {
+    const R = this.renderer, { rect, plant } = s;
     const e = this.plants.get(plant.view.sk);
-    if (!e) return;
+    if (!e) return false;
     // la planta como se dibuja: girada sobre su eje si está girada
     const b = plant.view.bend, T = plant.turn ?? 0, P = plant.pivot ?? [0, 0];
     const c = Math.cos(T), sn = Math.sin(T);
@@ -430,7 +549,7 @@ export class Renderer3D {
       y0 = Math.min(y0, pv.box.y); y1 = Math.max(y1, pv.box.y + pv.box.h + 4);
       z0 = Math.min(z0, pv.z - pv.box.w / 2); z1 = Math.max(z1, pv.z + pv.box.w / 2);
     }
-    if (!Number.isFinite(x0)) return;
+    if (!Number.isFinite(x0)) return false;
     // margen: las hojas pasan de sus nodos lo que mide la más larga
     const Ls = plant.view.leaves.set;
     let leaf = 0;
@@ -472,16 +591,12 @@ export class Renderer3D {
     SUN_DIR.value.transformDirection(cam.matrixWorldInverse);
     const auto = R.shadowMap.autoUpdate;
     R.shadowMap.autoUpdate = false;
-    R.setScissorTest(true);
-    R.setViewport(rect.x, H - rect.y - rect.h, rect.w, rect.h);
-    R.setScissor(rect.x, H - rect.y - rect.h, rect.w, rect.h);
-    R.render(this.scene, cam);
-    R.setScissorTest(false);
-    R.setViewport(0, 0, W, H);
+    this.renderAt(cam, vx, vy, rect.w, rect.h);
     R.shadowMap.autoUpdate = auto;
     SUN_DIR.value.copy(sun);
     for (const o of hidden) o.visible = true;
     for (const o of shown) o.visible = false;
+    return true;
   }
 
   /**

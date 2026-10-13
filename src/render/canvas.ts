@@ -26,11 +26,14 @@ import { buildBark } from "./bark";
 import { drawBodies } from "./body";
 import { drawBlooms2D } from "../flowers/cards2d";
 import { LEGACY } from "../skeleton";
+import { ScrollLink } from "./scroll-link";
 
 export type Style = "flat" | "ink";
 
 export class Renderer {
   readonly canvas: HTMLCanvasElement;
+  /** El lienzo con la página (scroll-link.ts): `begin` lo pone donde empieza lo que dibuja. */
+  readonly link: ScrollLink;
   private ctx: CanvasRenderingContext2D;
   private dpr = 1;
   private w = 0;
@@ -55,9 +58,11 @@ export class Renderer {
     } satisfies Partial<CSSStyleDeclaration>);
     parent.appendChild(c);
     this.ctx = c.getContext("2d")!;
+    this.link = new ScrollLink(c);
   }
 
   destroy() {
+    this.link.destroy();
     this.canvas.remove();
   }
 
@@ -78,6 +83,7 @@ export class Renderer {
     c.clearRect(0, 0, this.canvas.width, this.canvas.height);
     this.view = new DOMMatrix([this.dpr, 0, 0, this.dpr, -scrollX * this.dpr, -scrollY * this.dpr]);
     this.port = [scrollX, scrollY, scrollX + this.w, scrollY + this.h];
+    this.link.place(scrollY);
     c.setTransform(this.view);
     c.lineCap = "round";
     c.lineJoin = "round";
