@@ -773,6 +773,7 @@ npm run check    # tipos
 npm run build    # dist/plantas.js y los .d.ts
 npm run sitio    # compila y prepara dist-sitio/ para publicar la página
 npm run tienda   # compila y prepara dist-tienda/ para publicar la landing
+npm run app      # la página en un solo HTML, dist-app/vivero.html: la app de telar
 ```
 
 - `demo/index.html` es la página: la demo y el vivero (abajo). `demo/tienda.html` es la landing. Es la fuente única: en
@@ -797,6 +798,15 @@ npm run tienda   # compila y prepara dist-tienda/ para publicar la landing
 - `demo/minimo.html` usa el paquete compilado (`dist/`), como lo usaría cualquiera. Se sirve
   con `python3 -m http.server` desde esta carpeta, después de `npm run build`. Existe porque
   una prueba que no usa el mismo camino de carga que el producto no prueba el producto.
+- `npm run app` arma `demo/index.html` en un solo archivo, `dist-app/vivero.html` (1.140 kB, 348 kB
+  comprimido), con la librería y el módulo de la página adentro (`vite.app.config.ts`, con
+  `vite-plugin-singlefile`). Es la app «Vivero de Plantas» de la barra de telar en VS Code, que la
+  muestra en un iframe `srcdoc` con `sandbox="allow-scripts"`: sin red, sin rutas relativas y con
+  `localStorage` que lanza. Para ese marco, los enlaces a `#demo` y `#vivero` cambian solo el hash (en
+  un `srcdoc` se resolverían contra la página de afuera y sacarían al marco de la app), y se ocultan
+  las dos secciones que solo llevan a otras páginas (gigante, flota, comparar), que no viajan en el
+  archivo. Sin red, las fuentes de Google no cargan y queda la de respaldo. Probado el 14-oct en
+  Chrome sin red, abierto con `file://` y dentro de un iframe así: arranca en 3D y el vivero se abre.
 
 ## La página publicada
 
@@ -950,6 +960,7 @@ volver a publicarla: `npm run tienda`, y publicar `dist-tienda/tienda.html` en e
 | `src/render/body.ts` | El cuerpo de un cactus: costillas, areolas, espinas, lana, pelo, flores y frutos, pintados una vez por parte y estampados en cada cuadro |
 | `demo/cactus.html` | Hoja de contacto de cactus: en maceta y en el suelo, en los dos temas |
 | `demo/suculentas.html` | Hoja de contacto de suculentas, apoyadas y colgadas, en los dos temas |
+| `vite.app.config.ts` | `npm run app`: la página en un solo HTML para telar, con los dos arreglos para su iframe |
 | `scripts/sitio.mjs` | Prepara una página de `demo/` para publicarla (por omisión, `index.html`), con las páginas de `demo/` que enlaza |
 | `referencias/` | Lo que se investigó para la noche del 7 de octubre: árboles y tallos, hojas y nervaduras, cactus y suculentas, especies y maceteros; con fuentes y parámetros. Su `README.md` dice qué se tomó de cada una |
 | `test/integracion.test.ts` | Las hojas fuera de la ventana y el catálogo del vivero |
