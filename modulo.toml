@@ -1,0 +1,7 @@
+# Módulo de telar: el vivero como app del panel (ver docs/configuracion.md de telar, [modulos]).
+# El archivo lo arma `npm run app` (dist-app/ no va en git: en otra máquina, npm install && npm run app).
+descripcion = "elegir planta y macetero"
+
+[app]
+nombre = "vivero"
+archivo = "dist-app/vivero.html"
