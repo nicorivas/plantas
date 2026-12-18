@@ -2,7 +2,8 @@
 # El archivo lo arma `npm run app` (dist-app/ no va en git): lo corre [instalar] al instalarlo o actualizarlo.
 descripcion = "elegir planta y macetero"
 
-[app]
+[vistas.apps]
+aparece = "apps"
 nombre = "vivero"
 archivo = "dist-app/vivero.html"
 
